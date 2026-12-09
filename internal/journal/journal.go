@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS steps (
 	ended_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id, name);
+CREATE TABLE IF NOT EXISTS checks (
+	name       TEXT    PRIMARY KEY,
+	task_id    TEXT    NOT NULL,
+	created_at INTEGER NOT NULL
+);
 `
 
 // Journal은 열린 저널 파일이다.
@@ -103,6 +108,23 @@ func (j *Journal) Finish(run int64, outcome string, attempts int, url, detail st
 	_, err := j.db.Exec(`UPDATE runs SET ended_at = ?, outcome = ?, attempts = ?, url = ?, detail = ? WHERE id = ?`,
 		at.UnixMilli(), outcome, attempts, url, detail, run)
 	return err
+}
+
+// RecordCheck는 점검이 실패해 일감을 만들었음을 적는다. 같은 점검의 앞선 기록은 덮어쓴다.
+func (j *Journal) RecordCheck(name, taskID string, at time.Time) error {
+	_, err := j.db.Exec(`INSERT INTO checks (name, task_id, created_at) VALUES (?, ?, ?)
+		ON CONFLICT(name) DO UPDATE SET task_id = excluded.task_id, created_at = excluded.created_at`, name, taskID, at.UnixMilli())
+	return err
+}
+
+// CheckTask는 그 점검으로 마지막에 만든 일감과 만든 때다. 없으면 ok가 false다.
+func (j *Journal) CheckTask(name string) (taskID string, at time.Time, ok bool, err error) {
+	var ms int64
+	err = j.db.QueryRow(`SELECT task_id, created_at FROM checks WHERE name = ?`, name).Scan(&taskID, &ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, false, nil
+	}
+	return taskID, time.UnixMilli(ms), err == nil, err
 }
 
 // Unfinished는 닫히지 않은 실행을 오래된 순으로 돌려준다.

@@ -4,8 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"software-factory/internal/core"
 )
@@ -108,5 +110,38 @@ func TestScout_FailedCheckBecomesOneDraftTask(t *testing.T) {
 	again, err := Scout(context.Background(), d)
 	if err != nil || again[0].Created || again[0].TaskID != failed.TaskID || len(f.notified) != 1 {
 		t.Errorf("같은 점검으로 일감을 또 만들었거나 또 알림: %+v %v, 알림 %d개", again, err, len(f.notified))
+	}
+}
+
+// laggy는 방금 만든 일감을 목록에 내주지 않는 일감 창구다. 물을 때마다 새로 만든다.
+type laggy struct {
+	*memTracker
+	created int
+}
+
+func (l *laggy) Create(context.Context, string, string) (string, bool, error) {
+	l.created++
+	return "N-" + strconv.Itoa(l.created), true, nil
+}
+
+func TestScout_DoesNotCreateTwiceWhenTrackerLags(t *testing.T) {
+	d, f := setup(t)
+	commitConfig(t, f.origin, "verify:\n  - \"true\"\nchecks:\n  - {name: 라이선스, run: test -f LICENSE}\n", "")
+	tracker := &laggy{memTracker: f.tracker}
+	d.Tracker = tracker
+
+	first, err := Scout(context.Background(), d)
+	if err != nil || len(first) != 1 || !first[0].Created || first[0].TaskID != "N-1" {
+		t.Fatalf("첫 점검 = %+v, 오류 = %v", first, err)
+	}
+	again, err := Scout(context.Background(), d)
+	if err != nil || again[0].Created || again[0].TaskID != "N-1" || tracker.created != 1 {
+		t.Fatalf("바로 다시 = %+v, 만든 수 = %d, 오류 = %v", again, tracker.created, err)
+	}
+
+	later := d.Now().Add(checkGrace)
+	d.Now = func() time.Time { return later }
+	if _, err := Scout(context.Background(), d); err != nil || tracker.created != 2 {
+		t.Fatalf("시간이 지난 뒤에는 창구에 다시 물어야 함: 만든 수 = %d, 오류 = %v", tracker.created, err)
 	}
 }

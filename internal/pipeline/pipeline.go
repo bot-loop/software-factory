@@ -458,6 +458,10 @@ type CheckResult struct {
 
 const scoutWorkID = "scout"
 
+// 일감 창구가 방금 만든 일감을 목록에 내주기까지 걸리는 시간을 넉넉히 잡은 것이다 (GitHub에서 몇 초).
+// 이 안에 같은 점검이 또 실패하면 창구에 묻지 않고 저널에 적어 둔 일감으로 본다.
+const checkGrace = 10 * time.Minute
+
 // Scout는 대상 레포가 정한 점검을 base에서 돌리고, 실패한 점검마다 draft 일감을 만든다.
 // 같은 점검의 일감이 이미 열려 있으면 또 만들지 않는다. 맡길지는 사람이 정한다.
 func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
@@ -483,10 +487,19 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 		if !ok {
 			body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
 				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run)
-			if res.TaskID, res.Created, err = d.Tracker.Create(ctx, "[점검] "+c.Name, body); err != nil {
+			recent, at, found, err := d.Journal.CheckTask(c.Name)
+			if err != nil {
+				return results, fmt.Errorf("저널: %w", err)
+			}
+			if found && d.Now().Sub(at) < checkGrace {
+				res.TaskID = recent
+			} else if res.TaskID, res.Created, err = d.Tracker.Create(ctx, "[점검] "+c.Name, body); err != nil {
 				return results, fmt.Errorf("점검 %s의 일감 만들기: %w", c.Name, err)
 			}
 			if res.Created {
+				if err := d.Journal.RecordCheck(c.Name, res.TaskID, d.Now()); err != nil {
+					return results, fmt.Errorf("저널: %w", err)
+				}
 				d.notify(ctx, fmt.Sprintf("[점검 실패] %s → 일감 %s (draft)", c.Name, res.TaskID))
 			}
 		}
