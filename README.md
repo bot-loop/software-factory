@@ -69,6 +69,8 @@ factory run 42      # 일감 하나
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 검토를 오래 기다린 일감 알림 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율, 병합률(GitHub PR일 때)
+factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다
+factory -C projects digest -since 7d   # 프로젝트들의 지난 7일을 메시지 하나로 모아 보낸다 (아래 「레포 여러 개」)
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
 
@@ -122,6 +124,7 @@ projects/
 factory -C projects poll
 factory -C projects scout
 factory -C projects stats
+factory -C projects stats -since 7d   # 프로젝트마다 지난 7일의 집계
 factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍힌다
 ```
 
@@ -134,7 +137,38 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 ```
 */10 * * * *  cd ~/factory-projects && factory -C . poll  >> poll.log 2>&1
 0 7 * * 1     cd ~/factory-projects && factory -C . scout >> scout.log 2>&1
+0 9 * * 1     cd ~/factory-projects && factory -C . digest -since 7d >> digest-cron.log 2>&1
 ```
+
+#### 한 주 요약 받기
+
+프로젝트마다 나가는 알림과 별개로, 모든 프로젝트의 소식을 메시지 하나로 받는다. 보낼 곳은 프로젝트들이 든 폴더의 `digest.yaml`에 한 번만 적는다. 모양은 `factory.yaml`의 `notifier`와 같고 웹훅 주소는 환경변수로 준다.
+
+```yaml
+# projects/digest.yaml
+notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # {kind: log}면 projects/digest.log에 쌓는다
+```
+
+```sh
+factory -C projects digest -since 7d
+```
+
+```
+[요약] 2026-12-02 09:00 이후 (프로젝트 3개)
+
+app-server: 올라감 2, 사람에게 넘어감 1, 검토 대기 1, 병합 1
+app-web: 읽지 못함 (github를 쓰려면 환경변수 GITHUB_TOKEN가 필요합니다)
+
+== app-server
+올라감
+- 42 로그인 실패 메시지 고치기 https://github.com/me/app-server/pull/50
+...
+```
+
+- 사람에게 넘어간 것은 `escalated`·`blocked`·`failed`·`no_change`로 멈춘 일감이다. 검토 대기는 기간과 상관없이 지금 기다리는 것 전부다.
+- 검토 대기와 병합은 GitHub PR로 올리는 프로젝트에서만 나온다.
+- 저널만 읽으므로 `poll`이 돈 데까지의 일이 실린다. 환경변수는 `stats`와 같은 것이 필요하다.
+- 소식이 없으면 보내지 않고 `... 소식이 없어 보내지 않았습니다` 한 줄만 출력한다. 읽지 못한 프로젝트가 있으면 그것을 적어 보내고 0이 아닌 코드로 끝난다.
 
 ### PR에서 고쳐 달라고 하기
 
@@ -253,6 +287,15 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 
 확인함 (2026-12-09, 의존성 선언이 바뀌면 준비 명령을 다시, 로컬 md 일감·격리 없이)
 - 실제 Go 모듈 레포(`setup: go mod download all`, `refresh_setup_on: [go.mod, go.sum]`)에서 에이전트가 `go.mod`에 `github.com/google/uuid`를 더하고 그것을 쓰는 코드를 올렸다. 준비 명령이 한 번 더 돌았고 검증(`go build`, `go run`)이 통과했다. 올라간 브랜치에는 에이전트가 손대지 않은 `go.sum`에 uuid 줄이 들어 있었다. 준비 명령을 `go mod download`로 두면 `go.sum`이 채워지지 않아 검증이 실패했다. Docker 격리로는 돌려 보지 않았다.
+
+확인함 (2026-12-09, 통계의 기간 조건, 로컬 md 일감·격리 없이)
+- 프로젝트 둘에 일감 넷을 `poll`로 돌린 뒤 한 실행의 시작 시각을 저널에서 10일 전으로 고침: `stats`는 올라간 실행 2건, `stats -since 7d`는 첫 줄에 기간을 적고 1건, `-C`와 날짜(`-since 2026-12-09`)로는 프로젝트마다 같은 기간으로 집계. `-since week`와 남는 인자는 오류로 끝남.
+
+확인함 (2026-12-09, 여러 프로젝트 요약, 로컬 md 일감·격리 없이)
+- 프로젝트 둘에 일감 넷을 `poll`로 돌린 뒤 `-C projects digest -since 7d`: 10일 전으로 옮긴 실행은 빠지고 올라간 것 2건과 `escalated` 1건이 `projects/digest.log`에 한 덩어리로 쌓임. 프로젝트의 `notify.log`는 줄 수가 그대로.
+- 내일 날짜를 기간으로 주면 보내지 않고 한 줄만 출력하며 0으로 끝남. `digest.yaml`이 없을 때, `-C`가 없을 때, `-since`가 없을 때, 웹훅 환경변수가 없을 때는 오류로 끝남.
+- 웹훅(slack 형식)은 이 컴퓨터에 띄운 수신기로 받아 본문이 출력과 같은 것을 확인. 실제 Slack·Discord로는 보내 보지 않았다.
+- 검토 대기와 병합: 한 프로젝트의 결과물 창구를 github로 바꾸고 저널에 병합을 직접 적어 두 항목이 실리는 것을 확인. 실제 GitHub PR이 병합된 저널로는 돌려 보지 않았다. 그 프로젝트에서 `GITHUB_TOKEN`을 빼면 "읽지 못함"으로 실려 가고 1로 끝남.
 
 못 함
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.

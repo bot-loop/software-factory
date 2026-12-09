@@ -438,7 +438,7 @@ func Settle(ctx context.Context, d Deps) error {
 		if result == "" {
 			continue
 		}
-		if err := d.Journal.Settle(id, result); err != nil {
+		if err := d.Journal.Settle(id, result, d.Now()); err != nil {
 			return err
 		}
 		d.Logf("%s 검토 요청: %s", id, result)

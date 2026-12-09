@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	detail      TEXT    NOT NULL DEFAULT '',
 	bug         INTEGER NOT NULL DEFAULT 0,
 	settled     TEXT    NOT NULL DEFAULT '',
-	reminded_at INTEGER NOT NULL DEFAULT 0
+	reminded_at INTEGER NOT NULL DEFAULT 0,
+	settled_at  INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -77,6 +78,7 @@ func Open(path string) (*Journal, error) {
 	}
 	for column, decl := range map[string]string{
 		"bug": "INTEGER NOT NULL DEFAULT 0", "settled": "TEXT NOT NULL DEFAULT ''", "reminded_at": "INTEGER NOT NULL DEFAULT 0",
+		"settled_at": "INTEGER NOT NULL DEFAULT 0",
 	} {
 		if err := addColumn(db, "runs", column, decl); err != nil {
 			return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
@@ -186,10 +188,69 @@ func (j *Journal) Unsettled() ([]string, error) {
 	return out, rows.Err()
 }
 
-// Settle은 그 일감의 검토 요청이 어떻게 끝났는지 적는다. 재작업으로 여러 번 올린 실행은 같은 검토 요청이라 함께 적는다.
-func (j *Journal) Settle(taskID, result string) error {
-	_, err := j.db.Exec(`UPDATE runs SET settled = ? WHERE task_id = ? AND outcome = ? AND settled = ''`, result, taskID, core.OutcomePublished)
+// Settle은 그 일감의 검토 요청이 어떻게 끝났는지와 그것을 확인한 때를 적는다.
+// 재작업으로 여러 번 올린 실행은 같은 검토 요청이라 함께 적는다.
+func (j *Journal) Settle(taskID, result string, at time.Time) error {
+	_, err := j.db.Exec(`UPDATE runs SET settled = ?, settled_at = ? WHERE task_id = ? AND outcome = ? AND settled = ''`,
+		result, at.UnixMilli(), taskID, core.OutcomePublished)
 	return err
+}
+
+// Entry는 요약에 나오는 일감 하나와 그 근거인 실행이다.
+type Entry struct {
+	TaskID  string
+	Title   string
+	Outcome string
+	URL     string
+	Ended   time.Time // 그 실행이 끝난 때
+}
+
+// Digest는 한 기간의 소식이다. 목록마다 일감은 한 번만 나온다.
+type Digest struct {
+	Published []Entry // since나 그 뒤에 시작한 실행이 올린 일감
+	Handed    []Entry // since나 그 뒤에 시작한 마지막 실행이 사람이 봐야 하는 결과로 끝난 일감
+	Waiting   []Entry // 올린 뒤 결말이 나지 않은 일감. 기간과 상관없이 지금 기다리는 것 전부다
+	Merged    []Entry // since나 그 뒤에 병합이 확인된 일감
+}
+
+// Digest는 since 뒤의 소식을 읽는다.
+// 사람이 봐야 하는 결과는 일감이 in_progress로 남는 네 가지(escalated, blocked, failed, no_change)다.
+// 그 뒤에 같은 일감의 실행이 다시 열렸으면 넘어간 것으로 세지 않는다.
+// 병합은 확인한 때로 고른다. 그때를 적기 전의 저널에서 병합된 것은 나오지 않는다.
+func (j *Journal) Digest(since time.Time) (Digest, error) {
+	const lastPublished = `id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`
+	var d Digest
+	from := since.UnixMilli()
+	for _, q := range []struct {
+		into  *[]Entry
+		where string
+		args  []any
+	}{
+		{&d.Published, `outcome = ?1 AND started_at >= ?2 AND ` + lastPublished, []any{core.OutcomePublished, from}},
+		{&d.Handed, `outcome IN (?1, ?2, ?3, ?4) AND started_at >= ?5
+			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome != ?6)`,
+			[]any{core.OutcomeEscalated, core.OutcomeBlocked, core.OutcomeFailed, core.OutcomeNoChange, from, core.OutcomeInterrupted}},
+		{&d.Waiting, `outcome = ?1 AND settled = '' AND ` + lastPublished, []any{core.OutcomePublished}},
+		{&d.Merged, `outcome = ?1 AND settled = ?2 AND settled_at >= ?3 AND ` + lastPublished, []any{core.OutcomePublished, core.ReviewMerged, from}},
+	} {
+		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
+		if err != nil {
+			return d, err
+		}
+		for rows.Next() {
+			var e Entry
+			var ended int64
+			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended); err != nil {
+				return d, errors.Join(err, rows.Close())
+			}
+			e.Ended = time.UnixMilli(ended)
+			*q.into = append(*q.into, e)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return d, err
+		}
+	}
+	return d, nil
 }
 
 // Pending은 올린 뒤 결말이 나지 않아 검토를 기다리는 실행이다.
@@ -277,11 +338,13 @@ type Stats struct {
 	ReviewTotal                      int
 }
 
-// Stats는 지금까지의 실행을 집계한다.
-func (j *Journal) Stats() (Stats, error) {
+// Stats는 since나 그 뒤에 시작한 실행을 집계한다. since가 zero면 저널 전체다.
+// 단계와 검토 요청의 결말도 그 실행들의 것만 센다. 결말이 언제 났는지는 보지 않는다.
+func (j *Journal) Stats(since time.Time) (Stats, error) {
 	var s Stats
+	from := since.UnixMilli()
 	rows, err := j.db.Query(`SELECT outcome, COUNT(*), AVG(attempts), AVG(ended_at - started_at) / 1000.0
-		FROM runs WHERE ended_at IS NOT NULL GROUP BY outcome ORDER BY COUNT(*) DESC, outcome`)
+		FROM runs WHERE ended_at IS NOT NULL AND started_at >= ? GROUP BY outcome ORDER BY COUNT(*) DESC, outcome`, from)
 	if err != nil {
 		return s, err
 	}
@@ -296,28 +359,29 @@ func (j *Journal) Stats() (Stats, error) {
 	if err := rows.Err(); err != nil {
 		return s, err
 	}
-	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL`).Scan(&s.Unfinished); err != nil {
+	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL AND started_at >= ?`, from).Scan(&s.Unfinished); err != nil {
 		return s, err
 	}
-	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ?`, core.OutcomePublished).
+	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ? AND started_at >= ?`, core.OutcomePublished, from).
 		Scan(&s.Published, &s.FirstTry); err != nil {
 		return s, err
 	}
 	for result, n := range map[string]*int{core.ReviewMerged: &s.Merged, core.ReviewClosed: &s.ClosedUnmerged, "": &s.InReview} {
-		err := j.db.QueryRow(`SELECT COUNT(*) FROM runs r WHERE outcome = ?1 AND settled = ?2
-			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`, core.OutcomePublished, result).Scan(n)
+		err := j.db.QueryRow(`SELECT COUNT(*) FROM runs r WHERE outcome = ?1 AND settled = ?2 AND started_at >= ?3
+			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`, core.OutcomePublished, result, from).Scan(n)
 		if err != nil {
 			return s, err
 		}
 	}
 	for bug, kind := range map[bool]*KindStat{true: &s.Bugs, false: &s.Others} {
-		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ?`, core.OutcomePublished, bug).
-			Scan(&kind.Runs, &kind.Published); err != nil {
+		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ? AND started_at >= ?`,
+			core.OutcomePublished, bug, from).Scan(&kind.Runs, &kind.Published); err != nil {
 			return s, err
 		}
 	}
 	count := func(name string, passed, total *int) error {
-		return j.db.QueryRow(`SELECT COALESCE(SUM(ok), 0), COUNT(*) FROM steps WHERE name = ?`, name).Scan(passed, total)
+		return j.db.QueryRow(`SELECT COALESCE(SUM(ok), 0), COUNT(*) FROM steps WHERE name = ?
+			AND run_id IN (SELECT id FROM runs WHERE started_at >= ?)`, name, from).Scan(passed, total)
 	}
 	if err := count(StepVerify, &s.VerifyPassed, &s.VerifyTotal); err != nil {
 		return s, err

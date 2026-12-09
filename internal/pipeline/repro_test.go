@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"software-factory/internal/core"
 	"software-factory/internal/journal"
@@ -64,7 +65,7 @@ func TestRun_BugTaskNeedsTestThatFailsBeforeFix(t *testing.T) {
 	if tree := git(t, f.origin, "ls-tree", "-r", "--name-only", "factory/T-1"); !strings.Contains(tree, "tests/check.sh") {
 		t.Errorf("테스트가 올라가지 않음:\n%s", tree)
 	}
-	stats, err := d.Journal.Stats()
+	stats, err := d.Journal.Stats(time.Time{})
 	if err != nil || stats.VerifyTotal != 2 {
 		t.Errorf("재현 확인이 검증 횟수에 섞임: %+v, 오류 = %v", stats, err)
 	}
