@@ -46,15 +46,19 @@ func (m Memory) runPath(taskID string) (string, error) {
 }
 
 // superseded는 페이지 머리말에 superseded_by가 있는지다. 다른 페이지가 대신하게 된 낡은 페이지다.
-func superseded(raw []byte) bool {
+// 머리말이 있는데 읽지 못하면 오류다. 대체됐는지 모르는 페이지를 지시에 넣으면 낡은 규칙을 따르게 된다.
+func superseded(raw []byte) (bool, error) {
 	head, _, err := splitFrontmatter(raw)
 	if err != nil {
-		return false // 머리말 없는 글(실행 기록 등)
+		return false, nil // 머리말 없는 글(실행 기록 등)
 	}
 	var meta struct {
 		SupersededBy string `yaml:"superseded_by"`
 	}
-	return yaml.Unmarshal(head, &meta) == nil && meta.SupersededBy != ""
+	if err := yaml.Unmarshal(head, &meta); err != nil {
+		return false, err
+	}
+	return meta.SupersededBy != "", nil
 }
 
 // Context는 일감과 관련된 페이지를 제목순으로 이어 붙인다. 대체된 페이지는 뺀다.
@@ -90,10 +94,12 @@ func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if superseded(raw) {
+		rel, _ := filepath.Rel(m.Dir, path)
+		if old, err := superseded(raw); err != nil {
+			return "", fmt.Errorf("%s의 머리말을 읽지 못했습니다: %w", rel, err)
+		} else if old {
 			continue
 		}
-		rel, _ := filepath.Rel(m.Dir, path)
 		section := fmt.Sprintf("## %s\n\n%s\n\n", rel, strings.TrimSpace(string(raw)))
 		if m.MaxBytes > 0 && b.Len()+len(section) > m.MaxBytes {
 			break

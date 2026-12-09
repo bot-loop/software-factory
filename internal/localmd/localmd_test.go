@@ -205,3 +205,18 @@ func TestMemory_SkipsSupersededPages(t *testing.T) {
 		t.Errorf("문맥 = %q, 오류 = %v", got, err)
 	}
 }
+
+// 머리말을 YAML로 읽지 못하면 대체된 페이지인지 알 수 없다. 낡은 내용을 지시에 넣지 않고 오류로 알린다.
+func TestMemory_UnreadableFrontmatterIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "옛 배포 절차.md"), "---\ntitle: 옛 배포 절차\napproved_by: @me\nsuperseded_by: 배포 절차\n---\n낡은 내용\n")
+
+	got, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: "옛 배포 절차 정리"})
+	if err == nil || !strings.Contains(err.Error(), "옛 배포 절차.md") || got != "" {
+		t.Errorf("문맥 = %q, 오류 = %v", got, err)
+	}
+	// 일감과 관련 없는 페이지는 읽지 않으므로 다른 일감을 막지 않는다.
+	if _, err := (Memory{Dir: dir}).Context(context.Background(), core.Task{ID: "2", Title: "다른 일"}); err != nil {
+		t.Errorf("관련 없는 일감에서 오류 = %v", err)
+	}
+}
