@@ -38,6 +38,7 @@ type Deps struct {
 	Base           string
 	WorkRoot       string
 	MaxAttempts    int
+	MaxInReview    int           // 검토를 기다리는 일감이 이만큼이면 새 일감을 시작하지 않는다. 0이면 없음
 	MaxDuration    time.Duration // 구현 한 번의 시간 상한. 0이면 없음
 	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
 	Now            func() time.Time
@@ -594,8 +595,21 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 			started++
 		}
 	}
+	// 사람이 검토할 수 있는 양보다 많이 만들면 검토 요청이 쌓여 방치된다. 쌓인 만큼 새 일감을 미룬다.
+	waiting := 0
+	if d.MaxInReview > 0 && len(tasks) > 0 {
+		inReview, err := d.Tracker.ListReview(ctx)
+		if err != nil {
+			return results, err
+		}
+		waiting = len(inReview)
+	}
 	for _, task := range tasks {
 		if limit > 0 && started >= limit {
+			break
+		}
+		if d.MaxInReview > 0 && waiting >= d.MaxInReview {
+			d.Logf("검토를 기다리는 일감이 %d개라 새 일감을 시작하지 않습니다 (상한 %d)", waiting, d.MaxInReview)
 			break
 		}
 		res, err := Run(ctx, d, task.ID)
@@ -605,6 +619,9 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		results[task.ID] = res
 		if res.Outcome != core.OutcomeSkipped && res.Outcome != core.OutcomeWaiting {
 			started++
+		}
+		if res.Outcome == core.OutcomePublished {
+			waiting++
 		}
 	}
 	return results, nil

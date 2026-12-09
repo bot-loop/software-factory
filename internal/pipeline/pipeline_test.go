@@ -391,3 +391,23 @@ func TestPoll_OrdersByPriorityAndCountsOnlyAccepted(t *testing.T) {
 		t.Error("한도 1인데 우선순위 낮은 T-1까지 시작함")
 	}
 }
+
+// 검토를 기다리는 일감이 상한만큼 쌓이면 새 일감을 시작하지 않는다. 방금 올린 것도 센다.
+func TestPoll_StopsWhenReviewQueueIsFull(t *testing.T) {
+	waiting := ready("T-0")
+	waiting.Status = core.StatusReview
+	d, f := setup(t, waiting, ready("T-1"), ready("T-2"))
+	d.MaxInReview = 2
+	d.Agent = writer(f, "ok\n", "ok\n")
+
+	results, err := Poll(context.Background(), d, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if results["T-1"].Outcome != core.OutcomePublished {
+		t.Fatalf("자리가 하나 남았는데 T-1을 올리지 않음: %+v", results)
+	}
+	if _, started := results["T-2"]; started {
+		t.Error("검토 대기가 상한인데 T-2를 시작함")
+	}
+}

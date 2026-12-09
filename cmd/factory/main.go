@@ -92,6 +92,7 @@ type config struct {
 		MaxAttempts     int `yaml:"max_attempts"`
 		MaxMinutes      int `yaml:"max_minutes"`
 		MaxTasksPerPoll int `yaml:"max_tasks_per_poll"`
+		MaxInReview     int `yaml:"max_in_review"`
 	} `yaml:"limits"`
 	WorkDir string `yaml:"work_dir"`
 }
@@ -165,6 +166,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Base:           cfg.Repo.Base,
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
 		MaxAttempts:    cfg.Limits.MaxAttempts,
+		MaxInReview:    cfg.Limits.MaxInReview,
 		Now:            time.Now,
 		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, logPrefix+format+"\n", args...) },
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},

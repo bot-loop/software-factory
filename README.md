@@ -55,7 +55,8 @@ agent:
 reviewer:
   command: ["claude", "-p"]
 memory: {dir: ../wiki/norms, max_bytes: 8000}
-limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2}  # max_minutes를 안 적으면 60
+limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5}  # max_minutes를 안 적으면 60
+# max_in_review: 검토를 기다리는 일감이 이만큼 쌓이면 새 일감을 시작하지 않는다. 안 적으면 제한 없음
 ```
 
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
