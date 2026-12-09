@@ -231,3 +231,23 @@ func TestPublisher_NoClosesLineWhenTaskIsNotAnIssue(t *testing.T) {
 		t.Errorf("로컬 일감 ID가 숫자라고 이슈를 닫는 줄이 붙음: %v", f.calls)
 	}
 }
+
+// 자기 PR에는 "Request changes"를 낼 수 없으므로, /rework로 시작하는 일반 리뷰도 수정 요청으로 받는다.
+func TestPublisher_CommentReviewStartingWithReworkCounts(t *testing.T) {
+	api := &fakeAPI{t: t, responses: map[string]string{
+		"GET /pulls": `[{"number":5,"html_url":"u"}]`,
+		"GET /pulls/5/reviews": `[
+			{"id":1,"state":"COMMENTED","body":"그냥 의견","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}},
+			{"id":2,"state":"COMMENTED","body":"/rework\n이름을 바꿔 주세요","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}},
+			{"id":3,"state":"COMMENTED","body":"/rework 남의 요청","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"stranger"}},
+			{"id":4,"state":"APPROVED","body":"/rework 승인하면서 쓴 말","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}}]`,
+		"GET /pulls/5/comments": `[{"body":"여기요","path":"a.go","line":7,"pull_request_review_id":2,"user":{"login":"me"}}]`,
+	}}
+	p := Publisher{Client: api.client(), Reviewers: []string{"me"}}
+
+	got, err := p.ChangesRequested(context.Background(), "1", "factory/1", time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
+	want := []core.Feedback{{Author: "me", Body: "이름을 바꿔 주세요"}, {Author: "me", Body: "여기요", Path: "a.go", Line: 7}}
+	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("지적 = %+v, 오류 = %v", got, err)
+	}
+}

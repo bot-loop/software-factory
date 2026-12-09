@@ -39,6 +39,9 @@ func TestRework_AppliesRequestedChangesOnSameBranch(t *testing.T) {
 	if got := git(t, f.origin, "show", "factory/T-1:hello.txt"); got != "ok ok" {
 		t.Errorf("원격 브랜치의 hello.txt = %q", got)
 	}
+	if subject := git(t, f.origin, "log", "-1", "--format=%s", "factory/T-1"); !strings.HasSuffix(subject, "(수정 요청 반영)") {
+		t.Errorf("재작업 커밋 제목 = %q", subject)
+	}
 	if got := git(t, f.origin, "rev-list", "--count", "main..factory/T-1"); got != "2" {
 		t.Errorf("브랜치 커밋 수 = %s (기존 커밋 위에 하나 더여야 함)", got)
 	}

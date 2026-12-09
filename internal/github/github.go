@@ -329,7 +329,22 @@ type reviewComment struct {
 	} `json:"user"`
 }
 
-// ChangesRequested는 그 브랜치의 열린 PR에 Reviewers가 since 뒤로 "수정 요청" 리뷰를 냈으면,
+// ReworkMarker로 시작하는 일반 리뷰(Comment)도 수정 요청으로 받는다.
+// GitHub는 자기 PR에 "Request changes"를 내지 못하게 해서, 토큰의 주인과 검토하는 사람이 같으면 이 방법뿐이다.
+const ReworkMarker = "/rework"
+
+// requested는 리뷰가 수정 요청이면 그 글을 돌려준다.
+func requested(r review) (string, bool) {
+	if r.State == "CHANGES_REQUESTED" {
+		return r.Body, true
+	}
+	if rest, ok := strings.CutPrefix(strings.TrimSpace(r.Body), ReworkMarker); ok && r.State == "COMMENTED" {
+		return strings.TrimSpace(rest), true
+	}
+	return "", false
+}
+
+// ChangesRequested는 그 브랜치의 열린 PR에 Reviewers가 since 뒤로 수정 요청 리뷰를 냈으면,
 // 그 리뷰의 글과 그 리뷰에 딸린 줄 코멘트를 돌려준다. 줄 코멘트는 최근 100개까지만 본다.
 func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since time.Time) ([]core.Feedback, error) {
 	var open []pull
@@ -348,9 +363,10 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 			return nil, err
 		}
 		for _, r := range reviews {
-			if r.State == "CHANGES_REQUESTED" && r.SubmittedAt.After(since) && slices.Contains(p.Reviewers, r.User.Login) {
+			body, ok := requested(r)
+			if ok && r.SubmittedAt.After(since) && slices.Contains(p.Reviewers, r.User.Login) {
 				accepted[r.ID] = true
-				out = append(out, core.Feedback{Author: r.User.Login, Body: r.Body})
+				out = append(out, core.Feedback{Author: r.User.Login, Body: body})
 			}
 		}
 		if len(reviews) < perPage {

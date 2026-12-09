@@ -280,7 +280,11 @@ func (d Deps) changeBody(task core.Task, attempt int, tests TestChange) string {
 // publish는 스테이징된 변경을 올리고 검토 요청까지 연다.
 func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, rework bool) (Result, error) {
 	started := d.Now()
-	if err := w.ws.CommitAndPush(ctx, fmt.Sprintf("%s\n\nTask: %s", task.Title, task.ID)); err != nil {
+	subject := task.Title
+	if rework {
+		subject += " (수정 요청 반영)"
+	}
+	if err := w.ws.CommitAndPush(ctx, fmt.Sprintf("%s\n\nTask: %s", subject, task.ID)); err != nil {
 		d.step(run, w.attempts, journal.StepPush, started, false, err.Error())
 		if ctx.Err() != nil {
 			return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
