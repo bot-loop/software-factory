@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -269,5 +270,180 @@ func TestRunProject_StatsSince(t *testing.T) {
 	}
 	if err := runProject(t.Context(), path, []string{"stats", "-since", "soon"}, &week, ""); err == nil {
 		t.Error("읽을 수 없는 -since를 받아들였습니다")
+	}
+}
+
+func TestDigestMessage(t *testing.T) {
+	now := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	since := now.AddDate(0, 0, -7)
+	news := journal.Digest{
+		Published: []journal.Entry{{TaskID: "T-2", Title: "새 기능", URL: "https://example.com/pr/2"}},
+		Handed:    []journal.Entry{{TaskID: "T-3", Title: "막힌 일", Outcome: "escalated"}},
+		Waiting:   []journal.Entry{{TaskID: "T-1", Title: "오래된 요청", URL: "https://example.com/pr/1", Ended: now.Add(-5*24*time.Hour - time.Hour)}},
+		Merged:    []journal.Entry{{TaskID: "T-0", Title: "끝난 일", URL: "https://example.com/pr/0"}},
+	}
+	msg, ok := digestMessage(since, now, []projectDigest{
+		{name: "app-a", digest: news, settles: true},
+		{name: "app-b", err: errors.New("저널을 열지 못함")},
+		{name: "app-c", settles: true},
+		{name: "app-d", digest: news},
+	})
+	want := `[요약] 2026-12-02 09:00 이후 (프로젝트 4개)
+
+app-a: 올라감 1, 사람에게 넘어감 1, 검토 대기 1, 병합 1
+app-b: 읽지 못함 (저널을 열지 못함)
+app-d: 올라감 1, 사람에게 넘어감 1
+
+== app-a
+올라감
+- T-2 새 기능 https://example.com/pr/2
+사람에게 넘어감
+- T-3 막힌 일 (escalated)
+검토 대기
+- T-1 오래된 요청 5일째 https://example.com/pr/1
+병합
+- T-0 끝난 일 https://example.com/pr/0
+
+== app-d
+올라감
+- T-2 새 기능 https://example.com/pr/2
+사람에게 넘어감
+- T-3 막힌 일 (escalated)`
+	if !ok || msg != want {
+		t.Errorf("ok = %v, 글:\n%s", ok, msg)
+	}
+
+	// 결말을 모르는 창구의 검토 대기만 있으면 소식이 없는 것이다.
+	quiet := []projectDigest{{name: "app-c", settles: true}, {name: "app-d", digest: journal.Digest{Waiting: news.Waiting}}}
+	if msg, ok := digestMessage(since, now, quiet); ok {
+		t.Errorf("소식이 없는데 글을 만들었습니다:\n%s", msg)
+	}
+}
+
+// seedProject는 dir/name에 프로젝트 설정을 두고 저널에 실행을 넣는다.
+func seedProject(t *testing.T, dir, name, config string, fill func(j *journal.Journal)) {
+	t.Helper()
+	state := filepath.Join(dir, name, ".factory")
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name, "factory.yaml"), []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if fill == nil {
+		return
+	}
+	j, err := journal.Open(filepath.Join(state, "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(j)
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// digest는 프로젝트들의 소식을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다. 프로젝트의 notifier로는 보내지 않는다.
+func TestDigest(t *testing.T) {
+	t.Setenv(tokenEnv, "tok")
+	local := "sandbox:\n  kind: host\n" + validRest
+	github := strings.Replace(local, "publisher:\n  kind: local", "publisher:\n  kind: github\n  reviewers: [me]", 1)
+	github = strings.Replace(github, "tracker:\n  kind: localmd", "tracker:\n  kind: localmd\n  owner: me\n  repo: app", 1)
+	now := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	published := func(j *journal.Journal, task string, started time.Time) {
+		t.Helper()
+		run, err := j.Start(task, task+" 제목", false, started)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Finish(run, "published", 1, "cr://"+task, "", started.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	seedProject(t, dir, "app-a", github, func(j *journal.Journal) {
+		published(j, "T-1", now.AddDate(0, 0, -20))
+		published(j, "T-2", now.AddDate(0, 0, -1))
+		if err := j.Settle("T-1", "merged", now.AddDate(0, 0, -2)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	seedProject(t, dir, "app-b", local, nil)
+	configs, err := filepath.Glob(filepath.Join(dir, "*", "factory.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-since", "7d"}
+	logPath := filepath.Join(dir, "digest.log")
+	sent := func() string {
+		t.Helper()
+		raw, err := os.ReadFile(logPath)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+
+	var out strings.Builder
+	if err := digest(t.Context(), dir, configs, args, &out, now); err == nil || !strings.Contains(err.Error(), "digest.yaml") {
+		t.Fatalf("보낼 곳이 없는데 오류 = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "digest.yaml"), []byte("notifier: {kind: log}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := digest(t.Context(), dir, configs, nil, &out, now); err == nil || !strings.Contains(err.Error(), "-since") {
+		t.Fatalf("-since가 없는데 오류 = %v", err)
+	}
+	if got := sent(); got != "" {
+		t.Fatalf("거절한 호출이 알림을 보냈습니다:\n%s", got)
+	}
+
+	if err := digest(t.Context(), dir, configs, args, &out, now); err != nil {
+		t.Fatal(err)
+	}
+	got := sent()
+	for _, want := range []string{
+		"app-a: 올라감 1, 사람에게 넘어감 0, 검토 대기 1, 병합 1",
+		"올라감\n- T-2 T-2 제목 cr://T-2",
+		"검토 대기\n- T-2 T-2 제목 0일째 cr://T-2",
+		"병합\n- T-1 T-1 제목 cr://T-1",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("보낸 글에 %q가 없습니다:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "app-b") {
+		t.Errorf("소식이 없는 프로젝트가 글에 들어갔습니다:\n%s", got)
+	}
+	if !strings.Contains(out.String(), "app-a: 올라감 1") {
+		t.Errorf("보낸 글을 출력하지 않았습니다:\n%s", out.String())
+	}
+	for _, name := range []string{"app-a", "app-b"} {
+		if _, err := os.Stat(filepath.Join(dir, name, ".factory", "notify.log")); !os.IsNotExist(err) {
+			t.Errorf("%s의 notifier로 보냈습니다: %v", name, err)
+		}
+	}
+
+	// 소식이 없는 기간에는 보내지 않고 성공으로 끝난다.
+	if err := os.Remove(logPath); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := digest(t.Context(), dir, configs[1:], args, &out, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent(); got != "" || !strings.Contains(out.String(), "보내지 않았습니다") {
+		t.Errorf("소식이 없는데 보낸 글:\n%s\n출력:\n%s", got, out.String())
+	}
+
+	// 읽지 못한 프로젝트는 글에 적어 보내고 오류로 끝난다.
+	seedProject(t, dir, "app-c", "no_such_field: 1\n", nil)
+	configs = append(configs, filepath.Join(dir, "app-c", "factory.yaml"))
+	err = digest(t.Context(), dir, configs, args, &out, now)
+	if err == nil || !strings.Contains(err.Error(), "app-c") {
+		t.Errorf("읽지 못한 프로젝트가 있는데 오류 = %v", err)
+	}
+	if got := sent(); !strings.Contains(got, "app-c: 읽지 못함") || !strings.Contains(got, "app-a: 올라감 1") {
+		t.Errorf("보낸 글:\n%s", got)
 	}
 }
