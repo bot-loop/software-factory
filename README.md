@@ -70,6 +70,26 @@ factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
 
+### Jira를 일감 창구로
+
+```yaml
+tracker:
+  kind: jira
+  site: https://example.atlassian.net
+  project: ABC
+  statuses: {ready: Ready, in_progress: In Progress, review: In Review}   # 이 프로젝트 워크플로의 상태 이름
+  allowed_authors: ["<보고자의 accountId>"]
+  issue_type: Task          # 점검 일감의 이슈 유형. 기본 Task
+publisher: {kind: github}   # 검토 요청은 GitHub PR
+```
+
+환경변수 `JIRA_EMAIL`, `JIRA_API_TOKEN`이 필요하다. 둘 다 컨테이너에는 들어가지 않는다.
+
+- 상태: `statuses`에 적은 이름이 세 단계다. 상태 범주가 완료면 `done`, 그 밖의 상태(백로그 등)는 `draft`라 건드리지 않는다. 상태를 바꿀 때는 그 상태로 가는 전이를 찾아 실행하고, 전이가 없으면 오류로 멈춘다.
+- 일감 글: 설명에 `h2. 완료 조건`(또는 `## 완료 조건`) 절이 있어야 접수한다. Jira 위키 마크업의 제목·코드 블록·인라인 코드·번호 목록은 마크다운으로 바꿔 에이전트에게 준다. 표, 링크, 패널 같은 나머지 마크업은 그대로 둔다.
+- 선행 일감은 "is blocked by" 링크, 마일스톤은 첫 번째 수정 버전, 작성자는 보고자의 accountId다.
+- 점검 일감은 `factory-check` 레이블로 만든다. 새 이슈가 곧바로 `ready` 상태로 태어나는 워크플로면 오류로 알린다.
+
 ### 새 레포 붙이기
 
 ```sh
@@ -187,6 +207,7 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 - `init`: GitHub 레포 하나와 로컬 레포 둘에 돌려 프로젝트 설정 초안이 만들어짐. 만든 설정은 `allowed_authors`를 채우기 전에는 거절됨. 준비·검증 명령 짐작은 Go와 Node만 테스트로 확인했고, Gradle·Maven·Rust·Python 초안은 실제 레포에서 돌려 보지 않았다.
 
 못 함
+- 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.
 - 다른 사람이 낸 "Request changes" 리뷰로 하는 재작업(계정이 하나라 시험하지 못함. 가짜 서버로만 시험).
 - 실제 코딩 에이전트를 Docker 안에서 돌리는 것. API 키가 필요하다. `claude -p`가 환경변수의 키와 프록시 환경변수로 동작하는지도 이때 확인해야 한다.
 - Spring·Rust·프런트 레포를 대상으로 한 실행.

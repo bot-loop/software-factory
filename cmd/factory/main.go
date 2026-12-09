@@ -19,6 +19,7 @@ import (
 
 	"software-factory/internal/agent"
 	"software-factory/internal/github"
+	"software-factory/internal/jira"
 	"software-factory/internal/journal"
 	"software-factory/internal/localmd"
 	"software-factory/internal/notify"
@@ -34,12 +35,21 @@ type config struct {
 		Base string `yaml:"base"`
 	} `yaml:"repo"`
 	Tracker struct {
-		Kind       string `yaml:"kind"` // localmd | github
+		Kind       string `yaml:"kind"` // localmd | github | jira
 		Dir        string `yaml:"dir"`
 		Owner      string `yaml:"owner"`
 		Repo       string `yaml:"repo"`
 		ReadyLabel string `yaml:"ready_label"`
 		Milestone  string `yaml:"milestone"`
+		// jira: 사이트 주소, 프로젝트 키, 세 단계에 해당하는 상태 이름, 점검 일감의 이슈 유형
+		Site     string `yaml:"site"`
+		Project  string `yaml:"project"`
+		Statuses struct {
+			Ready      string `yaml:"ready"`
+			InProgress string `yaml:"in_progress"`
+			Review     string `yaml:"review"`
+		} `yaml:"statuses"`
+		IssueType string `yaml:"issue_type"`
 		// 이 사람들이 쓴 일감만 받는다. github에서는 꼭 적어야 한다 (공개 레포는 누구나 이슈를 쓸 수 있다).
 		AllowedAuthors []string `yaml:"allowed_authors"`
 	} `yaml:"tracker"`
@@ -81,7 +91,11 @@ type config struct {
 	WorkDir string `yaml:"work_dir"`
 }
 
-const tokenEnv = "GITHUB_TOKEN"
+const (
+	tokenEnv     = "GITHUB_TOKEN"
+	jiraEmailEnv = "JIRA_EMAIL"
+	jiraTokenEnv = "JIRA_API_TOKEN"
+)
 
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
 const defaultMaxDuration = time.Hour
@@ -170,8 +184,10 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 		if len(cfg.Sandbox.AgentAllow) > 0 && (cfg.Sandbox.AgentNetwork || cfg.Sandbox.ProxyImage == "") {
 			return d, errors.New("sandbox.agent_allow를 쓰려면 sandbox.proxy_image가 있어야 하고 agent_network는 꺼야 합니다")
 		}
-		if slices.Contains(cfg.Sandbox.AgentEnv, tokenEnv) {
-			return d, fmt.Errorf("sandbox.agent_env에 %s를 넣을 수 없습니다 (에이전트가 레포에 직접 쓸 수 있게 됩니다)", tokenEnv)
+		for _, secret := range []string{tokenEnv, jiraTokenEnv} {
+			if slices.Contains(cfg.Sandbox.AgentEnv, secret) {
+				return d, fmt.Errorf("sandbox.agent_env에 %s를 넣을 수 없습니다 (에이전트가 레포나 일감 창구에 직접 쓸 수 있게 됩니다)", secret)
+			}
 		}
 		d.Runner = runner.Docker{
 			Logf:  d.Logf,
@@ -215,8 +231,25 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 			ready = "ready"
 		}
 		d.Tracker = github.Tracker{Client: gh, ReadyLabel: ready, Milestone: cfg.Tracker.Milestone}
+	case "jira":
+		st := cfg.Tracker.Statuses
+		if cfg.Tracker.Site == "" || cfg.Tracker.Project == "" || st.Ready == "" || st.InProgress == "" || st.Review == "" {
+			return d, errors.New("jira를 쓰려면 tracker.site, tracker.project, tracker.statuses의 ready·in_progress·review가 필요합니다")
+		}
+		email, token := os.Getenv(jiraEmailEnv), os.Getenv(jiraTokenEnv)
+		if email == "" || token == "" {
+			return d, fmt.Errorf("jira를 쓰려면 환경변수 %s와 %s가 필요합니다", jiraEmailEnv, jiraTokenEnv)
+		}
+		if len(d.AllowedAuthors) == 0 {
+			return d, errors.New("jira 일감을 받으려면 tracker.allowed_authors에 보고자의 accountId가 필요합니다 (이슈 글이 에이전트에게 그대로 들어갑니다)")
+		}
+		d.Tracker = jira.Tracker{
+			Client:  &jira.Client{Site: cfg.Tracker.Site, Email: email, Token: token},
+			Project: cfg.Tracker.Project, IssueType: cfg.Tracker.IssueType,
+			Statuses: jira.Statuses{Ready: st.Ready, InProgress: st.InProgress, Review: st.Review},
+		}
 	default:
-		return d, fmt.Errorf("tracker.kind %q를 모릅니다 (localmd, github)", cfg.Tracker.Kind)
+		return d, fmt.Errorf("tracker.kind %q를 모릅니다 (localmd, github, jira)", cfg.Tracker.Kind)
 	}
 
 	switch cfg.Publisher.Kind {

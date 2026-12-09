@@ -102,6 +102,8 @@ func TestBuild(t *testing.T) {
 		{"sandbox.kind 없음", "", `sandbox.kind ""를 모릅니다`},
 		{"agent_env에 GITHUB_TOKEN", "sandbox:\n  kind: docker\n  image: img\n  agent_env: [OTHER_KEY, GITHUB_TOKEN]\n",
 			"sandbox.agent_env에 GITHUB_TOKEN를 넣을 수 없습니다"},
+		{"agent_env에 JIRA_API_TOKEN", "sandbox:\n  kind: docker\n  image: img\n  agent_env: [JIRA_API_TOKEN]\n",
+			"sandbox.agent_env에 JIRA_API_TOKEN를 넣을 수 없습니다"},
 		{"host에 agent_allow", "sandbox:\n  kind: host\n  agent_allow: [example.com]\n",
 			"sandbox.kind가 host면"},
 	}
