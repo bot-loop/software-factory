@@ -79,6 +79,126 @@ func TestRework_NoChangeLeavesBranchAlone(t *testing.T) {
 	}
 }
 
+// 재작업의 Tree는 지난 실행의 에이전트가 올린 브랜치에서 만든다. 그 에이전트가 준비 명령이 부르는 스크립트를 고쳤어도
+// 준비 단계에서 실행되는 것은 base의 스크립트여야 한다. 브랜치의 변경은 에이전트가 보는 폴더에 그대로 이어진다.
+func TestRework_SetupRunsBaseFilesNotBranch(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	if err := os.WriteFile(filepath.Join(f.origin, "prepare.sh"), []byte("mkdir -p deps && echo base > deps/made\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nverify:\n  - grep -q ok hello.txt\n  - grep -q base deps/made\n", "deps/\n")
+	read := func(dir, name string) string {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Errorf("%s 읽기: %v", name, err)
+		}
+		return string(raw)
+	}
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		if len(f.prompts) == 1 {
+			if err := os.WriteFile(filepath.Join(dir, "prepare.sh"), []byte("mkdir -p deps && echo agent > deps/made\n"), 0o644); err != nil {
+				return "", err
+			}
+			return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+		}
+		if got := read(dir, "deps/made"); got != "base\n" {
+			t.Errorf("재작업의 준비 단계가 base의 스크립트로 돌지 않음: deps/made = %q", got)
+		}
+		if got := read(dir, "prepare.sh"); !strings.Contains(got, "agent") {
+			t.Errorf("재작업이 브랜치의 변경을 이어받지 않음: prepare.sh = %q", got)
+		}
+		if got := read(dir, "hello.txt"); got != "ok\n" {
+			t.Errorf("재작업이 브랜치의 변경을 이어받지 않음: hello.txt = %q", got)
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok ok\n"), 0o644)
+	})
+	ctx := context.Background()
+	if res, err := Run(ctx, d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("첫 실행 = %+v, 오류 = %v", res, err)
+	}
+	f.feedback = []core.Feedback{{Author: "me", Body: "두 번 적어 주세요"}}
+
+	results, err := Rework(ctx, d)
+	if err != nil || results["T-1"].Outcome != core.OutcomePublished || len(f.prompts) != 2 {
+		t.Fatalf("재작업 = %+v, 에이전트 호출 %d회, 오류 = %v", results, len(f.prompts), err)
+	}
+	if got := git(t, f.origin, "show", "factory/T-1:prepare.sh"); !strings.Contains(got, "agent") {
+		t.Errorf("브랜치의 prepare.sh가 base의 것으로 되돌아감: %q", got)
+	}
+}
+
+// 준비 폴더에는 base의 파일이 통째로 있다. 브랜치가 지운 base의 파일이 거기서 에이전트의 폴더나 검증 폴더로 되돌아오면 안 된다.
+func TestRework_FileDeletedOnBranchStaysDeleted(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	if err := os.WriteFile(filepath.Join(f.origin, "old.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitConfig(t, f.origin, "setup:\n  - \"true\"\nverify:\n  - test ! -e old.txt\n  - grep -q ok hello.txt\n", "")
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		if len(f.prompts) == 1 {
+			if err := os.Remove(filepath.Join(dir, "old.txt")); err != nil {
+				return "", err
+			}
+			return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "old.txt")); err == nil {
+			t.Error("브랜치가 지운 파일이 재작업의 작업 폴더에 되돌아옴")
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok ok\n"), 0o644)
+	})
+	ctx := context.Background()
+	if res, err := Run(ctx, d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("첫 실행 = %+v, 오류 = %v", res, err)
+	}
+	f.feedback = []core.Feedback{{Author: "me", Body: "두 번 적어 주세요"}}
+
+	results, err := Rework(ctx, d)
+	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
+		t.Fatalf("재작업 = %+v, 오류 = %v", results, err)
+	}
+	if tree := git(t, f.origin, "ls-tree", "-r", "--name-only", "factory/T-1"); strings.Contains(tree, "old.txt") {
+		t.Errorf("브랜치가 지운 파일이 다시 올라감:\n%s", tree)
+	}
+}
+
+// 준비 명령이 만든 것을 에이전트의 폴더로 옮길 때, 브랜치에 올라와 있는 심볼릭 링크를 따라가 작업 폴더 밖에 쓰면 안 된다.
+func TestRework_SetupArtifactsDoNotFollowSymlinkFromBranch(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	commitConfig(t, f.origin, "setup:\n  - mkdir -p deps && echo base > deps/made\nverify:\n  - grep -q ok hello.txt\n", "")
+	outside := t.TempDir()
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		if len(f.prompts) == 1 {
+			if err := os.RemoveAll(filepath.Join(dir, "deps")); err != nil {
+				return "", err
+			}
+			if err := os.Symlink(outside, filepath.Join(dir, "deps")); err != nil {
+				return "", err
+			}
+			return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok ok\n"), 0o644)
+	})
+	ctx := context.Background()
+	if res, err := Run(ctx, d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("첫 실행 = %+v, 오류 = %v", res, err)
+	}
+	if mode := git(t, f.origin, "ls-tree", "factory/T-1", "deps"); !strings.HasPrefix(mode, "120000") {
+		t.Fatalf("브랜치의 deps가 심볼릭 링크가 아님: %q", mode)
+	}
+	f.feedback = []core.Feedback{{Author: "me", Body: "두 번 적어 주세요"}}
+
+	results, err := Rework(ctx, d)
+	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
+		t.Fatalf("재작업 = %+v, 오류 = %v", results, err)
+	}
+	if left, err := os.ReadDir(outside); err != nil || len(left) != 0 {
+		t.Errorf("작업 폴더 밖에 파일이 생김: %v, 오류 = %v", left, err)
+	}
+}
+
 func TestScout_FailedCheckBecomesOneDraftTask(t *testing.T) {
 	d, f := setup(t)
 	cfg := "verify:\n  - \"true\"\nchecks:\n  - name: 낡은 파일\n    run: test ! -f stale.txt\n  - name: 설정 있음\n    run: test -f .factory.yaml\n"
