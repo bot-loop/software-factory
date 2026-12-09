@@ -194,6 +194,43 @@ func TestRunProject_EmptyAgentEnv(t *testing.T) {
 }
 
 // review_reminder_days는 날수다. 적지 않으면 0이고 알리지 않는다.
+// 격리 없는 방식에서 claude를 돌리는데 셸에 API 키가 있으면 doctor가 알린다. 값은 글에 넣지 않는다.
+func TestHostAPIKeyNotice(t *testing.T) {
+	const secret = "sk-ant-test-value"
+	with := func(sandbox string, agent, reviewer []string) config {
+		var cfg config
+		cfg.Sandbox.Kind = sandbox
+		cfg.Agent.Command = agent
+		cfg.Reviewer.Command = reviewer
+		return cfg
+	}
+	claude, other := []string{"claude", "-p"}, []string{"sh", "-c", "claude -p"}
+	for name, c := range map[string]struct {
+		cfg  config
+		key  string
+		want bool
+	}{
+		"host, 에이전트가 claude":     {with("host", claude, nil), secret, true},
+		"host, 리뷰어만 claude":      {with("host", other, claude), secret, true},
+		"host, 경로로 적은 claude":    {with("host", []string{"/opt/homebrew/bin/claude", "-p"}, nil), secret, true},
+		"host, 키 없음":             {with("host", claude, claude), "", false},
+		"host, 다른 명령":            {with("host", other, nil), secret, false},
+		"docker는 agent_env만 넘긴다": {with("docker", claude, claude), secret, false},
+	} {
+		t.Setenv(apiKeyEnv, c.key)
+		got := hostAPIKeyNotice(c.cfg)
+		if (got != "") != c.want {
+			t.Errorf("%s: 알림 = %q, 기대 %v", name, got, c.want)
+		}
+		if strings.Contains(got, secret) {
+			t.Errorf("%s: 알림에 환경변수의 값이 들어갔습니다: %q", name, got)
+		}
+		if c.want && !strings.HasPrefix(got, "알림\t환경변수 "+apiKeyEnv+"\t") {
+			t.Errorf("%s: 알림 = %q", name, got)
+		}
+	}
+}
+
 func TestBuild_ReviewReminderDays(t *testing.T) {
 	for limits, want := range map[string]time.Duration{"": 0, "limits: {review_reminder_days: 3}\n": 72 * time.Hour} {
 		cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+limits+validRest))
