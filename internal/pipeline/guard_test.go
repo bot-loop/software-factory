@@ -217,7 +217,7 @@ func TestResume_RestartsRunInterruptedBeforePush(t *testing.T) {
 	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
 		t.Fatalf("결과 = %+v, 오류 = %v", results, err)
 	}
-	st, err := d.Journal.Stats()
+	st, err := d.Journal.Stats(time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
