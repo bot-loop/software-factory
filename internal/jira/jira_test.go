@@ -69,7 +69,7 @@ func TestGet_MapsIssueToTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantBody := "## 완료 조건\n\n* `divide`가 있다\n\n```\nh2. 코드 안은 그대로\n```"
+	wantBody := "## 완료 조건\n\n- `divide`가 있다\n\n```\nh2. 코드 안은 그대로\n```"
 	if task.ID != "PROJ-7" || task.Title != "나눗셈 추가" || task.Body != wantBody || task.Status != core.StatusReady ||
 		task.Priority != 2 || task.Author != "acc-1" || task.Milestone != "v1" || !slices.Equal(task.BlockedBy, []string{"PROJ-3"}) ||
 		!strings.HasSuffix(task.URL, "/browse/PROJ-7") {
@@ -113,7 +113,8 @@ func TestListReady_UsesBoundedJQLAndFollowsPages(t *testing.T) {
 
 func TestSetStatus_FindsTransitionByTargetName(t *testing.T) {
 	transitions := `{"transitions":[{"id":"11","to":{"name":"In Progress"}},{"id":"21","to":{"name":"In Review"}}]}`
-	f := &fakeJira{t: t, responses: map[string][]string{"GET /issue/PROJ-7/transitions": {transitions}},
+	f := &fakeJira{t: t, responses: map[string][]string{"GET /issue/PROJ-7/transitions": {transitions},
+		"GET /issue/PROJ-7": {`{"key":"PROJ-7","fields":{"status":{"name":"Backlog","statusCategory":{"key":"new"}}}}`}},
 		status: map[string]int{"POST /issue/PROJ-7/transitions": http.StatusNoContent}}
 	tr := f.tracker()
 
@@ -169,17 +170,58 @@ func TestCreate_SkipsWhenOpenCheckIssueHasSameTitle(t *testing.T) {
 	}
 }
 
-func TestCreate_ReportsIssueBornReady(t *testing.T) {
+func TestCreate_HoldsIssueBornReady(t *testing.T) {
 	f := &fakeJira{t: t,
 		responses: map[string][]string{
 			"GET /search/jql":   {`{"issues":[]}`},
 			"POST /issue":       {`{"key":"PROJ-12"}`},
 			"GET /issue/PROJ-12": {`{"key":"PROJ-12","fields":{"summary":"x","status":{"name":"Ready","statusCategory":{"key":"new"}}}}`},
 		},
-		status: map[string]int{"POST /issue": http.StatusCreated}}
+		status: map[string]int{"POST /issue": http.StatusCreated, "PUT /issue/PROJ-12": http.StatusNoContent}}
 
-	if _, _, err := f.tracker().Create(context.Background(), "[점검] x", "본문"); err == nil || !strings.Contains(err.Error(), "준비 상태") {
-		t.Errorf("준비 상태로 태어난 이슈인데 오류 = %v", err)
+	id, created, err := f.tracker().Create(context.Background(), "[점검] x", "본문")
+	if err != nil || id != "PROJ-12" || !created {
+		t.Fatalf("id=%s created=%v err=%v", id, created, err)
+	}
+	if want := `PUT /issue/PROJ-12 {"update":{"labels":[{"add":"factory-hold"}]}}`; !slices.Contains(f.calls, want) {
+		t.Errorf("보류 레이블을 붙이지 않음: %v", f.calls)
+	}
+}
+
+// 보류 레이블이 붙은 이슈는 준비 상태여도 받지 않는다.
+func TestListReady_SkipsHeldIssues(t *testing.T) {
+	f := &fakeJira{t: t, responses: map[string][]string{"GET /search/jql": {`{"issues":[
+		{"key":"PROJ-1","fields":{"summary":"보류","labels":["factory-check","factory-hold"],"status":{"name":"Ready","statusCategory":{"key":"new"}}}},
+		{"key":"PROJ-2","fields":{"summary":"확인됨","labels":["factory-check"],"status":{"name":"Ready","statusCategory":{"key":"new"}}}}]}`}}}
+
+	tasks, err := f.tracker().ListReady(context.Background())
+	if err != nil || len(tasks) != 1 || tasks[0].ID != "PROJ-2" {
+		t.Errorf("일감 = %+v, 오류 = %v", tasks, err)
+	}
+}
+
+// 재작업은 review인 일감을 다시 review로 둔다. 같은 상태로 가는 전이는 없으므로 전이를 찾지 않아야 한다.
+func TestSetStatus_LeavesIssueAlreadyThereOrDone(t *testing.T) {
+	for _, status := range []string{`{"name":"In Review","statusCategory":{"key":"indeterminate"}}`, `{"name":"Closed","statusCategory":{"key":"done"}}`} {
+		f := &fakeJira{t: t, responses: map[string][]string{"GET /issue/PROJ-7": {`{"key":"PROJ-7","fields":{"status":` + status + `}}`}}}
+		if err := f.tracker().SetStatus(context.Background(), "PROJ-7", core.StatusReview); err != nil {
+			t.Errorf("%s: %v", status, err)
+		}
+		if len(f.calls) != 1 {
+			t.Errorf("%s: 호출 = %v", status, f.calls)
+		}
+	}
+}
+
+// 중첩 목록이 마크다운 제목이나 맨 글로 읽히면 완료 조건 절이 거기서 끊겨 미정 항목이 관문을 지난다.
+func TestToMarkdown_NestedListsStayListItems(t *testing.T) {
+	got := toMarkdown("h2. 완료 조건\n# 로그인이 된다\n## 토큰 방식은 미정\n* 화면\n** 세부는 TBD\n*# 섞인 것")
+	want := "## 완료 조건\n1. 로그인이 된다\n  1. 토큰 방식은 미정\n- 화면\n  - 세부는 TBD\n  1. 섞인 것"
+	if got != want {
+		t.Errorf("변환 = %q", got)
+	}
+	if got := toMarkdown("**굵게 쓴 글**과 #해시"); got != "**굵게 쓴 글**과 #해시" {
+		t.Errorf("목록이 아닌 줄을 바꿈: %q", got)
 	}
 }
 

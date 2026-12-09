@@ -30,7 +30,12 @@ func hasCommand(ctx context.Context, r runner.Runner, stateDir, bin string) (err
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir), os.RemoveAll(dir+".home")) }()
+	defer func() { err = errors.Join(err, workspace.RemoveAll(dir), workspace.RemoveAll(dir+".home")) }()
+	// doctor는 잠금 없이 돈다. 소유 표를 붙이면 같은 프로젝트의 poll이 시작하며 이 컨테이너를 지운다.
+	if box, ok := r.(runner.Docker); ok {
+		box.Owner = ""
+		r = box
+	}
 	_, exit, err := r.Run(ctx, dir, runner.PhaseVerify, []string{"sh", "-c", `command -v "$0"`, bin}, "")
 	if err == nil && exit != 0 {
 		err = errors.New("실행 환경에 없습니다")

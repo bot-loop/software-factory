@@ -99,3 +99,29 @@ func TestProjectConfigForGitHubRepo(t *testing.T) {
 		}
 	}
 }
+
+// 브랜치나 계정 이름이 YAML에서 다른 뜻으로 읽히는 글자여도 설정이 그대로 읽혀야 한다.
+func TestProjectConfig_QuotesNames(t *testing.T) {
+	for _, base := range []string{"release,1", "a{b}", "@next", "null"} {
+		path := filepath.Join(t.TempDir(), "factory.yaml")
+		if err := os.WriteFile(path, []byte(projectConfig("https://github.com/null/true", base)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := loadConfig(path)
+		if err != nil || cfg.Repo.Base != base || cfg.Tracker.Owner != "null" || cfg.Tracker.Repo != "true" {
+			t.Errorf("base %q: 설정 = %+v %+v, 오류 = %v", base, cfg.Repo, cfg.Tracker.Owner, err)
+		}
+	}
+}
+
+func TestInitProject_NeedsFolderWhenNameIsUnusable(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, repo := range []string{".", "..", "/"} {
+		if err := initProject(context.Background(), []string{repo}); err == nil || !strings.Contains(err.Error(), "폴더 이름") {
+			t.Errorf("%q: 오류 = %v", repo, err)
+		}
+	}
+	if entries, _ := os.ReadDir("."); len(entries) != 0 {
+		t.Errorf("현재 폴더에 무언가 씀: %v", entries)
+	}
+}

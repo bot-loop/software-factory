@@ -92,7 +92,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 		return nil, fmt.Errorf("일감 ID %q로 작업 폴더 이름을 만들 수 없습니다", taskID)
 	}
 	top := filepath.Join(root, slug)
-	if err := os.RemoveAll(top); err != nil {
+	if err := RemoveAll(top); err != nil {
 		return nil, err
 	}
 	w := &Workspace{
@@ -233,7 +233,8 @@ func copyTree(src, dst string, opt copyOptions) error {
 			}
 			return nil
 		}
-		if (opt.skipGit && d.Name() == ".git") || (opt.skip != nil && opt.skip(filepath.ToSlash(rel))) {
+		// macOS의 파일 시스템은 대소문자를 가리지 않아서 ".GIT"도 git에게는 저장소다.
+		if (opt.skipGit && strings.EqualFold(d.Name(), ".git")) || (opt.skip != nil && opt.skip(filepath.ToSlash(rel))) {
 			return pass()
 		}
 		target := filepath.Join(dst, rel)
@@ -295,7 +296,7 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 		if e.Name() == ".git" {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(w.Clean, e.Name())); err != nil {
+		if err := RemoveAll(filepath.Join(w.Clean, e.Name())); err != nil {
 			return "", nil, false, err
 		}
 	}
@@ -304,6 +305,17 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 	}
 	if _, err := gitx.Run(ctx, w.Clean, "add", "-A"); err != nil {
 		return "", nil, false, err
+	}
+	// 하위 저장소로 스테이징된 것이 있으면 멈춘다. 그 안의 파일은 diff에 보이지 않고,
+	// 다음 git 명령이 그 저장소의 설정(fsmonitor 등)을 이 컴퓨터에서 실행할 수 있다.
+	raw, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--raw", "--no-renames", "origin/"+w.Base)
+	if err != nil {
+		return "", nil, false, err
+	}
+	for _, line := range strings.Split(raw, "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[1] == "160000" {
+			return "", nil, false, fmt.Errorf("작업 폴더에 하위 저장소가 생겼거나 바뀌었습니다: %s", line)
+		}
 	}
 	if diff, err = gitx.Run(ctx, w.Clean, "diff", "--cached", "origin/"+w.Base); err != nil {
 		return "", nil, false, err
@@ -324,6 +336,24 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 		return "", nil, false, err
 	}
 	return diff, files, staged != "", nil
+}
+
+// RemoveAll은 쓰기 권한이 없는 폴더가 섞인 트리도 지운다.
+// `go mod download`처럼 준비 명령이 읽기 전용 폴더를 남기면 os.RemoveAll만으로는 지워지지 않는다.
+func RemoveAll(root string) error {
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return os.Chmod(p, 0o755)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.RemoveAll(root)
 }
 
 // ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다.
@@ -401,7 +431,7 @@ func copyIfExists(src, dst string) error {
 // 에이전트가 .gitignore에 걸리는 파일이나 홈 폴더의 도구 설정을 바꿔도 여기에는 들어오지 않는다.
 func (w *Workspace) RunVerify(ctx context.Context) (ok bool, failed, output string, err error) {
 	home := runner.HomeDir(w.verifyDir)
-	if err := errors.Join(os.RemoveAll(w.verifyDir), os.RemoveAll(home)); err != nil {
+	if err := errors.Join(RemoveAll(w.verifyDir), RemoveAll(home)); err != nil {
 		return false, "", "", err
 	}
 	// Clean의 작업 폴더에는 .gitignore에 걸려 올라가지 않는 파일도 있다. 스테이징된 것만 꺼낸다.

@@ -12,14 +12,17 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"software-factory/internal/core"
 )
 
 const (
-	labelCheck  = "factory-check"
-	issueFields = "summary,description,status,priority,reporter,issuelinks,fixVersions"
+	labelCheck = "factory-check"
+	// labelHold가 붙은 이슈는 준비 상태여도 받지 않는다. 사람이 이 레이블을 떼는 것이 확인이다.
+	labelHold   = "factory-hold"
+	issueFields = "summary,description,status,priority,reporter,issuelinks,fixVersions,labels"
 	blockedBy   = "is blocked by"
 	pageSize    = 50
 )
@@ -130,6 +133,7 @@ type issue struct {
 		FixVersions []struct {
 			Name string `json:"name"`
 		} `json:"fixVersions"`
+		Labels []string `json:"labels"`
 	} `json:"fields"`
 }
 
@@ -139,6 +143,9 @@ func (t Tracker) status(i issue) core.Status {
 	case i.Fields.Status.Category.Key == "done":
 		return core.StatusDone
 	case strings.EqualFold(name, t.Statuses.Ready):
+		if slices.Contains(i.Fields.Labels, labelHold) {
+			return core.StatusDraft
+		}
 		return core.StatusReady
 	case strings.EqualFold(name, t.Statuses.InProgress):
 		return core.StatusInProgress
@@ -196,26 +203,28 @@ func (t Tracker) search(ctx context.Context, jql string) ([]issue, error) {
 	}
 }
 
-func (t Tracker) listByStatus(ctx context.Context, name string) ([]core.Task, error) {
+func (t Tracker) listByStatus(ctx context.Context, name string, want core.Status) ([]core.Task, error) {
 	issues, err := t.search(ctx, fmt.Sprintf("project = %s AND status = %s ORDER BY key", quote(t.Project), quote(name)))
 	if err != nil {
 		return nil, err
 	}
 	tasks := make([]core.Task, 0, len(issues))
 	for _, i := range issues {
-		tasks = append(tasks, t.task(i))
+		if task := t.task(i); task.Status == want {
+			tasks = append(tasks, task)
+		}
 	}
 	return tasks, nil
 }
 
 // ListReady는 준비 상태의 이슈다.
 func (t Tracker) ListReady(ctx context.Context) ([]core.Task, error) {
-	return t.listByStatus(ctx, t.Statuses.Ready)
+	return t.listByStatus(ctx, t.Statuses.Ready, core.StatusReady)
 }
 
 // ListReview는 검토 상태의 이슈다.
 func (t Tracker) ListReview(ctx context.Context) ([]core.Task, error) {
-	return t.listByStatus(ctx, t.Statuses.Review)
+	return t.listByStatus(ctx, t.Statuses.Review, core.StatusReview)
 }
 
 // Get은 이슈 하나를 읽는다.
@@ -228,6 +237,7 @@ func (t Tracker) Get(ctx context.Context, id string) (core.Task, error) {
 }
 
 // SetStatus는 그 상태로 가는 전이를 찾아 실행한다. 워크플로에 그런 전이가 없으면 오류다.
+// 이미 그 상태거나 사람이 끝낸 이슈는 그대로 둔다 (재작업은 review인 일감을 다시 review로 둔다).
 func (t Tracker) SetStatus(ctx context.Context, id string, s core.Status) error {
 	var target string
 	switch s {
@@ -239,6 +249,13 @@ func (t Tracker) SetStatus(ctx context.Context, id string, s core.Status) error 
 		target = t.Statuses.Review
 	default:
 		return fmt.Errorf("이슈를 %s 상태로 바꾸는 것은 jira 일감 창구에서 지원하지 않습니다", s)
+	}
+	var now issue
+	if err := t.Client.do(ctx, http.MethodGet, "/issue/"+url.PathEscape(id)+"?fields=status", nil, &now); err != nil {
+		return err
+	}
+	if strings.EqualFold(now.Fields.Status.Name, target) || now.Fields.Status.Category.Key == "done" {
+		return nil
 	}
 	path := "/issue/" + url.PathEscape(id) + "/transitions"
 	var list struct {
@@ -268,7 +285,7 @@ func (t Tracker) Comment(ctx context.Context, id, body string) error {
 }
 
 // Create는 점검 레이블을 붙인 이슈를 만든다. 끝나지 않은 같은 제목의 점검 이슈가 있으면 만들지 않는다.
-// 새 이슈의 상태는 워크플로의 첫 상태다. 그 상태가 준비 상태면 사람의 확인 없이 접수되므로 오류로 알린다.
+// 새 이슈의 상태는 워크플로의 첫 상태다. 그 상태가 준비 상태면 사람의 확인 없이 접수되므로 보류 레이블을 붙인다.
 func (t Tracker) Create(ctx context.Context, title, body string) (string, bool, error) {
 	open, err := t.search(ctx, fmt.Sprintf("project = %s AND labels = %s AND statusCategory != Done ORDER BY key", quote(t.Project), quote(labelCheck)))
 	if err != nil {
@@ -298,7 +315,10 @@ func (t Tracker) Create(ctx context.Context, title, body string) (string, bool, 
 		return created.Key, true, err
 	}
 	if made.Status == core.StatusReady {
-		return created.Key, true, fmt.Errorf("새 이슈 %s가 준비 상태(%s)로 만들어졌습니다. 워크플로의 첫 상태와 statuses.ready를 다르게 두세요", created.Key, t.Statuses.Ready)
+		hold := map[string]any{"update": map[string]any{"labels": []map[string]string{{"add": labelHold}}}}
+		if err := t.Client.do(ctx, http.MethodPut, "/issue/"+url.PathEscape(created.Key), hold, nil); err != nil {
+			return created.Key, true, fmt.Errorf("준비 상태로 만들어진 이슈 %s에 %s 레이블을 붙이지 못했습니다: %w", created.Key, labelHold, err)
+		}
 	}
 	return created.Key, true, nil
 }

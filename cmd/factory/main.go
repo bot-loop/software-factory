@@ -59,6 +59,8 @@ type config struct {
 	Publisher struct {
 		Kind string `yaml:"kind"` // local | github
 		Dir  string `yaml:"dir"`
+		// github: 수정 요청을 낼 수 있는 GitHub 계정. 일감 창구도 github면 비워 두면 allowed_authors를 쓴다
+		Reviewers []string `yaml:"reviewers"`
 	} `yaml:"publisher"`
 	Notifier struct {
 		Kind   string `yaml:"kind"` // log | webhook
@@ -263,10 +265,15 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if err := needGitHub(); err != nil {
 			return d, err
 		}
-		if len(cfg.Tracker.AllowedAuthors) == 0 {
-			return d, errors.New("publisher.kind가 github면 tracker.allowed_authors가 필요합니다 (이 사람들의 수정 요청만 반영합니다)")
+		// allowed_authors는 일감 창구의 이름이다. Jira면 accountId라서 GitHub 계정과 견줄 수 없다.
+		reviewers := cfg.Publisher.Reviewers
+		if len(reviewers) == 0 && cfg.Tracker.Kind == "github" {
+			reviewers = cfg.Tracker.AllowedAuthors
 		}
-		d.Publisher = github.Publisher{Client: gh, Reviewers: cfg.Tracker.AllowedAuthors, ClosesIssue: cfg.Tracker.Kind == "github"}
+		if len(reviewers) == 0 {
+			return d, errors.New("publisher.kind가 github면 publisher.reviewers가 필요합니다 (이 GitHub 계정들의 수정 요청만 반영합니다. 일감 창구도 github면 tracker.allowed_authors로 갈음합니다)")
+		}
+		d.Publisher = github.Publisher{Client: gh, Reviewers: reviewers, ClosesIssue: cfg.Tracker.Kind == "github"}
 	default:
 		return d, fmt.Errorf("publisher.kind %q를 모릅니다 (local, github)", cfg.Publisher.Kind)
 	}

@@ -1,6 +1,10 @@
 package workspace
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -22,5 +26,30 @@ func TestProtectedChanges(t *testing.T) {
 	want := []string{".github/workflows/ci.yml", ".claude", "docs/AGENTS.md", "pkg/.gitattributes", "raw/MANIFEST", "web/yarn.lock"}
 	if got := w.ProtectedChanges(files); !slices.Equal(got, want) {
 		t.Errorf("보호 경로 = %v\n기대 = %v", got, want)
+	}
+}
+
+func TestRemoveAll_ReadOnlyDirectories(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "top")
+	deep := filepath.Join(root, "home", "go", "pkg", "mod", "x@v1")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deep, "f.go"), nil, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{deep, filepath.Dir(deep)} {
+		if err := os.Chmod(d, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(root); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("남아 있음: %v", err)
+	}
+	if err := RemoveAll(root); err != nil {
+		t.Errorf("없는 폴더: %v", err)
 	}
 }

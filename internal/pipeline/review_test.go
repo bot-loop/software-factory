@@ -13,37 +13,48 @@ import (
 )
 
 // 에이전트가 하위 폴더에 저장소를 만들고 그 설정에 명령을 적어 두어도, 이 컴퓨터의 git이 그 명령을 실행하면 안 된다.
+// 대소문자를 가리지 않는 파일 시스템(macOS)에서는 ".GIT"도 저장소다.
 func TestRun_NestedRepoPlantedByAgentDoesNotRunOnHost(t *testing.T) {
-	d, f := setup(t, ready("T-1"))
-	marker := filepath.Join(t.TempDir(), "ran")
-	script := filepath.Join(t.TempDir(), "fsmonitor.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
-		f.prompts = append(f.prompts, "")
-		if len(f.prompts) > 1 { // 두 번째 시도에서 검증을 통과시킨다
-			return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
-		}
-		sub := filepath.Join(dir, "sub")
-		if err := os.MkdirAll(sub, 0o755); err != nil {
-			return "", err
-		}
-		git(t, sub, "init", "--quiet")
-		git(t, sub, "commit", "--quiet", "--allow-empty", "-m", "x")
-		git(t, sub, "config", "core.fsmonitor", script)
-		return "", os.WriteFile(filepath.Join(sub, "a.txt"), []byte("a\n"), 0o644)
-	})
+	for _, name := range []string{".git", ".GIT"} {
+		t.Run(name, func(t *testing.T) {
+			d, f := setup(t, ready("T-1"))
+			marker := filepath.Join(t.TempDir(), "ran")
+			script := filepath.Join(t.TempDir(), "fsmonitor.sh")
+			if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+				f.prompts = append(f.prompts, "")
+				if len(f.prompts) > 1 { // 두 번째 시도에서 검증을 통과시킨다
+					return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+				}
+				sub := filepath.Join(dir, "sub")
+				if err := os.MkdirAll(sub, 0o755); err != nil {
+					return "", err
+				}
+				git(t, sub, "init", "--quiet")
+				git(t, sub, "commit", "--quiet", "--allow-empty", "-m", "x")
+				git(t, sub, "config", "core.fsmonitor", script)
+				if name != ".git" {
+					if err := os.Rename(filepath.Join(sub, ".git"), filepath.Join(sub, name)); err != nil {
+						return "", err
+					}
+				}
+				return "", os.WriteFile(filepath.Join(sub, "a.txt"), []byte("a\n"), 0o644)
+			})
 
-	res, err := Run(context.Background(), d, "T-1")
-	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
-		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Error("에이전트가 만든 저장소의 설정에 적힌 명령이 이 컴퓨터에서 실행됨")
-	}
-	if tree := git(t, f.origin, "ls-tree", "-r", "factory/T-1"); !strings.Contains(tree, "sub/a.txt") || strings.Contains(tree, "160000") {
-		t.Errorf("하위 폴더가 평범한 파일로 올라가지 않음:\n%s", tree)
+			res, err := Run(context.Background(), d, "T-1")
+			if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+				t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+			}
+			if _, err := os.Stat(marker); err == nil {
+				t.Error("에이전트가 만든 저장소의 설정에 적힌 명령이 이 컴퓨터에서 실행됨")
+			}
+			tree := git(t, f.origin, "ls-tree", "-r", "factory/T-1")
+			if !strings.Contains(tree, "sub/a.txt") || strings.Contains(tree, "160000") || strings.Contains(strings.ToLower(tree), ".git/") {
+				t.Errorf("하위 폴더가 평범한 파일로 올라가지 않음:\n%s", tree)
+			}
+		})
 	}
 }
 

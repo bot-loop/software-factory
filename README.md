@@ -80,15 +80,18 @@ tracker:
   statuses: {ready: Ready, in_progress: In Progress, review: In Review}   # 이 프로젝트 워크플로의 상태 이름
   allowed_authors: ["<보고자의 accountId>"]
   issue_type: Task          # 점검 일감의 이슈 유형. 기본 Task
-publisher: {kind: github}   # 검토 요청은 GitHub PR
+publisher:                  # 검토 요청은 GitHub PR
+  kind: github
+  reviewers: ["<GitHub 계정>"]   # 필수. 이 계정들의 수정 요청만 반영한다 (accountId와는 다른 이름이라 따로 적는다)
 ```
 
 환경변수 `JIRA_EMAIL`, `JIRA_API_TOKEN`이 필요하다. 둘 다 컨테이너에는 들어가지 않는다.
 
 - 상태: `statuses`에 적은 이름이 세 단계다. 상태 범주가 완료면 `done`, 그 밖의 상태(백로그 등)는 `draft`라 건드리지 않는다. 상태를 바꿀 때는 그 상태로 가는 전이를 찾아 실행하고, 전이가 없으면 오류로 멈춘다.
-- 일감 글: 설명에 `h2. 완료 조건`(또는 `## 완료 조건`) 절이 있어야 접수한다. Jira 위키 마크업의 제목·코드 블록·인라인 코드·번호 목록은 마크다운으로 바꿔 에이전트에게 준다. 표, 링크, 패널 같은 나머지 마크업은 그대로 둔다.
+- 일감 글: 설명에 `h2. 완료 조건` 절이 있어야 접수한다(Jira에서 `##`는 제목이 아니라 중첩 번호 목록이다). Jira 위키 마크업의 제목·코드 블록·인라인 코드·목록(중첩 포함)은 마크다운으로 바꿔 에이전트에게 준다. 표, 링크, 패널 같은 나머지 마크업은 그대로 둔다.
 - 선행 일감은 "is blocked by" 링크, 마일스톤은 첫 번째 수정 버전, 작성자는 보고자의 accountId다.
-- 점검 일감은 `factory-check` 레이블로 만든다. 새 이슈가 곧바로 `ready` 상태로 태어나는 워크플로면 오류로 알린다.
+- 점검 일감은 `factory-check` 레이블로 만든다. 새 이슈가 곧바로 `ready` 상태로 태어나는 워크플로면 `factory-hold` 레이블을 함께 붙인다. 이 레이블이 붙은 이슈는 받지 않으므로, 사람이 레이블을 떼는 것이 확인이다.
+- 이미 그 상태인 이슈와 사람이 끝낸 이슈의 상태는 바꾸지 않는다.
 
 ### 새 레포 붙이기
 
@@ -133,7 +136,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 
 ### PR에서 고쳐 달라고 하기
 
-GitHub에서 PR에 "Request changes" 리뷰를 내면 다음 `poll`이 같은 브랜치에서 고쳐 커밋을 하나 더 올린다. `allowed_authors`에 있는 사람의 수정 요청만 받는다. 의견만 남긴 리뷰는 무시한다.
+GitHub에서 PR에 "Request changes" 리뷰를 내면 다음 `poll`이 같은 브랜치에서 고쳐 커밋을 하나 더 올린다. `allowed_authors`(일감 창구가 GitHub가 아니면 `publisher.reviewers`)에 있는 사람의 수정 요청만 받는다. 의견만 남긴 리뷰는 무시한다.
 
 ### 점검으로 일감 만들기
 

@@ -64,11 +64,11 @@ var githubRepo = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:)(
 func projectConfig(repoURL, base string) string {
 	tracker := "tracker: {kind: localmd}        # tasks/ 폴더의 md 파일이 일감\npublisher: {kind: local}        # 검토 요청은 changes/ 폴더에 기록"
 	if m := githubRepo.FindStringSubmatch(repoURL); m != nil {
-		tracker = fmt.Sprintf("tracker:\n  kind: github\n  owner: %s\n  repo: %s\n  ready_label: ready\n"+
+		tracker = fmt.Sprintf("tracker:\n  kind: github\n  owner: %q\n  repo: %q\n  ready_label: ready\n"+
 			"  allowed_authors: []           # 꼭 채운다: 일감을 맡기고 수정 요청을 낼 수 있는 GitHub 계정\n"+
 			"publisher: {kind: github}       # 환경변수 %s 필요", m[1], m[2], tokenEnv)
 	}
-	return fmt.Sprintf(`repo: {url: %q, base: %s}
+	return fmt.Sprintf(`repo: {url: %q, base: %q}
 %s
 notifier: {kind: log}
 sandbox:
@@ -117,6 +117,8 @@ func initProject(ctx context.Context, args []string) (err error) {
 	dir := name
 	if len(args) == 2 {
 		dir = args[1]
+	} else if name == "" || name == "." || name == ".." {
+		return fmt.Errorf("레포 주소 %q에서 폴더 이름을 정할 수 없습니다. 만들 폴더를 함께 주세요", repoURL)
 	}
 	cfgPath := filepath.Join(dir, "factory.yaml")
 	if _, err := os.Stat(cfgPath); !errors.Is(err, fs.ErrNotExist) {

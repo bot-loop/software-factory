@@ -3,8 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"software-factory/internal/github"
 )
 
 // 그대로 build를 통과하는 설정이다. 각 테스트는 여기서 sandbox 부분만 바꿔 쓴다.
@@ -85,6 +88,44 @@ func TestLoadConfigRejectsUnknownField(t *testing.T) {
 				t.Errorf("오류에 설정 파일 경로가 없습니다: %v", err)
 			}
 		})
+	}
+}
+
+// 수정 요청을 낼 사람은 GitHub 계정이다. Jira 창구의 allowed_authors(accountId)로 갈음하면 안 된다.
+func TestBuild_JiraTrackerNeedsGitHubReviewers(t *testing.T) {
+	t.Setenv(tokenEnv, "tok")
+	t.Setenv(jiraEmailEnv, "me@example.com")
+	t.Setenv(jiraTokenEnv, "tok")
+	base := `repo: {url: "https://github.com/o/r", base: main}
+tracker:
+  kind: jira
+  site: https://example.atlassian.net
+  project: ABC
+  statuses: {ready: Ready, in_progress: In Progress, review: In Review}
+  owner: o
+  repo: r
+  allowed_authors: ["5b10a2844c20165700ede21g"]
+notifier: {kind: log}
+sandbox: {kind: host}
+agent: {command: [true]}
+`
+	cfg, root, err := loadConfig(writeConfig(t, base+"publisher: {kind: github}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(cfg, root, nil, ""); err == nil || !strings.Contains(err.Error(), "publisher.reviewers") {
+		t.Errorf("reviewers 없이 받아들임: %v", err)
+	}
+	cfg, root, err = loadConfig(writeConfig(t, base+"publisher: {kind: github, reviewers: [octocat]}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := deps.Publisher.(github.Publisher).Reviewers; !slices.Equal(got, []string{"octocat"}) {
+		t.Errorf("reviewers = %v", got)
 	}
 }
 
