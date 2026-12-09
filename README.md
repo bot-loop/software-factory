@@ -67,7 +67,7 @@ factory list        # 준비된 일감 (읽기만)
 factory run 42      # 일감 하나
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
-factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율
+factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
 

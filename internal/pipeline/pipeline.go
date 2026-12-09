@@ -124,7 +124,7 @@ func (d Deps) unfinishedBlockers(ctx context.Context, task core.Task) ([]string,
 // accept면 일감을 in_progress로 바꾼다. 저널을 먼저 열어서, 그 사이에 죽어도 일감이 기록 없이 in_progress에 남지 않는다.
 // ctx가 끊기면(사람이 멈춤) 실행을 닫지 않고 둔다. 다음에 Resume이 이어 간다.
 func (d Deps) start(ctx context.Context, task core.Task, human string, accept bool) (Result, error) {
-	run, err := d.Journal.Start(task.ID, task.Title, d.Now())
+	run, err := d.Journal.Start(task.ID, task.Title, task.Bug, d.Now())
 	if err != nil {
 		return Result{}, fmt.Errorf("저널: %w", err)
 	}
