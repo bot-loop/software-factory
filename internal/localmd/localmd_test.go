@@ -193,3 +193,15 @@ func TestMemory_ProjectsDoNotShareRunRecords(t *testing.T) {
 		t.Errorf("자기 프로젝트의 기록이 없음: %q, 오류 = %v", got, err)
 	}
 }
+
+// 다른 페이지가 대신하게 된 페이지는 일감에 제목이 나와도 문맥으로 주지 않는다.
+func TestMemory_SkipsSupersededPages(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "옛 배포 절차.md"), "---\ntitle: 옛 배포 절차\nsuperseded_by: 배포 절차\n---\n낡은 내용\n")
+	writeFile(t, filepath.Join(dir, "배포 절차.md"), "---\ntitle: 배포 절차\n---\n지금 내용\n")
+
+	got, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: "옛 배포 절차와 배포 절차 정리"})
+	if err != nil || strings.Contains(got, "낡은 내용") || !strings.Contains(got, "지금 내용") {
+		t.Errorf("문맥 = %q, 오류 = %v", got, err)
+	}
+}

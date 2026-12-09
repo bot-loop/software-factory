@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"software-factory/internal/core"
 )
 
@@ -43,7 +45,19 @@ func (m Memory) runPath(taskID string) (string, error) {
 	return filepath.Join(m.Dir, runsDir, name+".md"), nil
 }
 
-// Context는 일감과 관련된 페이지를 제목순으로 이어 붙인다.
+// superseded는 페이지 머리말에 superseded_by가 있는지다. 다른 페이지가 대신하게 된 낡은 페이지다.
+func superseded(raw []byte) bool {
+	head, _, err := splitFrontmatter(raw)
+	if err != nil {
+		return false // 머리말 없는 글(실행 기록 등)
+	}
+	var meta struct {
+		SupersededBy string `yaml:"superseded_by"`
+	}
+	return yaml.Unmarshal(head, &meta) == nil && meta.SupersededBy != ""
+}
+
+// Context는 일감과 관련된 페이지를 제목순으로 이어 붙인다. 대체된 페이지는 뺀다.
 func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
 	entries, err := os.ReadDir(m.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -75,6 +89,9 @@ func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return "", err
+		}
+		if superseded(raw) {
+			continue
 		}
 		rel, _ := filepath.Rel(m.Dir, path)
 		section := fmt.Sprintf("## %s\n\n%s\n\n", rel, strings.TrimSpace(string(raw)))
