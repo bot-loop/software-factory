@@ -20,12 +20,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"devloop/internal/gitx"
-	"devloop/internal/runner"
+	"software-factory/internal/gitx"
+	"software-factory/internal/runner"
 )
 
 // ConfigPath는 대상 레포가 준비·검증 방법을 적어 두는 파일이다. 이 값들은 팩토리가 아니라 레포가 정한다.
-const ConfigPath = ".devloop.yaml"
+const ConfigPath = ".factory.yaml"
 
 // ErrConfig는 대상 레포의 설정 파일이 없거나 잘못됐을 때다. 다시 시도해도 소용없다.
 var ErrConfig = errors.New("대상 레포 설정 오류")
@@ -71,7 +71,7 @@ func Slug(id string) string {
 
 // BranchFor는 일감의 작업 브랜치 이름이다.
 func BranchFor(taskID string) string {
-	return "loop/" + Slug(taskID)
+	return "factory/" + Slug(taskID)
 }
 
 // Prepare는 레포를 새로 받아 작업 브랜치를 만들고, 에이전트가 볼 사본을 만든다.
@@ -135,7 +135,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	for _, args := range [][]string{
 		{"init", "--quiet", "-b", w.Branch},
 		{"add", "-A"},
-		{"-c", "user.name=devloop", "-c", "user.email=devloop@localhost", "commit", "--quiet", "--allow-empty", "-m", "base"},
+		{"-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "--quiet", "--allow-empty", "-m", "base"},
 	} {
 		if _, err := gitx.Run(ctx, w.Tree, args...); err != nil {
 			return nil, err

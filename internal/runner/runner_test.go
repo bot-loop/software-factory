@@ -56,7 +56,7 @@ func TestHost_ReportsExitCodeAndStdin(t *testing.T) {
 	if err != nil || exit != 3 || out != "입력" {
 		t.Errorf("out=%q exit=%d err=%v", out, exit, err)
 	}
-	if _, _, err := (Host{}).Run(context.Background(), t.TempDir(), PhaseVerify, []string{"없는-명령-devloop"}, ""); err == nil {
+	if _, _, err := (Host{}).Run(context.Background(), t.TempDir(), PhaseVerify, []string{"없는-명령-factory"}, ""); err == nil {
 		t.Error("없는 명령인데 오류가 없음")
 	}
 }

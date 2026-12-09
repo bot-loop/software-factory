@@ -1,4 +1,4 @@
-// devloop: 일감을 받아 에이전트로 구현하고 검증한 뒤 검토 요청까지 올린다.
+// factory: 일감을 받아 에이전트로 구현하고 검증한 뒤 검토 요청까지 올린다.
 package main
 
 import (
@@ -16,17 +16,17 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"devloop/internal/agent"
-	"devloop/internal/github"
-	"devloop/internal/journal"
-	"devloop/internal/localmd"
-	"devloop/internal/notify"
-	"devloop/internal/pipeline"
-	"devloop/internal/runner"
-	"devloop/internal/state"
+	"software-factory/internal/agent"
+	"software-factory/internal/github"
+	"software-factory/internal/journal"
+	"software-factory/internal/localmd"
+	"software-factory/internal/notify"
+	"software-factory/internal/pipeline"
+	"software-factory/internal/runner"
+	"software-factory/internal/state"
 )
 
-// config는 프로젝트 설정 파일(devloop.yaml)이다. 비밀값은 여기 적지 않고 환경변수로 준다.
+// config는 프로젝트 설정 파일(factory.yaml)이다. 비밀값은 여기 적지 않고 환경변수로 준다.
 type config struct {
 	Repo struct {
 		URL  string `yaml:"url"`
@@ -105,7 +105,7 @@ func loadConfig(path string) (config, string, error) {
 func stateDir(cfg config, root string) string {
 	switch {
 	case cfg.WorkDir == "":
-		return filepath.Join(root, ".devloop")
+		return filepath.Join(root, ".factory")
 	case filepath.IsAbs(cfg.WorkDir):
 		return cfg.WorkDir
 	default:
@@ -113,14 +113,14 @@ func stateDir(cfg config, root string) string {
 	}
 }
 
-// lock은 같은 상태 폴더로 devloop이 둘 뜨지 않게 한다. 프로세스가 끝나면 운영체제가 푼다.
+// lock은 같은 상태 폴더로 factory가 둘 뜨지 않게 한다. 프로세스가 끝나면 운영체제가 푼다.
 func lock(dir string) (*os.File, error) {
 	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return nil, errors.Join(fmt.Errorf("다른 devloop이 %s에서 돌고 있습니다: %w", dir, err), f.Close())
+		return nil, errors.Join(fmt.Errorf("다른 factory가 %s에서 돌고 있습니다: %w", dir, err), f.Close())
 	}
 	return f, nil
 }
@@ -234,7 +234,7 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 
 	switch cfg.Notifier.Kind {
 	case "log":
-		d.Notifier = notify.Log{Path: abs(cfg.Notifier.Path, ".devloop/notify.log"), Now: time.Now}
+		d.Notifier = notify.Log{Path: abs(cfg.Notifier.Path, ".factory/notify.log"), Now: time.Now}
 	case "webhook":
 		url := os.Getenv(cfg.Notifier.URLEnv)
 		if cfg.Notifier.URLEnv == "" || url == "" {
@@ -291,7 +291,7 @@ func printStats(s journal.Stats) {
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal))
 }
 
-const usage = `사용법: devloop [-c devloop.yaml | -C 프로젝트들의 폴더] <명령>
+const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더] <명령>
   list        준비된 일감 목록 (읽기만)
   run <ID>    일감 하나 처리
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 준비된 일감을 우선순위 순으로 처리
@@ -299,11 +299,11 @@ const usage = `사용법: devloop [-c devloop.yaml | -C 프로젝트들의 폴�
   stats       지금까지의 실행 집계 (읽기만)
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
 
--C를 주면 그 폴더 바로 아래의 폴더 중 devloop.yaml이 있는 것마다 같은 명령을 돌린다.`
+-C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.`
 
 func run(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("devloop", flag.ContinueOnError)
-	cfgPath := fs.String("c", "devloop.yaml", "프로젝트 설정 파일")
+	fs := flag.NewFlagSet("factory", flag.ContinueOnError)
+	cfgPath := fs.String("c", "factory.yaml", "프로젝트 설정 파일")
 	all := fs.String("C", "", "프로젝트 폴더들이 든 폴더")
 	fs.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	if err := fs.Parse(args); err != nil {
@@ -316,12 +316,12 @@ func run(ctx context.Context, args []string) error {
 	if *all == "" {
 		return runProject(ctx, *cfgPath, fs.Args())
 	}
-	configs, err := filepath.Glob(filepath.Join(*all, "*", "devloop.yaml"))
+	configs, err := filepath.Glob(filepath.Join(*all, "*", "factory.yaml"))
 	if err != nil {
 		return err
 	}
 	if len(configs) == 0 {
-		return fmt.Errorf("%s 아래에 devloop.yaml이 든 폴더가 없습니다", *all)
+		return fmt.Errorf("%s 아래에 factory.yaml이 든 폴더가 없습니다", *all)
 	}
 	var failed error
 	for _, path := range configs {
@@ -398,7 +398,7 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 			}
 		}
 		if err == nil && len(results) == 0 {
-			fmt.Println("대상 레포의 .devloop.yaml에 checks가 없습니다")
+			fmt.Println("대상 레포의 .factory.yaml에 checks가 없습니다")
 		}
 		return err
 	case "run":

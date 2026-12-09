@@ -8,8 +8,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"devloop/internal/pipeline"
-	"devloop/internal/runner"
+	"software-factory/internal/pipeline"
+	"software-factory/internal/runner"
 )
 
 // quiet는 명령을 돌리고, 실패하면 그 출력을 오류에 담는다.

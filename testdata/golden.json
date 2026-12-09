@@ -26,9 +26,9 @@
     {"answer": "{\"verdict\":\"request_changes\",\"issues\":[]}", "verdict": ""}
   ],
   "blocked": [
-    {"answer": "살펴봤습니다.\nDEVLOOP_BLOCKED: 조건 1과 2가 모순\n", "reason": "조건 1과 2가 모순", "blocked": true},
-    {"answer": "  DEVLOOP_BLOCKED:사유  ", "reason": "사유", "blocked": true},
-    {"answer": "문서에 DEVLOOP_BLOCKED: 라고 적으면 멈춘다고 한다", "reason": "", "blocked": false},
+    {"answer": "살펴봤습니다.\nFACTORY_BLOCKED: 조건 1과 2가 모순\n", "reason": "조건 1과 2가 모순", "blocked": true},
+    {"answer": "  FACTORY_BLOCKED:사유  ", "reason": "사유", "blocked": true},
+    {"answer": "문서에 FACTORY_BLOCKED: 라고 적으면 멈춘다고 한다", "reason": "", "blocked": false},
     {"answer": "다 했습니다", "reason": "", "blocked": false}
   ]
 }

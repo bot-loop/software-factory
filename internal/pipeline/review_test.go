@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"devloop/internal/core"
-	"devloop/internal/journal"
+	"software-factory/internal/core"
+	"software-factory/internal/journal"
 )
 
 // 에이전트가 하위 폴더에 저장소를 만들고 그 설정에 명령을 적어 두어도, 이 컴퓨터의 git이 그 명령을 실행하면 안 된다.
@@ -42,7 +42,7 @@ func TestRun_NestedRepoPlantedByAgentDoesNotRunOnHost(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("에이전트가 만든 저장소의 설정에 적힌 명령이 이 컴퓨터에서 실행됨")
 	}
-	if tree := git(t, f.origin, "ls-tree", "-r", "loop/T-1"); !strings.Contains(tree, "sub/a.txt") || strings.Contains(tree, "160000") {
+	if tree := git(t, f.origin, "ls-tree", "-r", "factory/T-1"); !strings.Contains(tree, "sub/a.txt") || strings.Contains(tree, "160000") {
 		t.Errorf("하위 폴더가 평범한 파일로 올라가지 않음:\n%s", tree)
 	}
 }
@@ -50,14 +50,14 @@ func TestRun_NestedRepoPlantedByAgentDoesNotRunOnHost(t *testing.T) {
 func TestRun_RenamingProtectedFileAwayEscalates(t *testing.T) {
 	d, f := setup(t, ready("T-1"))
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
-		if err := os.Rename(filepath.Join(dir, ".devloop.yaml"), filepath.Join(dir, "moved.yaml")); err != nil {
+		if err := os.Rename(filepath.Join(dir, ".factory.yaml"), filepath.Join(dir, "moved.yaml")); err != nil {
 			return "", err
 		}
 		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
 	})
 
 	res, err := Run(context.Background(), d, "T-1")
-	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, ".devloop.yaml") {
+	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, ".factory.yaml") {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
 	noPush(t, f)
@@ -67,7 +67,7 @@ func TestRun_RenamingProtectedFileAwayEscalates(t *testing.T) {
 func TestRun_StoppedDuringSetupStaysOpen(t *testing.T) {
 	d, f := setup(t, ready("T-1"))
 	cfg := "setup:\n  - sleep 5\nverify:\n  - test -f hello.txt\n"
-	if err := os.WriteFile(filepath.Join(f.origin, ".devloop.yaml"), []byte(cfg), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git(t, f.origin, "commit", "--quiet", "-am", "setup")
@@ -91,7 +91,7 @@ func TestRun_StoppedDuringSetupStaysOpen(t *testing.T) {
 // 작업 브랜치가 원격에 이미 있으면(올린 직후 죽었거나 사람이 일감을 ready로 되돌림) 그 위에서 이어 가야 push가 거절되지 않는다.
 func TestRun_ContinuesOnBranchAlreadyPushed(t *testing.T) {
 	d, f := setup(t, ready("T-1"))
-	git(t, f.origin, "checkout", "--quiet", "-b", "loop/T-1")
+	git(t, f.origin, "checkout", "--quiet", "-b", "factory/T-1")
 	if err := os.WriteFile(filepath.Join(f.origin, "earlier.txt"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestRun_ContinuesOnBranchAlreadyPushed(t *testing.T) {
 	if err != nil || res.Outcome != core.OutcomePublished {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
-	if tree := git(t, f.origin, "ls-tree", "-r", "--name-only", "loop/T-1"); !strings.Contains(tree, "earlier.txt") || !strings.Contains(tree, "hello.txt") {
+	if tree := git(t, f.origin, "ls-tree", "-r", "--name-only", "factory/T-1"); !strings.Contains(tree, "earlier.txt") || !strings.Contains(tree, "hello.txt") {
 		t.Errorf("이전 커밋 위에 올라가지 않음:\n%s", tree)
 	}
 }

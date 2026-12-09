@@ -1,4 +1,4 @@
-module devloop
+module software-factory
 
 go 1.27.4
 

@@ -1,6 +1,8 @@
-# devloop
+# software-factory
 
 일감을 받아 코딩 에이전트에게 구현시키고, 대상 레포가 정한 검증을 직접 돌려 통과한 것만 검토 요청으로 올리는 도구다. 병합은 사람이 한다.
+
+명령 이름은 `factory`, 대상 레포의 설정 파일은 `.factory.yaml`, 작업 브랜치는 `factory/<일감 ID>`다.
 
 규칙 파일(AGENTS.md)이 에이전트에게 하는 부탁이라면, 이 도구는 강제다. 검증은 에이전트의 말이 아니라 종료 코드로 판정하고, 판정 기준과 CI 설정을 에이전트가 바꾸면 멈추고, 에이전트는 토큰이 없는 컨테이너에서 돈다.
 
@@ -9,13 +11,13 @@
 ## 빌드와 검사
 
 ```sh
-go build -o bin/devloop ./cmd/devloop
+go build -o bin/factory ./cmd/factory
 gofmt -l . && go vet ./... && golangci-lint run ./... && go test ./...
 ```
 
 ## 쓰는 법
 
-대상 레포의 기본 브랜치에 `.devloop.yaml`을 둔다.
+대상 레포의 기본 브랜치에 `.factory.yaml`을 둔다.
 
 ```yaml
 setup:
@@ -25,7 +27,7 @@ verify:
   - go test ./...
 ```
 
-devloop을 돌릴 폴더에 `devloop.yaml`을 둔다.
+factory를 돌릴 폴더에 `factory.yaml`을 둔다.
 
 ```yaml
 repo: {url: git@github.com:me/app.git, base: main}
@@ -41,11 +43,11 @@ notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | we
 
 sandbox:
   kind: docker            # docker | host (host는 격리 없음)
-  image: devloop-agent    # 에이전트 명령과 빌드 도구가 든 이미지 (아래 「이미지」)
+  image: factory-agent    # 에이전트 명령과 빌드 도구가 든 이미지 (아래 「이미지」)
   memory: 4g
   cpus: "2"
   agent_allow: [api.anthropic.com]   # 에이전트는 이 호스트로만 나간다
-  proxy_image: devloop-proxy
+  proxy_image: factory-proxy
   agent_env: [ANTHROPIC_API_KEY]
 
 agent:
@@ -59,35 +61,35 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2}  # max_minutes
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 
 ```sh
-devloop list        # 준비된 일감 (읽기만)
-devloop run 42      # 일감 하나
-devloop poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 준비된 일감을 우선순위 순으로
-devloop scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
-devloop stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율
-devloop doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
+factory list        # 준비된 일감 (읽기만)
+factory run 42      # 일감 하나
+factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 준비된 일감을 우선순위 순으로
+factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
+factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율
+factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
 
 ### 레포 여러 개
 
-레포마다 폴더를 하나씩 두고 그 안에 `devloop.yaml`을 둔다. `-C`로 한 번에 돌린다. 상태(`.devloop/`)는 폴더마다 따로다.
+레포마다 폴더를 하나씩 두고 그 안에 `factory.yaml`을 둔다. `-C`로 한 번에 돌린다. 상태(`.factory/`)는 폴더마다 따로다.
 
 ```
 projects/
-  app-server/devloop.yaml
-  app-web/devloop.yaml
+  app-server/factory.yaml
+  app-web/factory.yaml
 ```
 
 ```sh
-devloop -C projects poll
-devloop -C projects scout
-devloop -C projects stats
+factory -C projects poll
+factory -C projects scout
+factory -C projects stats
 ```
 
 주기적으로 돌리려면 cron에 건다. 같은 폴더로 둘이 겹치면 뒤의 것이 거절되므로 겹쳐도 안전하다.
 
 ```
-*/10 * * * *  cd ~/devloop-projects && devloop -C . poll  >> poll.log 2>&1
-0 7 * * 1     cd ~/devloop-projects && devloop -C . scout >> scout.log 2>&1
+*/10 * * * *  cd ~/factory-projects && factory -C . poll  >> poll.log 2>&1
+0 7 * * 1     cd ~/factory-projects && factory -C . scout >> scout.log 2>&1
 ```
 
 ### PR에서 고쳐 달라고 하기
@@ -96,7 +98,7 @@ GitHub에서 PR에 "Request changes" 리뷰를 내면 다음 `poll`이 같은 �
 
 ### 점검으로 일감 만들기
 
-대상 레포의 `.devloop.yaml`에 `checks`를 적으면 `scout`가 실패한 점검을 일감으로 만든다. 만든 일감은 `draft`라서 접수 레이블을 붙이기 전에는 돌지 않는다.
+대상 레포의 `.factory.yaml`에 `checks`를 적으면 `scout`가 실패한 점검을 일감으로 만든다. 만든 일감은 `draft`라서 접수 레이블을 붙이기 전에는 돌지 않는다.
 
 ```yaml
 checks:
@@ -108,10 +110,10 @@ checks:
 ### 이미지
 
 ```sh
-docker build -t devloop-proxy images/proxy
-docker build -t devloop-agent images/agent                              # Claude Code + git
-docker build -t devloop-agent --build-arg JAVA=17 images/agent          # + JDK 17
-docker build -t devloop-agent --build-arg GO_VERSION=1.24.4 images/agent
+docker build -t factory-proxy images/proxy
+docker build -t factory-agent images/agent                              # Claude Code + git
+docker build -t factory-agent --build-arg JAVA=17 images/agent          # + JDK 17
+docker build -t factory-agent --build-arg GO_VERSION=1.24.4 images/agent
 ```
 
 일감 본문에는 `## 완료 조건` 절과 목록 항목이 있어야 한다. 없으면 접수하지 않고 사유를 코멘트로 남긴다.
@@ -136,7 +138,7 @@ blocked_by: [T-1]
 
 ## 상태 폴더
 
-`devloop.yaml` 옆 `.devloop/`에 저널(`journal.db`), 잠금, 작업 폴더가 생긴다. 저널은 SQLite 파일이라 `sqlite3 .devloop/journal.db 'select * from steps'`로 볼 수 있다.
+`factory.yaml` 옆 `.factory/`에 저널(`journal.db`), 잠금, 작업 폴더가 생긴다. 저널은 SQLite 파일이라 `sqlite3 .factory/journal.db 'select * from steps'`로 볼 수 있다.
 
 ## 확인한 것과 못 한 것
 
@@ -144,7 +146,7 @@ blocked_by: [T-1]
 - 정적 분석과 테스트: `gofmt`, `go vet`, `golangci-lint` 0건, `go test ./...` 통과.
 - Docker 격리로 끝까지 실행(alpine 이미지, 로컬 md 일감): 준비 단계만 네트워크가 열림, 검증 단계는 네트워크 닫힘·루트 아님·Docker 소켓 없음, 에이전트에 호스트 환경변수와 홈 폴더가 안 보임.
 - 실행 중 Ctrl-C → 컨테이너가 남지 않음 → 다음 `poll`이 이어 감. 동시에 둘 띄우면 두 번째가 거절됨.
-- 위키 레포(devwiki) 사본을 대상으로 실행(격리 없이): 정상 페이지 추가는 올라가고, `norms/`를 바꾸면 보호 경로로 멈추고, 검사기가 실패하면 시도를 다 쓴 뒤 멈춤. 이때 한글 경로가 보호 경로 비교에서 빠지는 결함을 찾아 고쳤다.
+- 위키 레포(llm-wiki) 사본을 대상으로 실행(격리 없이): 정상 페이지 추가는 올라가고, `norms/`를 바꾸면 보호 경로로 멈추고, 검사기가 실패하면 시도를 다 쓴 뒤 멈춤. 이때 한글 경로가 보호 경로 비교에서 빠지는 결함을 찾아 고쳤다.
 
 - 네트워크 허용 목록(curl 이미지): 허용한 호스트는 통과, 다른 호스트는 프록시가 거절, 프록시를 거치지 않은 직접 접속은 실패. 실행 뒤 프록시 컨테이너와 네트워크가 남지 않음.
 - 에이전트 이미지 빌드(1.11GB). 컨테이너 안에서 루트가 아닌 사용자로 Claude Code 2.1.337이 뜨고, 키가 없으면 "Not logged in"으로 끝남.

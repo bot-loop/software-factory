@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 var (
@@ -72,7 +72,7 @@ func fence(kind, text string) string {
 }
 
 // BlockedMarker는 에이전트가 요구사항이 모순이거나 불가능하다고 알리고 멈출 때 쓰는 표시다.
-const BlockedMarker = "DEVLOOP_BLOCKED:"
+const BlockedMarker = "FACTORY_BLOCKED:"
 
 // BlockedReason은 에이전트 답에서 멈춤 표시를 찾는다.
 func BlockedReason(answer string) (string, bool) {

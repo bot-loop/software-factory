@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 func fixedNow() time.Time { return time.Date(2026, 12, 8, 9, 30, 0, 0, time.UTC) }
@@ -112,7 +112,7 @@ func TestMemory_SelectsPagesByTitleAndRecordsRuns(t *testing.T) {
 
 func TestPublisher_WritesRecord(t *testing.T) {
 	p := Publisher{Dir: filepath.Join(t.TempDir(), "changes")}
-	path, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "T-1", Branch: "loop/T-1", Base: "main", Title: "제목", Body: "본문", Milestone: "v1"})
+	path, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "T-1", Branch: "factory/T-1", Base: "main", Title: "제목", Body: "본문", Milestone: "v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestPublisher_WritesRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"# 제목", "loop/T-1 → main", "마일스톤: v1", "본문"} {
+	for _, want := range []string{"# 제목", "factory/T-1 → main", "마일스톤: v1", "본문"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("기록에 %q가 없음:\n%s", want, raw)
 		}

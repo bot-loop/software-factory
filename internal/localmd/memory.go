@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 // Memory는 폴더의 md 페이지를 기억으로 쓴다.

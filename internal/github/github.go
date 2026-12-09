@@ -18,13 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 const (
 	labelInProgress = "status:in-progress"
 	labelReview     = "status:review"
-	labelCheck      = "devloop-check" // 점검이 만든 이슈
+	labelCheck      = "factory-check" // 점검이 만든 이슈
 	priorityPrefix  = "priority:"
 	perPage         = 100
 )

@@ -16,7 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 // 일감 파일 <Dir>/<ID>.md 의 머리말.

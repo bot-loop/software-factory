@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"devloop/internal/core"
-	"devloop/internal/journal"
-	"devloop/internal/runner"
-	"devloop/internal/workspace"
+	"software-factory/internal/core"
+	"software-factory/internal/journal"
+	"software-factory/internal/runner"
+	"software-factory/internal/workspace"
 )
 
 // Reporter는 같은 일감에 같은 사유를 두 번 알리지 않게 한다 (폴링할 때마다 코멘트가 쌓이지 않도록).

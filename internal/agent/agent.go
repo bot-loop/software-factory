@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"devloop/internal/runner"
+	"software-factory/internal/runner"
 )
 
 // Command는 정해 둔 명령을 작업 폴더에서 실행하고 지시를 표준 입력으로 넘긴다.

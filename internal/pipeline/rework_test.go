@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 func TestRework_AppliesRequestedChangesOnSameBranch(t *testing.T) {
@@ -36,10 +36,10 @@ func TestRework_AppliesRequestedChangesOnSameBranch(t *testing.T) {
 	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
 		t.Fatalf("재작업 = %+v, 오류 = %v", results, err)
 	}
-	if got := git(t, f.origin, "show", "loop/T-1:hello.txt"); got != "ok ok" {
+	if got := git(t, f.origin, "show", "factory/T-1:hello.txt"); got != "ok ok" {
 		t.Errorf("원격 브랜치의 hello.txt = %q", got)
 	}
-	if got := git(t, f.origin, "rev-list", "--count", "main..loop/T-1"); got != "2" {
+	if got := git(t, f.origin, "rev-list", "--count", "main..factory/T-1"); got != "2" {
 		t.Errorf("브랜치 커밋 수 = %s (기존 커밋 위에 하나 더여야 함)", got)
 	}
 	p := f.prompts[1]
@@ -62,22 +62,22 @@ func TestRework_NoChangeLeavesBranchAlone(t *testing.T) {
 	if _, err := Run(ctx, d, "T-1"); err != nil {
 		t.Fatal(err)
 	}
-	before := git(t, f.origin, "rev-parse", "loop/T-1")
+	before := git(t, f.origin, "rev-parse", "factory/T-1")
 	f.feedback = []core.Feedback{{Author: "me", Body: "다시 봐 주세요"}}
 
 	results, err := Rework(ctx, d)
 	if err != nil || results["T-1"].Outcome != core.OutcomeNoChange {
 		t.Fatalf("결과 = %+v, 오류 = %v", results, err)
 	}
-	if after := git(t, f.origin, "rev-parse", "loop/T-1"); after != before {
+	if after := git(t, f.origin, "rev-parse", "factory/T-1"); after != before {
 		t.Error("바뀐 것이 없는데 브랜치가 움직임")
 	}
 }
 
 func TestScout_FailedCheckBecomesOneDraftTask(t *testing.T) {
 	d, f := setup(t)
-	cfg := "verify:\n  - \"true\"\nchecks:\n  - name: 낡은 파일\n    run: test ! -f stale.txt\n  - name: 설정 있음\n    run: test -f .devloop.yaml\n"
-	if err := os.WriteFile(filepath.Join(f.origin, ".devloop.yaml"), []byte(cfg), 0o644); err != nil {
+	cfg := "verify:\n  - \"true\"\nchecks:\n  - name: 낡은 파일\n    run: test ! -f stale.txt\n  - name: 설정 있음\n    run: test -f .factory.yaml\n"
+	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(f.origin, "stale.txt"), []byte("x\n"), 0o644); err != nil {

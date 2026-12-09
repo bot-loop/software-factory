@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"devloop/internal/core"
-	"devloop/internal/journal"
-	"devloop/internal/runner"
+	"software-factory/internal/core"
+	"software-factory/internal/journal"
+	"software-factory/internal/runner"
 )
 
 const goodBody = "설명\n\n## 완료 조건\n\n- hello.txt 파일이 있다\n"
@@ -150,7 +150,7 @@ func setup(t *testing.T, tasks ...core.Task) (Deps, *fakes) {
 	}
 	git(t, origin, "init", "--quiet", "-b", "main")
 	cfg := "verify:\n  - test -f hello.txt\n  - grep -q ok hello.txt\n"
-	if err := os.WriteFile(filepath.Join(origin, ".devloop.yaml"), []byte(cfg), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git(t, origin, "add", "-A")
@@ -200,16 +200,16 @@ func TestRun_PublishesAfterVerifyPasses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Outcome != core.OutcomePublished || res.Attempts != 1 || res.URL != "cr://loop/T-1" {
+	if res.Outcome != core.OutcomePublished || res.Attempts != 1 || res.URL != "cr://factory/T-1" {
 		t.Fatalf("결과 = %+v", res)
 	}
 	if got := f.tracker.tasks["T-1"].Status; got != core.StatusReview {
 		t.Errorf("상태 = %s, review여야 함", got)
 	}
-	if got := git(t, f.origin, "show", "loop/T-1:hello.txt"); got != "ok" {
+	if got := git(t, f.origin, "show", "factory/T-1:hello.txt"); got != "ok" {
 		t.Errorf("원격 브랜치의 hello.txt = %q", got)
 	}
-	if msg := git(t, f.origin, "log", "-1", "--format=%B", "loop/T-1"); !strings.Contains(msg, "Task: T-1") {
+	if msg := git(t, f.origin, "log", "-1", "--format=%B", "factory/T-1"); !strings.Contains(msg, "Task: T-1") {
 		t.Errorf("커밋 메시지에 일감 ID가 없음: %q", msg)
 	}
 	if len(f.opened) != 1 || f.opened[0].Milestone != "v1" || f.opened[0].Base != "main" {
@@ -253,7 +253,7 @@ func TestRun_EscalatesAfterMaxAttempts(t *testing.T) {
 	if len(f.opened) != 0 {
 		t.Error("통과하지 못했는데 검토 요청을 열었음")
 	}
-	if out, err := exec.Command("git", "-C", f.origin, "rev-parse", "--verify", "--quiet", "loop/T-1").Output(); err == nil {
+	if out, err := exec.Command("git", "-C", f.origin, "rev-parse", "--verify", "--quiet", "factory/T-1").Output(); err == nil {
 		t.Errorf("통과하지 못했는데 브랜치를 올렸음: %s", out)
 	}
 	if len(f.notified) != 1 || !strings.Contains(f.notified[0], "사람 확인 필요") {
@@ -363,7 +363,7 @@ func TestRun_NoChange(t *testing.T) {
 
 func TestRun_EscalatesWhenRepoHasNoConfig(t *testing.T) {
 	d, f := setup(t, ready("T-1"))
-	git(t, f.origin, "rm", "--quiet", ".devloop.yaml")
+	git(t, f.origin, "rm", "--quiet", ".factory.yaml")
 	git(t, f.origin, "commit", "--quiet", "-m", "설정 삭제")
 	d.Agent = writer(f, "ok\n")
 

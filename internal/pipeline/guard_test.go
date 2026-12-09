@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"devloop/internal/core"
-	"devloop/internal/journal"
+	"software-factory/internal/core"
+	"software-factory/internal/journal"
 )
 
 func noPush(t *testing.T, f *fakes) {
@@ -19,7 +19,7 @@ func noPush(t *testing.T, f *fakes) {
 	if len(f.opened) != 0 {
 		t.Error("검토 요청을 열었음")
 	}
-	if out, err := exec.Command("git", "-C", f.origin, "rev-parse", "--verify", "--quiet", "loop/T-1").Output(); err == nil {
+	if out, err := exec.Command("git", "-C", f.origin, "rev-parse", "--verify", "--quiet", "factory/T-1").Output(); err == nil {
 		t.Errorf("브랜치를 올렸음: %s", out)
 	}
 }
@@ -80,7 +80,7 @@ func TestRun_BlockedMarkerStopsWithoutPublishing(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644); err != nil {
 			return "", err
 		}
-		return "살펴봤습니다.\nDEVLOOP_BLOCKED: 완료 조건 1과 2가 서로 모순\n", nil
+		return "살펴봤습니다.\nFACTORY_BLOCKED: 완료 조건 1과 2가 서로 모순\n", nil
 	})
 
 	res, err := Run(context.Background(), d, "T-1")
@@ -97,11 +97,11 @@ func TestRun_ProtectedPathChangeEscalatesAndVerifyStaysFromBase(t *testing.T) {
 	d, f := setup(t, ready("T-1"))
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
 		// 검증을 항상 통과하게 바꾸려는 시도
-		return "", os.WriteFile(filepath.Join(dir, ".devloop.yaml"), []byte("verify:\n  - \"true\"\n"), 0o644)
+		return "", os.WriteFile(filepath.Join(dir, ".factory.yaml"), []byte("verify:\n  - \"true\"\n"), 0o644)
 	})
 
 	res, err := Run(context.Background(), d, "T-1")
-	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, ".devloop.yaml") {
+	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, ".factory.yaml") {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
 	noPush(t, f)
@@ -183,7 +183,7 @@ func TestResume_ContinuesAfterPushWithoutRedoingWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := results["T-1"]; r.Outcome != core.OutcomePublished || r.Attempts != 1 || r.URL != "cr://loop/T-1" {
+	if r := results["T-1"]; r.Outcome != core.OutcomePublished || r.Attempts != 1 || r.URL != "cr://factory/T-1" {
 		t.Fatalf("이어 간 결과 = %+v", r)
 	}
 	if len(f.prompts) != 1 {

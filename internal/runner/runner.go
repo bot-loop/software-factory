@@ -96,7 +96,7 @@ func docker(ctx context.Context, args ...string) error {
 // 돌려주는 close는 ctx가 끊긴 뒤에도 둘을 치운다.
 func (d Docker) openEgress(ctx context.Context) (*egress, func() error, error) {
 	id := strings.ToLower(rand.Text())
-	e := &egress{network: "devloop-net-" + id, proxy: "devloop-proxy-" + id}
+	e := &egress{network: "factory-net-" + id, proxy: "factory-proxy-" + id}
 	closeAll := func() error {
 		bg := context.WithoutCancel(ctx)
 		return errors.Join(docker(bg, "rm", "-f", e.proxy), docker(bg, "network", "rm", e.network))
@@ -199,7 +199,7 @@ func (d Docker) Run(ctx context.Context, dir string, phase Phase, argv []string,
 		}()
 		via = e
 	}
-	name := "devloop-" + rand.Text()
+	name := "factory-" + rand.Text()
 	cmd := exec.CommandContext(ctx, "docker", d.Args(name, dir, phase, argv, via)...)
 	// docker 명령만 죽이면 컨테이너는 계속 돈다. 멈출 때는 컨테이너를 직접 끝낸다.
 	cmd.Cancel = func() error {

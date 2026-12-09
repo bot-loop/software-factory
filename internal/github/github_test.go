@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"devloop/internal/core"
+	"software-factory/internal/core"
 )
 
 // fakeAPI는 요청을 "메서드 경로?쿼리 본문"으로 적어 두고, 정해 둔 응답을 돌려준다.
@@ -130,11 +130,11 @@ func TestPublisher_OpensPullRequestWithMilestone(t *testing.T) {
 	}, status: map[string]int{"POST /pulls": http.StatusCreated}}
 	p := Publisher{Client: f.client(), ClosesIssue: true}
 
-	url, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "5", Branch: "loop/5", Base: "main", Title: "제목", Body: "본문", Milestone: "v1"})
+	url, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "5", Branch: "factory/5", Base: "main", Title: "제목", Body: "본문", Milestone: "v1"})
 	if err != nil || url != "https://example.test/pull/12" {
 		t.Fatalf("주소 = %q, 오류 = %v", url, err)
 	}
-	if !f.called(`POST /pulls {"base":"main","body":"본문\n\nCloses #5","head":"loop/5","title":"제목"}`) {
+	if !f.called(`POST /pulls {"base":"main","body":"본문\n\nCloses #5","head":"factory/5","title":"제목"}`) {
 		t.Errorf("PR 요청이 다름: %v", f.calls)
 	}
 	if !f.called(`PATCH /issues/12 {"milestone":3}`) {
@@ -148,11 +148,11 @@ func TestPublisher_ReusesOpenPullRequest(t *testing.T) {
 		"GET /pulls":  `[{"number":9,"html_url":"https://example.test/pull/9"}]`,
 	}, status: map[string]int{"POST /pulls": http.StatusUnprocessableEntity}}
 
-	url, err := Publisher{Client: f.client()}.Open(context.Background(), core.ChangeRequest{TaskID: "T-1", Branch: "loop/T-1", Base: "main", Title: "t", Body: "b"})
+	url, err := Publisher{Client: f.client()}.Open(context.Background(), core.ChangeRequest{TaskID: "T-1", Branch: "factory/T-1", Base: "main", Title: "t", Body: "b"})
 	if err != nil || url != "https://example.test/pull/9" {
 		t.Fatalf("주소 = %q, 오류 = %v", url, err)
 	}
-	if !f.called("GET /pulls?head=o%3Aloop%2FT-1&state=open") {
+	if !f.called("GET /pulls?head=o%3Afactory%2FT-1&state=open") {
 		t.Errorf("열린 PR을 찾지 않음: %v", f.calls)
 	}
 }
@@ -177,7 +177,7 @@ func TestTracker_CreateOpensCheckIssueOnce(t *testing.T) {
 	if err != nil || id != "12" || !created {
 		t.Fatalf("id=%s created=%v err=%v", id, created, err)
 	}
-	if !api.called(`POST /issues {"body":"본문","labels":["devloop-check"],"title":"[점검] 의존성"}`) {
+	if !api.called(`POST /issues {"body":"본문","labels":["factory-check"],"title":"[점검] 의존성"}`) {
 		t.Errorf("호출 = %v", api.calls)
 	}
 
@@ -203,16 +203,16 @@ func TestPublisher_ChangesRequestedOnlyFromReviewersAfterSince(t *testing.T) {
 	}}
 	p := Publisher{Client: api.client(), Reviewers: []string{"me"}}
 
-	got, err := p.ChangesRequested(context.Background(), "1", "loop/1", since)
+	got, err := p.ChangesRequested(context.Background(), "1", "factory/1", since)
 	want := []core.Feedback{{Author: "me", Body: "이름을 바꿔 주세요"}, {Author: "me", Body: "여기요", Path: "a.go", Line: 7}}
 	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("지적 = %+v, 오류 = %v", got, err)
 	}
-	if !api.called("GET /pulls?head=o%3Aloop%2F1&state=open") {
+	if !api.called("GET /pulls?head=o%3Afactory%2F1&state=open") {
 		t.Errorf("호출 = %v", api.calls)
 	}
 
-	later, err := p.ChangesRequested(context.Background(), "1", "loop/1", since.Add(2*time.Hour))
+	later, err := p.ChangesRequested(context.Background(), "1", "factory/1", since.Add(2*time.Hour))
 	if err != nil || len(later) != 0 {
 		t.Errorf("새 수정 요청이 없는데 지적 = %+v, 오류 = %v", later, err)
 	}
@@ -224,10 +224,10 @@ func TestPublisher_NoClosesLineWhenTaskIsNotAnIssue(t *testing.T) {
 	}, status: map[string]int{"POST /pulls": http.StatusCreated}}
 	p := Publisher{Client: f.client()}
 
-	if _, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "5", Branch: "loop/5", Base: "main", Title: "제목", Body: "본문"}); err != nil {
+	if _, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "5", Branch: "factory/5", Base: "main", Title: "제목", Body: "본문"}); err != nil {
 		t.Fatal(err)
 	}
-	if !f.called(`POST /pulls {"base":"main","body":"본문","head":"loop/5","title":"제목"}`) {
+	if !f.called(`POST /pulls {"base":"main","body":"본문","head":"factory/5","title":"제목"}`) {
 		t.Errorf("로컬 일감 ID가 숫자라고 이슈를 닫는 줄이 붙음: %v", f.calls)
 	}
 }
