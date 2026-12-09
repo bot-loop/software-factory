@@ -91,7 +91,8 @@ type fakes struct {
 	origin   string
 	openErr  error // 있으면 다음 Open 한 번이 이 오류로 실패한다
 	feedback []core.Feedback
-	asked    []time.Time // ChangesRequested가 받은 since
+	settled  map[string]string // 브랜치 → 검토 요청의 결말
+	asked    []time.Time       // ChangesRequested가 받은 since
 }
 
 func (f *fakes) ChangesRequested(_ context.Context, _, _ string, since time.Time) ([]core.Feedback, error) {
@@ -409,5 +410,30 @@ func TestPoll_StopsWhenReviewQueueIsFull(t *testing.T) {
 	}
 	if _, started := results["T-2"]; started {
 		t.Error("검토 대기가 상한인데 T-2를 시작함")
+	}
+}
+
+func (f *fakes) Settled(_ context.Context, branch string) (string, error) {
+	return f.settled[branch], nil
+}
+
+// poll은 올린 검토 요청이 병합됐는지 닫혔는지 저널에 적는다. 아직 열려 있는 것은 그대로 둔다.
+func TestPoll_RecordsHowReviewsEnded(t *testing.T) {
+	d, f := setup(t, ready("T-1"), ready("T-2"), ready("T-3"))
+	d.Agent = writer(f, "ok\n", "ok\n", "ok\n")
+	if _, err := Poll(context.Background(), d, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.settled = map[string]string{"factory/T-1": core.ReviewMerged, "factory/T-2": core.ReviewClosed}
+
+	if _, err := Poll(context.Background(), d, 0); err != nil {
+		t.Fatal(err)
+	}
+	st, err := d.Journal.Stats()
+	if err != nil || st.Merged != 1 || st.ClosedUnmerged != 1 || st.InReview != 1 {
+		t.Errorf("집계 = %+v, 오류 = %v", st, err)
+	}
+	if left, err := d.Journal.Unsettled(); err != nil || len(left) != 1 || left[0] != "T-3" {
+		t.Errorf("결말을 적지 않은 일감 = %v, 오류 = %v", left, err)
 	}
 }

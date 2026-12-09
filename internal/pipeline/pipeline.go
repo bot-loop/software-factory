@@ -401,6 +401,34 @@ func (d Deps) step(run int64, attempt int, name string, started time.Time, ok bo
 	}
 }
 
+// Settle은 올린 검토 요청이 병합됐는지 병합 없이 닫혔는지 확인해 저널에 적는다.
+// 결과물 창구가 결말을 알 수 없으면 아무것도 하지 않는다. 한 일감을 확인하지 못해도 나머지는 계속한다.
+func Settle(ctx context.Context, d Deps) error {
+	settler, ok := d.Publisher.(core.Settler)
+	if !ok {
+		return nil
+	}
+	ids, err := d.Journal.Unsettled()
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		result, err := settler.Settled(ctx, workspace.BranchFor(id))
+		if err != nil {
+			d.Logf("%s 검토 요청의 결말을 확인하지 못했습니다: %v", id, err)
+			continue
+		}
+		if result == "" {
+			continue
+		}
+		if err := d.Journal.Settle(id, result); err != nil {
+			return err
+		}
+		d.Logf("%s 검토 요청: %s", id, result)
+	}
+	return nil
+}
+
 // Resume은 닫히지 않은 실행을 이어 간다. 브랜치를 올린 실행은 남은 단계만 하고,
 // 올리기 전에 멈춘 실행은 닫은 뒤 일감이 아직 진행 중이면 처음부터 다시 한다.
 func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
@@ -605,6 +633,9 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 	results, err := Resume(ctx, d)
 	if err != nil {
 		return nil, err
+	}
+	if err := Settle(ctx, d); err != nil {
+		return results, err
 	}
 	reworked, err := Rework(ctx, d)
 	for id, res := range reworked {

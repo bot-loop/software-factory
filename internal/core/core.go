@@ -70,6 +70,18 @@ type Publisher interface {
 	ChangesRequested(ctx context.Context, taskID, branch string, since time.Time) ([]Feedback, error)
 }
 
+// 검토 요청의 결말.
+const (
+	ReviewMerged = "merged" // 병합됨
+	ReviewClosed = "closed" // 병합 없이 닫힘
+)
+
+// Settler는 검토 요청이 어떻게 끝났는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
+type Settler interface {
+	// Settled는 그 브랜치의 가장 최근 검토 요청의 결말이다. 아직 열려 있거나 검토 요청이 없으면 빈 값이다.
+	Settled(ctx context.Context, branch string) (string, error)
+}
+
 // Notifier는 알림 창구다 (Slack, Discord, 로컬 로그).
 type Notifier interface {
 	Notify(ctx context.Context, msg string) error

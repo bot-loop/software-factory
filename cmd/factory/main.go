@@ -21,6 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"software-factory/internal/agent"
+	"software-factory/internal/core"
 	"software-factory/internal/github"
 	"software-factory/internal/jira"
 	"software-factory/internal/journal"
@@ -329,7 +330,8 @@ func printResult(out io.Writer, id string, r pipeline.Result) {
 	}
 }
 
-func printStats(out io.Writer, s journal.Stats) {
+// settles는 결과물 창구가 검토 요청의 결말을 알 수 있는지다. 알 수 없으면 병합률을 보이지 않는다.
+func printStats(out io.Writer, s journal.Stats, settles bool) {
 	rate := func(part, total int) string {
 		if total == 0 {
 			return "기록 없음"
@@ -342,6 +344,10 @@ func printStats(out io.Writer, s journal.Stats) {
 	}
 	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n첫 시도에 올라감: %s",
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal), rate(s.FirstTry, s.Published))
+	if settles {
+		say(out, "검토 요청: 병합 %d, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
+			s.Merged, s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
+	}
 	if s.Bugs.Runs > 0 {
 		say(out, "결함 일감이 올라감: %s\n그 밖의 일감이 올라감: %s",
 			rate(s.Bugs.Published, s.Bugs.Runs), rate(s.Others.Published, s.Others.Runs))
@@ -484,7 +490,8 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 		if err != nil {
 			return err
 		}
-		printStats(out, stats)
+		_, settles := deps.Publisher.(core.Settler)
+		printStats(out, stats, settles)
 		return nil
 	case "doctor":
 		return doctor(ctx, out, cfg, deps, dir)
