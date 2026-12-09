@@ -30,6 +30,7 @@ type Task struct {
 	BlockedBy []string
 	URL       string
 	Author    string // 일감을 쓴 사람. 로컬 파일처럼 알 수 없으면 빈 값
+	Bug       bool   // 결함을 고치는 일감. 결함을 드러내는 테스트가 고치기 전 코드에서 실패해야 올린다
 }
 
 // Tracker는 일감 창구다 (Jira, Linear, GitHub Issues, 로컬 md).

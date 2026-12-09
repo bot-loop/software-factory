@@ -26,9 +26,13 @@ type frontmatter struct {
 	Priority  string   `yaml:"priority,omitempty"`
 	Milestone string   `yaml:"milestone,omitempty"`
 	BlockedBy []string `yaml:"blocked_by,omitempty"`
+	Kind      string   `yaml:"kind,omitempty"` // bug면 결함을 고치는 일감
 }
 
-const fence = "---\n"
+const (
+	fence   = "---\n"
+	kindBug = "bug"
+)
 
 // splitFrontmatter는 파일을 머리말(YAML)과 본문으로 나눈다.
 func splitFrontmatter(raw []byte) (head, body []byte, err error) {
@@ -109,7 +113,7 @@ func (t Tracker) Get(_ context.Context, id string) (core.Task, error) {
 	path, _ := t.path(id)
 	return core.Task{
 		ID: id, Title: fm.Title, Body: string(body), Status: status,
-		Priority: core.PriorityRank(fm.Priority), Milestone: fm.Milestone,
+		Priority: core.PriorityRank(fm.Priority), Milestone: fm.Milestone, Bug: fm.Kind == kindBug,
 		BlockedBy: fm.BlockedBy, URL: path,
 	}, nil
 }

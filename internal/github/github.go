@@ -26,6 +26,7 @@ const (
 	labelReview     = "status:review"
 	labelCheck      = "factory-check" // 점검이 만든 이슈
 	priorityPrefix  = "priority:"
+	labelBug        = "bug"
 	perPage         = 100
 )
 
@@ -170,6 +171,8 @@ func (i issue) task(readyLabel string) core.Task {
 			inProgress = true
 		case l.Name == labelReview:
 			review = true
+		case l.Name == labelBug:
+			t.Bug = true
 		case strings.HasPrefix(l.Name, priorityPrefix):
 			t.Priority = core.PriorityRank(strings.TrimPrefix(l.Name, priorityPrefix))
 		}

@@ -56,7 +56,7 @@ func (f *fakeAPI) called(want string) bool {
 func TestTracker_ListReadyFiltersByMilestoneAndStatus(t *testing.T) {
 	issues := []map[string]any{
 		{"number": 1, "title": "준비됨", "state": "open", "body": "Blocked by #7, #8\n", "html_url": "u1",
-			"labels": []map[string]string{{"name": "ready"}, {"name": "priority:high"}}, "milestone": map[string]any{"number": 3, "title": "v1"}},
+			"labels": []map[string]string{{"name": "ready"}, {"name": "priority:high"}, {"name": "bug"}}, "milestone": map[string]any{"number": 3, "title": "v1"}},
 		{"number": 2, "title": "진행 중", "state": "open", "labels": []map[string]string{{"name": "ready"}, {"name": "status:in-progress"}}},
 		{"number": 3, "title": "PR", "state": "open", "labels": []map[string]string{{"name": "ready"}}, "pull_request": map[string]string{"url": "x"}},
 	}
@@ -75,7 +75,7 @@ func TestTracker_ListReadyFiltersByMilestoneAndStatus(t *testing.T) {
 		t.Fatalf("일감 = %+v", tasks)
 	}
 	got := tasks[0]
-	if got.ID != "1" || got.Priority != 2 || got.Milestone != "v1" || strings.Join(got.BlockedBy, ",") != "7,8" {
+	if got.ID != "1" || got.Priority != 2 || got.Milestone != "v1" || strings.Join(got.BlockedBy, ",") != "7,8" || !got.Bug {
 		t.Errorf("일감 = %+v", got)
 	}
 	if !f.called("GET /issues?labels=ready&milestone=3&page=1&per_page=100&state=open") {

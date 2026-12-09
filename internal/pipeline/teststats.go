@@ -52,6 +52,17 @@ func CountTestChanges(diff string) TestChange {
 	return c
 }
 
+// TestFiles는 경로 중 테스트 파일로 보이는 것을 고른다.
+func TestFiles(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if testPath.MatchString(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // Weakened는 테스트가 약해졌을 수 있다는 신호가 있는지다.
 func (c TestChange) Weakened() bool {
 	return c.Deleted > 0 || c.SkipsAdded > 0 || c.AssertsRemoved > c.AssertsAdded

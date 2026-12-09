@@ -22,7 +22,7 @@ const (
 	labelCheck = "factory-check"
 	// labelHold가 붙은 이슈는 준비 상태여도 받지 않는다. 사람이 이 레이블을 떼는 것이 확인이다.
 	labelHold   = "factory-hold"
-	issueFields = "summary,description,status,priority,reporter,issuelinks,fixVersions,labels"
+	issueFields = "summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype"
 	blockedBy   = "is blocked by"
 	pageSize    = 50
 )
@@ -133,7 +133,10 @@ type issue struct {
 		FixVersions []struct {
 			Name string `json:"name"`
 		} `json:"fixVersions"`
-		Labels []string `json:"labels"`
+		Labels    []string `json:"labels"`
+		IssueType struct {
+			Name string `json:"name"`
+		} `json:"issuetype"`
 	} `json:"fields"`
 }
 
@@ -159,6 +162,7 @@ func (t Tracker) status(i issue) core.Status {
 func (t Tracker) task(i issue) core.Task {
 	task := core.Task{
 		ID: i.Key, Title: i.Fields.Summary, Body: toMarkdown(i.Fields.Description), Status: t.status(i),
+		Bug:      strings.EqualFold(i.Fields.IssueType.Name, "Bug"),
 		Priority: core.PriorityRank(""), URL: strings.TrimRight(t.Client.Site, "/") + "/browse/" + i.Key,
 	}
 	if i.Fields.Priority != nil {

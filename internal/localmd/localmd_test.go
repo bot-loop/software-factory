@@ -25,7 +25,7 @@ func writeFile(t *testing.T, path, text string) {
 
 func TestTracker_ReadsListsAndUpdates(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "T-1.md"), "---\ntitle: 첫 일감\npriority: high\nmilestone: v1\nblocked_by: [T-0]\n---\n본문\n\n## 완료 조건\n- 된다\n")
+	writeFile(t, filepath.Join(dir, "T-1.md"), "---\ntitle: 첫 일감\npriority: high\nmilestone: v1\nblocked_by: [T-0]\nkind: bug\n---\n본문\n\n## 완료 조건\n- 된다\n")
 	writeFile(t, filepath.Join(dir, "T-2.md"), "---\ntitle: 끝난 일감\nstatus: done\n---\n본문\n")
 	tr := Tracker{Dir: dir, Now: fixedNow}
 	ctx := context.Background()
@@ -34,7 +34,7 @@ func TestTracker_ReadsListsAndUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.Status != core.StatusReady || task.Priority != 2 || task.Milestone != "v1" || len(task.BlockedBy) != 1 {
+	if task.Status != core.StatusReady || task.Priority != 2 || task.Milestone != "v1" || len(task.BlockedBy) != 1 || !task.Bug {
 		t.Fatalf("일감 = %+v", task)
 	}
 	ready, err := tr.ListReady(ctx)

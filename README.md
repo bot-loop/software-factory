@@ -171,6 +171,7 @@ title: 로그인 실패 메시지 고치기
 status: ready
 priority: high
 blocked_by: [T-1]
+kind: bug          # 선택. 결함을 고치는 일감
 ---
 설명
 
@@ -178,6 +179,8 @@ blocked_by: [T-1]
 
 - 비밀번호가 틀리면 401과 `invalid_credentials`를 돌려준다
 ```
+
+`kind: bug`(GitHub에서는 `bug` 레이블, Jira에서는 이슈 유형 Bug)인 일감은 고치는 것만으로 올라가지 않는다. 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 돌렸을 때 실패해야 한다. 테스트 없이 고쳤거나 고치기 전에도 통과하는 테스트면 다시 시킨다.
 
 ## 상태 폴더
 

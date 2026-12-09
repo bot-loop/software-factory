@@ -240,9 +240,28 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 
 		tests := CountTestChanges(diff)
+		testNote := tests.Summary()
+		if task.Bug {
+			// 고친 뒤에 통과하는 것만으로는 테스트가 그 결함을 잡는지 알 수 없다. 고치기 전 코드에 얹어 실패하는지 본다.
+			started = d.Now()
+			reproduced, err := d.reproduces(ctx, ws, files)
+			if err != nil {
+				return work{attempts: attempt}, err
+			}
+			d.step(run, attempt, journal.StepRepro, started, reproduced, "")
+			if !reproduced {
+				reason = "결함을 드러내는 테스트가 없습니다. 바뀐 테스트가 없거나, 고치기 전 코드에서도 검증을 통과합니다."
+				feedback = "이 일감은 결함을 고치는 일이다. 그 결함 때문에 실패하는 테스트를 더해야 한다. " +
+					"이번 변경에서 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 돌렸더니 통과했다(또는 바뀐 테스트 파일이 없다). " +
+					"고치기 전에는 실패하고 고친 뒤에는 통과하는 테스트를 더한다."
+				continue
+			}
+			testNote += "\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패함 (파이프라인이 직접 실행). " +
+				"컴파일 실패도 실패로 센 것이므로, 테스트가 일감의 증상을 실제로 확인하는지는 따로 본다."
+		}
 		if d.Reviewer != nil {
 			started = d.Now()
-			answer, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), tests.Summary()))
+			answer, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), testNote))
 			if err != nil {
 				d.step(run, attempt, journal.StepReview, started, false, err.Error())
 				return work{attempts: attempt}, fmt.Errorf("리뷰 에이전트: %w", err)
@@ -261,10 +280,25 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				continue
 			}
 		}
-		return work{attempts: attempt, ws: ws, body: d.changeBody(task, attempt, tests)}, nil
+		body := d.changeBody(task, attempt, tests)
+		if task.Bug {
+			body += "\n\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다. " +
+				"그 테스트가 일감의 증상을 실제로 확인하는지 먼저 봐 주세요."
+		}
+		return work{attempts: attempt, ws: ws, body: body}, nil
 	}
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, headEscalate, detail), nil
+}
+
+// reproduces는 바뀐 테스트 파일만 base 코드에 얹었을 때 검증이 실패하는지다.
+func (d Deps) reproduces(ctx context.Context, ws *workspace.Workspace, files []string) (bool, error) {
+	testFiles := TestFiles(files)
+	if len(testFiles) == 0 {
+		return false, nil
+	}
+	passed, _, _, err := ws.RunVerifyOnBase(ctx, testFiles)
+	return !passed, err
 }
 
 func (d Deps) changeBody(task core.Task, attempt int, tests TestChange) string {

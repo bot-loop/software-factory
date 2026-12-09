@@ -54,6 +54,7 @@ const sampleIssue = `{"key":"PROJ-7","fields":{
 	"description":"h2. 완료 조건\n\n* {{divide}}가 있다\n\n{code:python}\nh2. 코드 안은 그대로\n{code}",
 	"status":{"name":"ready","statusCategory":{"key":"new"}},
 	"priority":{"name":"High"},
+	"issuetype":{"name":"Bug"},
 	"reporter":{"accountId":"acc-1"},
 	"fixVersions":[{"name":"v1"}],
 	"issuelinks":[
@@ -71,7 +72,7 @@ func TestGet_MapsIssueToTask(t *testing.T) {
 	}
 	wantBody := "## 완료 조건\n\n- `divide`가 있다\n\n```\nh2. 코드 안은 그대로\n```"
 	if task.ID != "PROJ-7" || task.Title != "나눗셈 추가" || task.Body != wantBody || task.Status != core.StatusReady ||
-		task.Priority != 2 || task.Author != "acc-1" || task.Milestone != "v1" || !slices.Equal(task.BlockedBy, []string{"PROJ-3"}) ||
+		task.Priority != 2 || !task.Bug || task.Author != "acc-1" || task.Milestone != "v1" || !slices.Equal(task.BlockedBy, []string{"PROJ-3"}) ||
 		!strings.HasSuffix(task.URL, "/browse/PROJ-7") {
 		t.Errorf("일감 = %+v", task)
 	}

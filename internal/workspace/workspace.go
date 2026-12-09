@@ -430,12 +430,47 @@ func copyIfExists(src, dst string) error {
 // Collect 뒤에 부른다. 검증 폴더는 올릴 내용(Clean에 스테이징된 것)에, 준비 명령이 만든 것 중 git이 관리하지 않던 것을 더해 만든다.
 // 에이전트가 .gitignore에 걸리는 파일이나 홈 폴더의 도구 설정을 바꿔도 여기에는 들어오지 않는다.
 func (w *Workspace) RunVerify(ctx context.Context) (ok bool, failed, output string, err error) {
+	// Clean의 작업 폴더에는 .gitignore에 걸려 올라가지 않는 파일도 있다. 스테이징된 것만 꺼낸다.
+	return w.verifyWith(ctx, func(prefix string) error {
+		_, err := gitx.Run(ctx, w.Clean, "checkout-index", "--all", prefix)
+		return err
+	})
+}
+
+// RunVerifyOnBase는 base의 코드에 올릴 내용의 파일 몇 개(바뀐 테스트)만 얹어 검증 명령을 돌린다.
+// 결함을 고치는 일감에서, 새 테스트가 고치기 전의 코드에서 실패하는지 보는 데 쓴다. Collect 뒤에 부른다.
+func (w *Workspace) RunVerifyOnBase(ctx context.Context, overlay []string) (ok bool, failed, output string, err error) {
+	index := w.verifyDir + ".index"
+	defer func() { err = errors.Join(err, os.RemoveAll(index)) }()
+	return w.verifyWith(ctx, func(prefix string) error {
+		if _, err := gitx.RunIndex(ctx, w.Clean, index, "read-tree", "origin/"+w.Base); err != nil {
+			return err
+		}
+		if _, err := gitx.RunIndex(ctx, w.Clean, index, "checkout-index", "--all", prefix); err != nil {
+			return err
+		}
+		var present []string
+		for _, f := range overlay {
+			if _, err := os.Lstat(filepath.Join(w.Clean, filepath.FromSlash(f))); err == nil {
+				present = append(present, f) // 지워진 파일은 얹을 것이 없다
+			}
+		}
+		if len(present) == 0 {
+			return nil
+		}
+		_, err := gitx.Run(ctx, w.Clean, append([]string{"checkout-index", "--force", prefix, "--"}, present...)...)
+		return err
+	})
+}
+
+// verifyWith는 새 검증 폴더를 만들어 fill로 소스를 채우고, 준비 명령이 만든 것을 더한 뒤 검증 명령을 돌린다.
+// fill은 git checkout-index에 줄 --prefix 인자를 받는다.
+func (w *Workspace) verifyWith(ctx context.Context, fill func(prefix string) error) (ok bool, failed, output string, err error) {
 	home := runner.HomeDir(w.verifyDir)
 	if err := errors.Join(RemoveAll(w.verifyDir), RemoveAll(home)); err != nil {
 		return false, "", "", err
 	}
-	// Clean의 작업 폴더에는 .gitignore에 걸려 올라가지 않는 파일도 있다. 스테이징된 것만 꺼낸다.
-	if _, err := gitx.Run(ctx, w.Clean, "checkout-index", "--all", "--prefix="+w.verifyDir+string(filepath.Separator)); err != nil {
+	if err := fill("--prefix=" + w.verifyDir + string(filepath.Separator)); err != nil {
 		return false, "", "", err
 	}
 	if err := os.MkdirAll(w.verifyDir, 0o755); err != nil { // 스테이징된 파일이 하나도 없을 때
