@@ -55,8 +55,9 @@ agent:
 reviewer:
   command: ["claude", "-p"]
 memory: {dir: ../wiki/norms, max_bytes: 8000}
-limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5}  # max_minutes를 안 적으면 60
+limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # max_in_review: 검토를 기다리는 일감이 이만큼 쌓이면 새 일감을 시작하지 않는다. 안 적으면 제한 없음
+# review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
 ```
 
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
@@ -65,7 +66,7 @@ GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 �
 factory init <레포 주소> [폴더]  # 레포를 살펴보고 설정 초안을 만든다 (아래 「새 레포 붙이기」)
 factory list        # 준비된 일감 (읽기만)
 factory run 42      # 일감 하나
-factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 준비된 일감을 우선순위 순으로
+factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 검토를 오래 기다린 일감 알림 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율, 병합률(GitHub PR일 때)
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
@@ -218,6 +219,9 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 - `scout`: 실패한 점검이 `factory-check` 레이블의 이슈가 되고 `list`에는 나오지 않음. 몇 초 간격으로 연달아 돌렸을 때는 GitHub의 목록 반영이 늦어 이슈가 둘 생겼고, 시간이 지난 뒤에는 중복되지 않음.
 - `init`: GitHub 레포 하나와 로컬 레포 둘에 돌려 프로젝트 설정 초안이 만들어짐. 만든 설정은 `allowed_authors`를 채우기 전에는 거절됨. 준비·검증 명령 짐작은 Go와 Node만 테스트로 확인했고, Gradle·Maven·Rust·Python 초안은 실제 레포에서 돌려 보지 않았다.
 - `-j 3`: 프로젝트 셋이 3초씩 걸리는 에이전트를 4초에 함께 끝냄. 출력 방식을 바꾼 뒤 `doctor`·`list`·`poll`·`scout`·`stats`의 출력이 전과 같은 것을 확인.
+
+확인함 (2026-12-09, 검토 대기 알림, 로컬 md 일감·격리 없이)
+- 열이 늘기 전의 바이너리로 올려 둔 저널을 새 바이너리로 열어 `poll`: `review_reminder_days`를 적지 않으면 알리지 않음, 3으로 적고 저널의 올린 때를 5일 전으로 고치면 "5일째" 알림 한 번, 다시 `poll`하면 알리지 않음, 알린 때를 3일 전으로 고치면 한 번 더 알림. 웹훅 알림으로는 돌려 보지 않았다.
 
 못 함
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.

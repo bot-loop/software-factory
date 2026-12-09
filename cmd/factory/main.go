@@ -94,6 +94,8 @@ type config struct {
 		MaxMinutes      int `yaml:"max_minutes"`
 		MaxTasksPerPoll int `yaml:"max_tasks_per_poll"`
 		MaxInReview     int `yaml:"max_in_review"`
+		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
+		ReviewReminderDays int `yaml:"review_reminder_days"`
 	} `yaml:"limits"`
 	WorkDir string `yaml:"work_dir"`
 }
@@ -168,6 +170,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
 		MaxAttempts:    cfg.Limits.MaxAttempts,
 		MaxInReview:    cfg.Limits.MaxInReview,
+		ReviewReminder: time.Duration(cfg.Limits.ReviewReminderDays) * 24 * time.Hour,
 		Now:            time.Now,
 		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, logPrefix+format+"\n", args...) },
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
@@ -177,6 +180,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	}
 	if d.MaxAttempts == 0 {
 		d.MaxAttempts = 3
+	}
+	if cfg.Limits.ReviewReminderDays < 0 {
+		return d, errors.New("limits.review_reminder_days는 0보다 커야 합니다")
 	}
 	switch {
 	case cfg.Limits.MaxMinutes < 0:
@@ -358,7 +364,7 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   init <레포 주소> [폴더]   레포를 살펴보고 프로젝트 설정과 대상 레포 설정의 초안을 만든다 (-c, -C와 무관)
   list        준비된 일감 목록 (읽기만)
   run <ID>    일감 하나 처리
-  poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 준비된 일감을 우선순위 순으로 처리
+  poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
   stats       지금까지의 실행 집계 (읽기만)
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)

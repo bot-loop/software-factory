@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"software-factory/internal/github"
 	"software-factory/internal/journal"
@@ -146,6 +147,8 @@ func TestBuild(t *testing.T) {
 			"sandbox.agent_env에 GITHUB_TOKEN를 넣을 수 없습니다"},
 		{"agent_env에 JIRA_API_TOKEN", "sandbox:\n  kind: docker\n  image: img\n  agent_env: [JIRA_API_TOKEN]\n",
 			"sandbox.agent_env에 JIRA_API_TOKEN를 넣을 수 없습니다"},
+		{"review_reminder_days 음수", "sandbox:\n  kind: host\nlimits: {review_reminder_days: -1}\n",
+			"limits.review_reminder_days는 0보다 커야 합니다"},
 		{"host에 agent_allow", "sandbox:\n  kind: host\n  agent_allow: [example.com]\n",
 			"sandbox.kind가 host면"},
 	}
@@ -169,6 +172,20 @@ func TestBuild(t *testing.T) {
 				t.Errorf("오류 = %q, %q가 들어 있어야 합니다", err, c.wantErr)
 			}
 		})
+	}
+}
+
+// review_reminder_days는 날수다. 적지 않으면 0이고 알리지 않는다.
+func TestBuild_ReviewReminderDays(t *testing.T) {
+	for limits, want := range map[string]time.Duration{"": 0, "limits: {review_reminder_days: 3}\n": 72 * time.Hour} {
+		cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+limits+validRest))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps, err := build(cfg, root, nil, "")
+		if err != nil || deps.ReviewReminder != want {
+			t.Errorf("%q: ReviewReminder = %s, 기대 %s, 오류 = %v", limits, deps.ReviewReminder, want, err)
+		}
 	}
 }
 
