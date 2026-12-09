@@ -305,9 +305,12 @@ type Publisher struct {
 	Client *Client
 	// Reviewers가 남긴 수정 요청만 재작업의 근거로 쓴다. PR에는 누구나 글을 쓸 수 있기 때문이다.
 	Reviewers []string
+	// ClosesIssue면 일감 ID가 이 레포의 이슈 번호다. PR 본문에 "Closes #<번호>"를 넣는다.
+	ClosesIssue bool
 }
 
 type review struct {
+	ID          int64     `json:"id"`
 	State       string    `json:"state"`
 	Body        string    `json:"body"`
 	SubmittedAt time.Time `json:"submitted_at"`
@@ -317,17 +320,17 @@ type review struct {
 }
 
 type reviewComment struct {
-	Body      string    `json:"body"`
-	Path      string    `json:"path"`
-	Line      int       `json:"line"`
-	CreatedAt time.Time `json:"created_at"`
-	User      struct {
+	Body     string `json:"body"`
+	Path     string `json:"path"`
+	Line     int    `json:"line"`
+	ReviewID int64  `json:"pull_request_review_id"`
+	User     struct {
 		Login string `json:"login"`
 	} `json:"user"`
 }
 
 // ChangesRequested는 그 브랜치의 열린 PR에 Reviewers가 since 뒤로 "수정 요청" 리뷰를 냈으면,
-// 그 리뷰의 글과 since 뒤에 Reviewers가 단 줄 코멘트를 돌려준다. 리뷰와 코멘트는 최근 100개까지만 본다.
+// 그 리뷰의 글과 그 리뷰에 딸린 줄 코멘트를 돌려준다. 줄 코멘트는 최근 100개까지만 본다.
 func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since time.Time) ([]core.Feedback, error) {
 	var open []pull
 	q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + branch}}
@@ -336,14 +339,22 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 	}
 	base := "/pulls/" + strconv.Itoa(open[0].Number)
 	page := "?per_page=" + strconv.Itoa(perPage)
-	var reviews []review
-	if err := p.Client.do(ctx, http.MethodGet, base+"/reviews"+page, nil, &reviews); err != nil {
-		return nil, err
-	}
 	var out []core.Feedback
-	for _, r := range reviews {
-		if r.State == "CHANGES_REQUESTED" && r.SubmittedAt.After(since) && slices.Contains(p.Reviewers, r.User.Login) {
-			out = append(out, core.Feedback{Author: r.User.Login, Body: r.Body})
+	accepted := map[int64]bool{}
+	// 리뷰는 오래된 것부터 온다. 새 리뷰를 놓치지 않게 끝 쪽까지 넘겨 본다.
+	for n := 1; ; n++ {
+		var reviews []review
+		if err := p.Client.do(ctx, http.MethodGet, base+"/reviews"+page+"&page="+strconv.Itoa(n), nil, &reviews); err != nil {
+			return nil, err
+		}
+		for _, r := range reviews {
+			if r.State == "CHANGES_REQUESTED" && r.SubmittedAt.After(since) && slices.Contains(p.Reviewers, r.User.Login) {
+				accepted[r.ID] = true
+				out = append(out, core.Feedback{Author: r.User.Login, Body: r.Body})
+			}
+		}
+		if len(reviews) < perPage {
+			break
 		}
 	}
 	if len(out) == 0 {
@@ -354,7 +365,8 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 		return nil, err
 	}
 	for _, c := range comments {
-		if c.CreatedAt.After(since) && slices.Contains(p.Reviewers, c.User.Login) {
+		// 줄 코멘트는 리뷰를 내기 전에 써 둘 수 있어서 쓴 시각이 아니라 딸린 리뷰로 고른다.
+		if accepted[c.ReviewID] {
 			out = append(out, core.Feedback{Author: c.User.Login, Body: c.Body, Path: c.Path, Line: c.Line})
 		}
 	}
@@ -367,10 +379,10 @@ type pull struct {
 }
 
 // Open은 PR을 열고 주소를 돌려준다. 같은 브랜치의 열린 PR이 이미 있으면 그 PR을 쓴다.
-// 본문에 "Closes #<이슈>"를 넣어 머지하면 이슈가 닫히게 하고, 일감의 마일스톤을 PR에도 건다.
+// 일감이 이 레포의 이슈면 본문에 "Closes #<이슈>"를 넣어 머지할 때 닫히게 하고, 일감의 마일스톤을 PR에도 건다.
 func (p Publisher) Open(ctx context.Context, cr core.ChangeRequest) (string, error) {
 	body := cr.Body
-	if _, err := strconv.Atoi(cr.TaskID); err == nil {
+	if p.ClosesIssue {
 		body += "\n\nCloses #" + cr.TaskID
 	}
 	var pr pull

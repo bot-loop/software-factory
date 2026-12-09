@@ -54,7 +54,12 @@ func (Host) Run(ctx context.Context, dir string, _ Phase, argv []string, stdin s
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
-	return run(cmd, stdin)
+	cmd.WaitDelay = killWait // 죽인 명령의 자식이 출력을 쥐고 있어도 기다리다 멈추지 않게 한다
+	out, exit, err := run(cmd, stdin)
+	if ctx.Err() != nil { // 멈춰서 죽인 명령을 "명령이 실패로 끝남"으로 읽지 않게 한다
+		return out, -1, ctx.Err()
+	}
+	return out, exit, err
 }
 
 // Docker는 명령마다 새 컨테이너에서 실행한다. dir만 /work로 보이고, 이 컴퓨터의 다른 파일과 환경변수는 보이지 않는다.
@@ -67,6 +72,8 @@ type Docker struct {
 	// AgentAllow가 있으면 에이전트 단계는 바깥과 끊긴 네트워크에서 돌고, 프록시를 거쳐 이 호스트들의 443 포트로만 나간다.
 	AgentAllow []string
 	ProxyImage string // images/proxy로 만든 이미지
+	// Logf는 치우지 못한 프록시·네트워크를 알린다. nil이면 알리지 않는다.
+	Logf func(format string, args ...any)
 }
 
 // egress는 에이전트 컨테이너 하나를 위해 잠깐 만드는 네트워크와 프록시다.
@@ -185,7 +192,11 @@ func (d Docker) Run(ctx context.Context, dir string, phase Phase, argv []string,
 		if err != nil {
 			return "", -1, fmt.Errorf("에이전트 네트워크 준비: %w", err)
 		}
-		defer func() { _ = closeEgress() }() // 못 치운 것은 이름이 devloop-로 시작해 눈에 띈다
+		defer func() {
+			if err := closeEgress(); err != nil && d.Logf != nil {
+				d.Logf("에이전트 네트워크를 치우지 못함: %v", err)
+			}
+		}()
 		via = e
 	}
 	name := "devloop-" + rand.Text()
@@ -197,6 +208,12 @@ func (d Docker) Run(ctx context.Context, dir string, phase Phase, argv []string,
 	}
 	cmd.WaitDelay = killWait
 	out, exit, err := run(cmd, stdin)
+	if ctx.Err() != nil {
+		// kill 직후에는 --rm이 컨테이너를 아직 지우지 못했을 수 있다. 붙어 있던 네트워크를 지울 수 있게 기다려서 없앤다.
+		// 이미 지워졌으면 이 명령은 실패하고, 그것은 문제가 아니다.
+		_ = exec.Command("docker", "rm", "-f", name).Run()
+		return out, -1, ctx.Err()
+	}
 	if err == nil && exit == 125 { // docker 자체의 실패 (이미지 없음, 데몬 꺼짐 등)
 		return out, exit, fmt.Errorf("docker run 실패: %s", strings.TrimSpace(out))
 	}

@@ -1,0 +1,143 @@
+package pipeline
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"devloop/internal/core"
+	"devloop/internal/journal"
+)
+
+// 에이전트가 하위 폴더에 저장소를 만들고 그 설정에 명령을 적어 두어도, 이 컴퓨터의 git이 그 명령을 실행하면 안 된다.
+func TestRun_NestedRepoPlantedByAgentDoesNotRunOnHost(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "fsmonitor.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+		f.prompts = append(f.prompts, "")
+		if len(f.prompts) > 1 { // 두 번째 시도에서 검증을 통과시킨다
+			return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+		}
+		sub := filepath.Join(dir, "sub")
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			return "", err
+		}
+		git(t, sub, "init", "--quiet")
+		git(t, sub, "commit", "--quiet", "--allow-empty", "-m", "x")
+		git(t, sub, "config", "core.fsmonitor", script)
+		return "", os.WriteFile(filepath.Join(sub, "a.txt"), []byte("a\n"), 0o644)
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("에이전트가 만든 저장소의 설정에 적힌 명령이 이 컴퓨터에서 실행됨")
+	}
+	if tree := git(t, f.origin, "ls-tree", "-r", "loop/T-1"); !strings.Contains(tree, "sub/a.txt") || strings.Contains(tree, "160000") {
+		t.Errorf("하위 폴더가 평범한 파일로 올라가지 않음:\n%s", tree)
+	}
+}
+
+func TestRun_RenamingProtectedFileAwayEscalates(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+		if err := os.Rename(filepath.Join(dir, ".devloop.yaml"), filepath.Join(dir, "moved.yaml")); err != nil {
+			return "", err
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, ".devloop.yaml") {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	noPush(t, f)
+}
+
+// 준비 명령 도중에 멈추면 "준비 명령 실패"로 닫지 않고 실행을 열어 둔다.
+func TestRun_StoppedDuringSetupStaysOpen(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	cfg := "setup:\n  - sleep 5\nverify:\n  - test -f hello.txt\n"
+	if err := os.WriteFile(filepath.Join(f.origin, ".devloop.yaml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, f.origin, "commit", "--quiet", "-am", "setup")
+	d.Agent = writer(f, "ok\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+
+	res, err := Run(ctx, d, "T-1")
+	if err == nil || res.Outcome != "" {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	open, jerr := d.Journal.Unfinished()
+	if jerr != nil || len(open) != 1 {
+		t.Errorf("열린 실행 = %v, 오류 = %v", open, jerr)
+	}
+	if len(f.tracker.comments["T-1"]) != 0 {
+		t.Errorf("멈춘 실행에 코멘트를 남김: %v", f.tracker.comments["T-1"])
+	}
+}
+
+// 작업 브랜치가 원격에 이미 있으면(올린 직후 죽었거나 사람이 일감을 ready로 되돌림) 그 위에서 이어 가야 push가 거절되지 않는다.
+func TestRun_ContinuesOnBranchAlreadyPushed(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	git(t, f.origin, "checkout", "--quiet", "-b", "loop/T-1")
+	if err := os.WriteFile(filepath.Join(f.origin, "earlier.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, f.origin, "add", "-A")
+	git(t, f.origin, "commit", "--quiet", "-m", "earlier")
+	git(t, f.origin, "checkout", "--quiet", "main")
+	d.Agent = writer(f, "ok\n")
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if tree := git(t, f.origin, "ls-tree", "-r", "--name-only", "loop/T-1"); !strings.Contains(tree, "earlier.txt") || !strings.Contains(tree, "hello.txt") {
+		t.Errorf("이전 커밋 위에 올라가지 않음:\n%s", tree)
+	}
+}
+
+// 올린 뒤 단계에서 막혀 닫히지 않은 실행이 있으면, 그 실행이 다루던 수정 요청을 또 반영하지 않는다.
+func TestRework_SkipsTaskWithUnfinishedRun(t *testing.T) {
+	task := ready("T-1")
+	task.Status = core.StatusReview
+	d, f := setup(t, task)
+	f.feedback = []core.Feedback{{Author: "me", Body: "고쳐 주세요"}}
+	run, err := d.Journal.Start("T-1", task.Title, d.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Journal.Step(run, 1, journal.StepPush, true, "본문", d.Now(), d.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := Rework(context.Background(), d)
+	if err != nil || len(results) != 0 || len(f.asked) != 0 {
+		t.Fatalf("결과 = %+v, 조회 = %v, 오류 = %v", results, f.asked, err)
+	}
+}
+
+// 지난 시도의 검증 출력은 자료로 감싸서 다음 지시에 넣는다.
+func TestRun_VerifyOutputIsFencedInNextPrompt(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.Agent = writer(f, "bad\n", "ok\n")
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if !strings.Contains(f.prompts[1], "<verify-") || !strings.Contains(f.prompts[1], "</verify-") {
+		t.Errorf("검증 출력이 태그로 감싸이지 않음:\n%s", f.prompts[1])
+	}
+}

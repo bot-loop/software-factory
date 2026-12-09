@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -44,7 +45,8 @@ type Check struct {
 }
 
 // DefaultProtected는 에이전트가 바꾸면 자동 진행을 멈추는 경로다: CI, 에이전트 설정과 규칙, 검증 설정.
-var DefaultProtected = []string{".github/", ".claude/", ConfigPath, "AGENTS.md", "CLAUDE.md", ".mcp.json"}
+// .gitattributes는 diff에서 파일 내용을 감출 수 있어서 넣는다.
+var DefaultProtected = []string{".github/", ".claude/", ConfigPath, "AGENTS.md", "CLAUDE.md", ".mcp.json", ".gitattributes"}
 
 // Workspace는 준비된 작업 폴더다.
 type Workspace struct {
@@ -73,7 +75,8 @@ func BranchFor(taskID string) string {
 }
 
 // Prepare는 레포를 새로 받아 작업 브랜치를 만들고, 에이전트가 볼 사본을 만든다.
-// continued가 false면 base에서 새로 시작하고, true면 이미 올라간 작업 브랜치에서 이어 간다.
+// 작업 브랜치가 원격에 이미 있으면 그 위에서 이어 가고, 없으면 base에서 새로 시작한다.
+// continued는 재작업처럼 작업 브랜치가 꼭 있어야 하는 경우다.
 // 준비·검증 명령과 보호 경로는 작업 폴더의 파일이 아니라 base 커밋에서 읽는다.
 // 그래서 에이전트가 설정 파일을 고쳐도 이번 실행의 판정 기준은 그대로다.
 func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID string, continued bool) (*Workspace, error) {
@@ -96,8 +99,10 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 		return nil, err
 	}
 	from := "origin/" + base
-	if continued {
+	if _, err := gitx.Run(ctx, w.Clean, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+w.Branch); err == nil {
 		from = "origin/" + w.Branch
+	} else if continued {
+		return nil, fmt.Errorf("원격에 작업 브랜치 %s가 없습니다", w.Branch)
 	}
 	if _, err := gitx.Run(ctx, w.Clean, "checkout", "--quiet", "-B", w.Branch, from); err != nil {
 		return nil, err
@@ -139,7 +144,9 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	return w, nil
 }
 
-// copyTree는 src의 파일을 dst로 복사한다. 최상위 .git은 빼고, 심볼릭 링크는 따라가지 않고 링크 그대로 옮긴다.
+// copyTree는 src의 파일을 dst로 복사한다. 심볼릭 링크는 따라가지 않고 링크 그대로 옮긴다.
+// 이름이 .git인 것은 깊이와 상관없이 뺀다: 에이전트가 하위 폴더에 저장소를 만들어 두면
+// 이 프로그램의 git 명령이 그 저장소의 설정(fsmonitor 등)에 적힌 명령을 이 컴퓨터에서 실행하게 된다.
 func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -149,7 +156,7 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if rel == ".git" {
+		if d.Name() == ".git" {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -216,7 +223,8 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 		return "", nil, false, err
 	}
 	// -z 없이는 git이 ASCII가 아닌 경로를 따옴표와 8진수로 바꿔 적어서 보호 경로와 비교할 수 없다.
-	names, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--name-only", "-z", "origin/"+w.Base)
+	// --no-renames 없이는 이름을 바꾼 파일의 원래 경로가 빠져서, 보호 파일을 밖으로 옮긴 것을 못 본다.
+	names, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--name-only", "--no-renames", "-z", "origin/"+w.Base)
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -233,25 +241,28 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 }
 
 // ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다.
-// 규칙이 "/"로 끝나면 그 폴더 아래 전부, 아니면 경로 전체에 대한 glob이다.
+// 규칙이 "/"로 끝나면 그 폴더 아래 전부와 그 이름 자체(폴더 자리에 놓은 심볼릭 링크나 파일)다.
+// "/"가 들어 있으면 경로 전체에 대한 glob이고, 없으면 어느 폴더에 있든 파일 이름에 대한 glob이다.
 func (w *Workspace) ProtectedChanges(files []string) []string {
 	var hit []string
 	for _, f := range files {
-		for _, rule := range w.Protected {
-			if strings.HasSuffix(rule, "/") {
-				if strings.HasPrefix(f, rule) {
-					hit = append(hit, f)
-					break
-				}
-				continue
-			}
-			if ok, err := path.Match(rule, f); err == nil && ok {
-				hit = append(hit, f)
-				break
-			}
+		if slices.ContainsFunc(w.Protected, func(rule string) bool { return protects(rule, f) }) {
+			hit = append(hit, f)
 		}
 	}
 	return hit
+}
+
+func protects(rule, file string) bool {
+	if dir, ok := strings.CutSuffix(rule, "/"); ok {
+		return file == dir || strings.HasPrefix(file, rule)
+	}
+	target := file
+	if !strings.Contains(rule, "/") {
+		target = path.Base(file)
+	}
+	ok, err := path.Match(rule, target)
+	return err == nil && ok
 }
 
 // runAll은 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 실패하면 그 명령의 출력을, 모두 통과하면 전체 출력을 돌려준다.

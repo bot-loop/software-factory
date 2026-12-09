@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"syscall"
 	"time"
@@ -81,6 +82,9 @@ type config struct {
 
 const tokenEnv = "GITHUB_TOKEN"
 
+// limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
+const defaultMaxDuration = time.Hour
+
 func loadConfig(path string) (config, string, error) {
 	var cfg config
 	f, err := os.Open(path)
@@ -150,6 +154,12 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 	if d.MaxAttempts == 0 {
 		d.MaxAttempts = 3
 	}
+	switch {
+	case cfg.Limits.MaxMinutes < 0:
+		return d, errors.New("limits.max_minutes는 0보다 커야 합니다")
+	case cfg.Limits.MaxMinutes == 0:
+		d.MaxDuration = defaultMaxDuration
+	}
 
 	switch cfg.Sandbox.Kind {
 	case "docker":
@@ -159,12 +169,19 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 		if len(cfg.Sandbox.AgentAllow) > 0 && (cfg.Sandbox.AgentNetwork || cfg.Sandbox.ProxyImage == "") {
 			return d, errors.New("sandbox.agent_allow를 쓰려면 sandbox.proxy_image가 있어야 하고 agent_network는 꺼야 합니다")
 		}
+		if slices.Contains(cfg.Sandbox.AgentEnv, tokenEnv) {
+			return d, fmt.Errorf("sandbox.agent_env에 %s를 넣을 수 없습니다 (에이전트가 레포에 직접 쓸 수 있게 됩니다)", tokenEnv)
+		}
 		d.Runner = runner.Docker{
+			Logf:  d.Logf,
 			Image: cfg.Sandbox.Image, Memory: cfg.Sandbox.Memory, CPUs: cfg.Sandbox.CPUs,
 			AgentNetwork: cfg.Sandbox.AgentNetwork, AgentEnv: cfg.Sandbox.AgentEnv,
 			AgentAllow: cfg.Sandbox.AgentAllow, ProxyImage: cfg.Sandbox.ProxyImage,
 		}
 	case "host":
+		if cfg.Sandbox.AgentNetwork || len(cfg.Sandbox.AgentAllow) > 0 || len(cfg.Sandbox.AgentEnv) > 0 {
+			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
+		}
 		d.Runner = runner.Host{}
 	default:
 		return d, fmt.Errorf("sandbox.kind %q를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다", cfg.Sandbox.Kind)
@@ -207,7 +224,10 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 		if err := needGitHub(); err != nil {
 			return d, err
 		}
-		d.Publisher = github.Publisher{Client: gh, Reviewers: cfg.Tracker.AllowedAuthors}
+		if len(cfg.Tracker.AllowedAuthors) == 0 {
+			return d, errors.New("publisher.kind가 github면 tracker.allowed_authors가 필요합니다 (이 사람들의 수정 요청만 반영합니다)")
+		}
+		d.Publisher = github.Publisher{Client: gh, Reviewers: cfg.Tracker.AllowedAuthors, ClosesIssue: cfg.Tracker.Kind == "github"}
 	default:
 		return d, fmt.Errorf("publisher.kind %q를 모릅니다 (local, github)", cfg.Publisher.Kind)
 	}
@@ -219,6 +239,9 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 		url := os.Getenv(cfg.Notifier.URLEnv)
 		if cfg.Notifier.URLEnv == "" || url == "" {
 			return d, errors.New("webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다")
+		}
+		if cfg.Notifier.Format != notify.FormatSlack && cfg.Notifier.Format != notify.FormatDiscord {
+			return d, fmt.Errorf("notifier.format %q를 모릅니다 (%s, %s)", cfg.Notifier.Format, notify.FormatSlack, notify.FormatDiscord)
 		}
 		d.Notifier = notify.Webhook{URL: url, Format: cfg.Notifier.Format}
 	default:
@@ -406,7 +429,8 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// cron·launchd·kill이 보내는 신호에도 컨테이너와 네트워크를 치우고 끝나게 한다.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "오류:", err)

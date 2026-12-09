@@ -128,7 +128,7 @@ func TestPublisher_OpensPullRequestWithMilestone(t *testing.T) {
 		"POST /pulls":     `{"number":12,"html_url":"https://example.test/pull/12"}`,
 		"GET /milestones": `[{"number":3,"title":"v1"}]`,
 	}, status: map[string]int{"POST /pulls": http.StatusCreated}}
-	p := Publisher{Client: f.client()}
+	p := Publisher{Client: f.client(), ClosesIssue: true}
 
 	url, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "5", Branch: "loop/5", Base: "main", Title: "제목", Body: "본문", Milestone: "v1"})
 	if err != nil || url != "https://example.test/pull/12" {
@@ -192,14 +192,14 @@ func TestPublisher_ChangesRequestedOnlyFromReviewersAfterSince(t *testing.T) {
 	api := &fakeAPI{t: t, responses: map[string]string{
 		"GET /pulls": `[{"number":5,"html_url":"u"}]`,
 		"GET /pulls/5/reviews": `[
-			{"state":"CHANGES_REQUESTED","body":"지난번 지적","submitted_at":"2026-12-08T08:00:00Z","user":{"login":"me"}},
-			{"state":"CHANGES_REQUESTED","body":"남의 지적","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"stranger"}},
-			{"state":"COMMENTED","body":"그냥 의견","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}},
-			{"state":"CHANGES_REQUESTED","body":"이름을 바꿔 주세요","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}}]`,
+			{"id":1,"state":"CHANGES_REQUESTED","body":"지난번 지적","submitted_at":"2026-12-08T08:00:00Z","user":{"login":"me"}},
+			{"id":2,"state":"CHANGES_REQUESTED","body":"남의 지적","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"stranger"}},
+			{"id":3,"state":"COMMENTED","body":"그냥 의견","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}},
+			{"id":4,"state":"CHANGES_REQUESTED","body":"이름을 바꿔 주세요","submitted_at":"2026-12-08T10:00:00Z","user":{"login":"me"}}]`,
 		"GET /pulls/5/comments": `[
-			{"body":"여기요","path":"a.go","line":7,"created_at":"2026-12-08T10:00:00Z","user":{"login":"me"}},
-			{"body":"남의 줄 코멘트","path":"a.go","line":1,"created_at":"2026-12-08T10:00:00Z","user":{"login":"stranger"}},
-			{"body":"옛 코멘트","path":"a.go","line":2,"created_at":"2026-12-08T08:00:00Z","user":{"login":"me"}}]`,
+			{"body":"여기요","path":"a.go","line":7,"pull_request_review_id":4,"created_at":"2026-12-08T08:30:00Z","user":{"login":"me"}},
+			{"body":"남의 줄 코멘트","path":"a.go","line":1,"pull_request_review_id":2,"created_at":"2026-12-08T10:00:00Z","user":{"login":"stranger"}},
+			{"body":"옛 코멘트","path":"a.go","line":2,"pull_request_review_id":1,"created_at":"2026-12-08T08:00:00Z","user":{"login":"me"}}]`,
 	}}
 	p := Publisher{Client: api.client(), Reviewers: []string{"me"}}
 
@@ -215,5 +215,19 @@ func TestPublisher_ChangesRequestedOnlyFromReviewersAfterSince(t *testing.T) {
 	later, err := p.ChangesRequested(context.Background(), "1", "loop/1", since.Add(2*time.Hour))
 	if err != nil || len(later) != 0 {
 		t.Errorf("새 수정 요청이 없는데 지적 = %+v, 오류 = %v", later, err)
+	}
+}
+
+func TestPublisher_NoClosesLineWhenTaskIsNotAnIssue(t *testing.T) {
+	f := &fakeAPI{t: t, responses: map[string]string{
+		"POST /pulls": `{"number":12,"html_url":"u"}`,
+	}, status: map[string]int{"POST /pulls": http.StatusCreated}}
+	p := Publisher{Client: f.client()}
+
+	if _, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "5", Branch: "loop/5", Base: "main", Title: "제목", Body: "본문"}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.called(`POST /pulls {"base":"main","body":"본문","head":"loop/5","title":"제목"}`) {
+		t.Errorf("로컬 일감 ID가 숫자라고 이슈를 닫는 줄이 붙음: %v", f.calls)
 	}
 }
