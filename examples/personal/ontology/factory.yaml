@@ -1,0 +1,36 @@
+# ontology 레포를 맡기는 프로젝트 설정. <계정>을 GitHub 계정 이름으로 바꿔 쓴다.
+# 대상 레포의 기본 브랜치에 .factory.yaml이 있어야 한다. 이 레포는 gofmt, go vet, go test를 검증으로 돌린다.
+repo:
+  url: https://github.com/<계정>/ontology.git
+  base: main
+
+tracker:
+  kind: github
+  owner: "<계정>"
+  repo: ontology
+  ready_label: ready             # 이 레이블을 붙인 이슈만 접수한다
+  allowed_authors: ["<계정>"]    # 이 계정이 쓴 이슈만 받고, 이 계정의 수정 요청만 반영한다
+publisher: {kind: github}
+notifier: {kind: log}            # 일감마다 나가는 알림은 .factory/notify.log에 쌓는다. 한 주 소식은 ../digest.yaml이 보낸다
+
+# 격리 없는 방식. 이 컴퓨터에 로그인된 Claude Code를 그대로 쓴다.
+# 셸에 ANTHROPIC_API_KEY가 있으면 claude가 그 키로 과금한다. doctor가 알린다.
+sandbox: {kind: host}
+agent:
+  command: ["claude", "-p", "--permission-mode", "acceptEdits"]   # 파일 편집과 mkdir·mv 같은 파일 명령만 묻지 않고 한다. 격리가 없어서 권한 확인은 켜 둔다
+
+# Docker 격리로 돌릴 때는 위의 sandbox와 agent를 지우고 아래를 쓴다 (이미지 만들기와 구독 토큰은 README).
+# 검증이 Go를 부른다. images/agent를 GO_VERSION을 주어 만든 이미지를 쓴다.
+# sandbox:
+#   kind: docker
+#   image: factory-agent-go
+#   agent_allow: [api.anthropic.com, claude.ai, platform.claude.com]
+#   proxy_image: factory-proxy
+#   agent_env: [CLAUDE_CODE_OAUTH_TOKEN]
+# agent:
+#   command: ["claude", "-p", "--dangerously-skip-permissions"]
+
+reviewer:
+  command: ["claude", "-p"]
+memory: {dir: ../wiki/norms, max_bytes: 8000}   # llm-wiki를 이 폴더 옆에 wiki라는 이름으로 받아 두면 norms/를 문맥으로 읽는다. 없으면 문맥 없이 돈다
+limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 1, max_in_review: 3, review_reminder_days: 3}

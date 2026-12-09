@@ -140,6 +140,21 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 0 9 * * 1     cd ~/factory-projects && factory -C . digest -since 7d >> digest-cron.log 2>&1
 ```
 
+#### 프로젝트 폴더 예시
+
+`examples/personal/`은 레포 셋(software-factory, llm-wiki, ontology)을 GitHub 이슈와 PR로 맡기는 `-C` 폴더다. 프로젝트마다 `factory.yaml`이 있고, 한 주 요약을 보낼 곳을 적은 `digest.yaml`과 cron에 붙일 `crontab`이 함께 들어 있다.
+
+```sh
+cp -R examples/personal ~/factory-projects
+grep -rl '<계정>' ~/factory-projects | xargs sed -i '' 's/<계정>/me/g'   # me는 GitHub 계정 이름. GNU sed는 -i 뒤의 ''를 뺀다
+GITHUB_TOKEN=$(gh auth token) factory -C ~/factory-projects doctor
+```
+
+- 켜 둔 것은 격리 없는 방식(`sandbox: {kind: host}`)이고 이 컴퓨터에 로그인된 Claude Code를 쓴다. Docker 격리 쪽은 같은 파일에 주석으로 있다.
+- 대상 레포마다 `ready` 레이블을 만들어 둔다. 그 레이블을 붙인 이슈만 접수한다.
+- `crontab`은 `PATH`와 토큰을 cron에 주는 방법을 적은 예시다. cron에서 실제로 돌려 보지는 않았다.
+- 예시가 설정 검증을 통과하는지는 테스트(`TestExamples`)가 본다. 설정 항목이 바뀌면 예시도 함께 고친다.
+
 #### 한 주 요약 받기
 
 프로젝트마다 나가는 알림과 별개로, 모든 프로젝트의 소식을 메시지 하나로 받는다. 보낼 곳은 프로젝트들이 든 폴더의 `digest.yaml`에 한 번만 적는다. 모양은 `factory.yaml`의 `notifier`와 같고 웹훅 주소는 환경변수로 준다.
@@ -306,6 +321,10 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 - 웹훅(slack 형식)은 이 컴퓨터에 띄운 수신기로 받아 본문이 출력과 같은 것을 확인. 실제 Slack·Discord로는 보내 보지 않았다.
 - 검토 대기와 병합: 한 프로젝트의 결과물 창구를 github로 바꾸고 저널에 병합을 직접 적어 두 항목이 실리는 것을 확인. 실제 GitHub PR이 병합된 저널로는 돌려 보지 않았다. 그 프로젝트에서 `GITHUB_TOKEN`을 빼면 "읽지 못함"으로 실려 가고 1로 끝남.
 - 닫힘: 같은 방법으로 저널에 병합 없이 닫힘을 직접 적으면 건수 줄에 `닫힘 1`이 붙고 그 일감이 닫힘 묶음에 실림. 고치기 전 바이너리는 같은 저널에서 그 일감을 어디에도 싣지 않았다. 닫힌 뒤 다시 올린 실행을 저널에 더하면 닫힘에서 빠지고 검토 대기에 실림. 실제 GitHub PR을 닫은 저널로는 돌려 보지 않았다.
+
+확인함 (2026-12-09, 프로젝트 폴더 예시, 격리 없이)
+- `examples/personal/`을 `~/.cache` 아래에 복사해 `<계정>`만 채우고 `-C <폴더> doctor`: 프로젝트 셋 모두 대상 레포의 브랜치와 `.factory.yaml`, 일감 창구, 명령 `claude`가 통과하고 0으로 끝남. `list`와 `digest -since 7d`(소식 없음)도 0으로 끝남.
+- Docker 쪽 주석을 푼 설정은 설정 검증을 지나 `stats`가 0으로 끝나는 데까지만 봤다. `poll`과 `run`은 돌리지 않았다. `crontab`도 cron에 걸어 보지 않았다.
 
 못 함
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.
