@@ -104,6 +104,9 @@ const (
 	tokenEnv     = "GITHUB_TOKEN"
 	jiraEmailEnv = "JIRA_EMAIL"
 	jiraTokenEnv = "JIRA_API_TOKEN"
+	// Claude Code의 인증 환경변수. claude -p는 API 키가 있으면 구독 토큰을 쓰지 않는다.
+	apiKeyEnv     = "ANTHROPIC_API_KEY"
+	oauthTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 )
 
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
@@ -203,6 +206,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			if slices.Contains(cfg.Sandbox.AgentEnv, secret) {
 				return d, fmt.Errorf("sandbox.agent_env에 %s를 넣을 수 없습니다 (에이전트가 레포나 일감 창구에 직접 쓸 수 있게 됩니다)", secret)
 			}
+		}
+		if slices.Contains(cfg.Sandbox.AgentEnv, apiKeyEnv) && slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
+			return d, fmt.Errorf("sandbox.agent_env에 %s와 %s을 함께 넣을 수 없습니다 (claude -p는 API 키가 있으면 구독 토큰을 두고 API 키로 과금합니다)", apiKeyEnv, oauthTokenEnv)
 		}
 		d.Runner = runner.Docker{
 			Logf:  d.Logf,
@@ -467,6 +473,14 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 		return err
 	}
 	cmd := args[0]
+	if cmd == "run" || cmd == "poll" {
+		// docker run -e 이름은 값이 없어도 오류 없이 컨테이너를 띄운다.
+		for _, name := range cfg.Sandbox.AgentEnv {
+			if os.Getenv(name) == "" {
+				return fmt.Errorf("sandbox.agent_env에 적은 환경변수 %s가 비어 있습니다 (에이전트 컨테이너에 값이 들어가지 않습니다)", name)
+			}
+		}
+	}
 	if cmd == "run" || cmd == "poll" || cmd == "scout" {
 		held, err := lock(dir)
 		if err != nil {

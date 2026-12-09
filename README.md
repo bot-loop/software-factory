@@ -151,6 +151,31 @@ checks:
     network: true
 ```
 
+### Claude 구독으로 돌리기
+
+Docker 격리 안의 Claude Code는 API 키 말고 Claude 구독으로도 인증할 수 있다. `claude setup-token`이 만든 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 넘긴다.
+
+```yaml
+sandbox:
+  kind: docker
+  image: factory-agent
+  agent_allow: [api.anthropic.com, claude.ai, platform.claude.com]   # 후보. 최소 집합은 확인하지 못했다
+  proxy_image: factory-proxy
+  agent_env: [CLAUDE_CODE_OAUTH_TOKEN]   # ANTHROPIC_API_KEY와 함께 적으면 설정 오류
+agent:
+  command: ["claude", "-p", "--dangerously-skip-permissions"]   # --bare를 붙이지 않는다
+```
+
+- 토큰은 사람이 `claude setup-token`을 직접 돌려 받는다(브라우저 승인 필요, 1년짜리). `factory`는 토큰을 만들지 않는다.
+- 값은 `factory`를 돌리는 셸의 환경변수로만 둔다. `factory.yaml`에는 이름만 적고 값은 파일이나 저장소에 적지 않는다.
+- `agent_env`에 `ANTHROPIC_API_KEY`를 함께 적으면 설정 오류다. `claude -p`는 API 키가 있으면 항상 그 키를 쓰므로 구독을 두고 API 요금이 나간다.
+- 명령에 `--bare`를 붙이지 않는다. `--bare`는 `CLAUDE_CODE_OAUTH_TOKEN`을 읽지 않는다.
+- `agent_allow`의 세 호스트는 Claude Code 문서의 표에서 고른 후보다. 이미 받은 토큰으로 요청만 보낼 때 필요한 최소 집합은 실제 실행으로 확인하지 못했다.
+- `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. cron처럼 셸 설정을 읽지 않는 곳에서 돌리기 전에 `doctor`로 본다.
+- 구독 인증은 구매자 본인의 사용이 전제다. 다른 사람의 요청을 대신 보내는 용도에는 API 키를 쓴다.
+
+위 내용은 Claude Code 문서(code.claude.com, 2026-12-09)에서 확인했고, 구독 토큰으로 실제 실행은 아직 못 했다.
+
 ### 이미지
 
 ```sh
@@ -232,5 +257,5 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 못 함
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.
 - 다른 사람이 낸 "Request changes" 리뷰로 하는 재작업(계정이 하나라 시험하지 못함. 가짜 서버로만 시험).
-- 실제 코딩 에이전트를 Docker 안에서 돌리는 것. API 키가 필요하다. `claude -p`가 환경변수의 키와 프록시 환경변수로 동작하는지도 이때 확인해야 한다.
+- 실제 코딩 에이전트를 Docker 안에서 돌리는 것. API 키나 구독 토큰이 필요하다. `claude -p`가 환경변수의 키나 토큰과 프록시 환경변수로 동작하는지, 구독 토큰일 때 `agent_allow`에 필요한 최소 호스트가 무엇인지도 이때 확인해야 한다.
 - Spring·Rust·프런트 레포를 대상으로 한 실행.
