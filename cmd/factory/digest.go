@@ -22,7 +22,7 @@ type digestConfig struct {
 type projectDigest struct {
 	name    string
 	digest  journal.Digest
-	settles bool // 결과물 창구가 검토 요청의 결말을 아는지. 모르면 검토 대기와 병합을 적지 않는다
+	settles bool // 결과물 창구가 검토 요청의 결말을 아는지. 모르면 검토 대기, 병합, 닫힘을 적지 않는다
 	err     error
 }
 
@@ -112,7 +112,8 @@ func digestMessage(since, now time.Time, projects []projectDigest) (msg string, 
 				section{"검토 대기", p.digest.Waiting, func(e journal.Entry) string {
 					return fmt.Sprintf("%d일째 %s", int(now.Sub(e.Ended).Hours()/24), e.URL)
 				}},
-				section{"병합", p.digest.Merged, url})
+				section{"병합", p.digest.Merged, url},
+				section{"닫힘", p.digest.Closed, url})
 		}
 		var count, list []string
 		total := 0

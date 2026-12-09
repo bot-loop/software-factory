@@ -226,7 +226,7 @@ func TestStats_Since(t *testing.T) {
 	}
 }
 
-// 요약은 기간 안에 올라간 것, 사람이 봐야 하는 결과로 멈춘 것, 지금 검토를 기다리는 것, 기간 안에 병합이 확인된 것을 일감 단위로 고른다.
+// 요약은 기간 안에 올라간 것, 사람이 봐야 하는 결과로 멈춘 것, 지금 검토를 기다리는 것, 기간 안에 병합이나 닫힘이 확인된 것을 일감 단위로 고른다.
 func TestDigest(t *testing.T) {
 	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
 	if err != nil {
@@ -260,6 +260,8 @@ func TestDigest(t *testing.T) {
 	settle("전에 올리고 전에 병합", "merged", since.Add(-time.Hour))
 	run("전에 올리고 기간에 닫힘", before, "published")
 	settle("전에 올리고 기간에 닫힘", "closed", after)
+	run("전에 올리고 전에 닫힘", before, "published")
+	settle("전에 올리고 전에 닫힘", "closed", since.Add(-time.Hour))
 	run("전에 올리고 아직 대기", before, "published")
 	run("기간에 올림", after, "published")
 	run("기간에 넘어감", after, "escalated")
@@ -270,6 +272,9 @@ func TestDigest(t *testing.T) {
 	run("넘어갔다가 다시 도는 중", after.Add(time.Hour), "")
 	run("넘어간 뒤 버려진 실행", after, "blocked")
 	run("넘어간 뒤 버려진 실행", after.Add(time.Hour), "interrupted")
+	run("닫혔다가 다시 올림", before, "published")
+	settle("닫혔다가 다시 올림", "closed", after)
+	run("닫혔다가 다시 올림", after.Add(time.Hour), "published")
 
 	d, err := j.Digest(since)
 	if err != nil {
@@ -286,10 +291,11 @@ func TestDigest(t *testing.T) {
 		got  []Entry
 		want []string
 	}{
-		"올라감":   {d.Published, []string{"기간에 올림/published", "넘어갔다가 올라감/published"}},
+		"올라감":   {d.Published, []string{"기간에 올림/published", "넘어갔다가 올라감/published", "닫혔다가 다시 올림/published"}},
 		"넘어감":   {d.Handed, []string{"기간에 넘어감/escalated", "넘어간 뒤 버려진 실행/blocked"}},
-		"검토 대기": {d.Waiting, []string{"전에 올리고 아직 대기/published", "기간에 올림/published", "넘어갔다가 올라감/published"}},
+		"검토 대기": {d.Waiting, []string{"전에 올리고 아직 대기/published", "기간에 올림/published", "넘어갔다가 올라감/published", "닫혔다가 다시 올림/published"}},
 		"병합":    {d.Merged, []string{"전에 올리고 기간에 병합/published"}},
+		"닫힘":    {d.Closed, []string{"전에 올리고 기간에 닫힘/published"}},
 	} {
 		if got := ids(c.got); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s = %v, 기대 %v", name, got, c.want)
