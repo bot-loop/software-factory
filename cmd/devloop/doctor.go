@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+
+	"devloop/internal/pipeline"
+	"devloop/internal/runner"
+)
+
+// quiet는 명령을 돌리고, 실패하면 그 출력을 오류에 담는다.
+func quiet(ctx context.Context, name string, args ...string) error {
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	if msg := strings.TrimSpace(string(out)); err != nil && msg != "" {
+		return fmt.Errorf("%w: %s", err, msg)
+	}
+	return err
+}
+
+// hasCommand는 에이전트가 돌 실행 환경(컨테이너나 이 컴퓨터)에 그 명령이 있는지 본다.
+func hasCommand(ctx context.Context, r runner.Runner, stateDir, bin string) (err error) {
+	dir, err := os.MkdirTemp(stateDir, "doctor-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir), os.RemoveAll(dir+".home")) }()
+	_, exit, err := r.Run(ctx, dir, runner.PhaseVerify, []string{"sh", "-c", `command -v "$0"`, bin}, "")
+	if err == nil && exit != 0 {
+		err = errors.New("실행 환경에 없습니다")
+	}
+	return err
+}
+
+// doctor는 일감을 돌리기 전에 갖춰야 할 것을 하나씩 확인한다. 아무것도 바꾸지 않는다.
+// 설정 파일 자체의 오류는 여기 오기 전에 build가 잡는다.
+func doctor(ctx context.Context, cfg config, deps pipeline.Deps, stateDir string) error {
+	failed := 0
+	report := func(name string, err error) bool {
+		if err != nil {
+			failed++
+			fmt.Printf("실패\t%s\t%v\n", name, err)
+			return false
+		}
+		fmt.Printf("통과\t%s\n", name)
+		return true
+	}
+
+	canRun := true
+	if cfg.Sandbox.Kind == "docker" {
+		canRun = report("docker 데몬", quiet(ctx, "docker", "version", "--format", "{{.Server.Version}}"))
+		images := []string{cfg.Sandbox.Image}
+		if len(cfg.Sandbox.AgentAllow) > 0 {
+			images = append(images, cfg.Sandbox.ProxyImage)
+		}
+		for _, image := range images {
+			if canRun && !report("이미지 "+image, quiet(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", image)) {
+				canRun = false
+			}
+		}
+		for _, name := range cfg.Sandbox.AgentEnv {
+			var err error
+			if os.Getenv(name) == "" {
+				err = errors.New("비어 있습니다")
+			}
+			report("환경변수 "+name, err)
+		}
+	}
+
+	report("대상 레포의 "+cfg.Repo.Base+" 브랜치",
+		quiet(ctx, "git", "ls-remote", "--exit-code", "--heads", "--", cfg.Repo.URL, cfg.Repo.Base))
+	_, err := deps.Tracker.ListReady(ctx)
+	report("일감 창구", err)
+
+	if canRun {
+		seen := map[string]bool{}
+		for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command} {
+			if len(argv) == 0 || seen[argv[0]] {
+				continue
+			}
+			seen[argv[0]] = true
+			report("명령 "+argv[0], hasCommand(ctx, deps.Runner, stateDir, argv[0]))
+		}
+	}
+
+	if failed > 0 {
+		return fmt.Errorf("점검 %d개가 실패했습니다", failed)
+	}
+	return nil
+}

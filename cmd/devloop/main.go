@@ -274,6 +274,7 @@ const usage = `사용법: devloop [-c devloop.yaml | -C 프로젝트들의 폴�
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
   stats       지금까지의 실행 집계 (읽기만)
+  doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
 
 -C를 주면 그 폴더 바로 아래의 폴더 중 devloop.yaml이 있는 것마다 같은 명령을 돌린다.`
 
@@ -359,6 +360,8 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 		}
 		printStats(stats)
 		return nil
+	case "doctor":
+		return doctor(ctx, cfg, deps, dir)
 	case "scout":
 		results, err := pipeline.Scout(ctx, deps)
 		for _, r := range results {
