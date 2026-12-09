@@ -117,7 +117,12 @@ projects/
 factory -C projects poll
 factory -C projects scout
 factory -C projects stats
+factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍힌다
 ```
+
+`-j`는 프로젝트 사이의 동시 실행이다. 한 프로젝트 안의 일감은 언제나 차례로 한다. 함께 돌릴 때 진행 로그에는 `app-server: ` 같은 머리말이 붙는다. 여러 프로젝트가 같은 `memory.dir`를 쓰면 일감 ID가 같은 실행 기록이 한 파일에 섞이므로, 실행 기록을 구분하려면 프로젝트마다 다른 폴더를 준다.
+
+모든 프로젝트의 실행을 한 번에 조회하려면 ontology 레포의 `ontology -C projects list run outcome=escalated`를 쓴다.
 
 주기적으로 돌리려면 cron에 건다. 같은 폴더로 둘이 겹치면 뒤의 것이 거절되므로 겹쳐도 안전하다.
 
@@ -205,6 +210,7 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 - 재작업: 자기 PR에는 "Request changes"를 낼 수 없어서(GitHub가 거절) `/rework`로 시작하는 일반 리뷰를 받게 고침. 그 리뷰의 글과 줄 코멘트 2건이 반영돼 같은 PR에 커밋이 하나 더 올라갔고, 다시 `poll`해도 또 반영하지 않음.
 - `scout`: 실패한 점검이 `factory-check` 레이블의 이슈가 되고 `list`에는 나오지 않음. 몇 초 간격으로 연달아 돌렸을 때는 GitHub의 목록 반영이 늦어 이슈가 둘 생겼고, 시간이 지난 뒤에는 중복되지 않음.
 - `init`: GitHub 레포 하나와 로컬 레포 둘에 돌려 프로젝트 설정 초안이 만들어짐. 만든 설정은 `allowed_authors`를 채우기 전에는 거절됨. 준비·검증 명령 짐작은 Go와 Node만 테스트로 확인했고, Gradle·Maven·Rust·Python 초안은 실제 레포에서 돌려 보지 않았다.
+- `-j 3`: 프로젝트 셋이 3초씩 걸리는 에이전트를 4초에 함께 끝냄. 출력 방식을 바꾼 뒤 `doctor`·`list`·`poll`·`scout`·`stats`의 출력이 전과 같은 것을 확인.
 
 못 함
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.

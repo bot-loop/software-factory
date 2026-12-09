@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,15 +54,15 @@ func targetConfig(ctx context.Context, cfg config, stateDir string) (err error) 
 
 // doctor는 일감을 돌리기 전에 갖춰야 할 것을 하나씩 확인한다. 아무것도 바꾸지 않는다.
 // 설정 파일 자체의 오류는 여기 오기 전에 build가 잡는다.
-func doctor(ctx context.Context, cfg config, deps pipeline.Deps, stateDir string) error {
+func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, stateDir string) error {
 	failed := 0
 	report := func(name string, err error) bool {
 		if err != nil {
 			failed++
-			fmt.Printf("실패\t%s\t%v\n", name, err)
+			say(out, "실패\t%s\t%v", name, err)
 			return false
 		}
-		fmt.Printf("통과\t%s\n", name)
+		say(out, "통과\t%s", name)
 		return true
 	}
 

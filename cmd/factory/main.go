@@ -2,16 +2,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
+	"sync"
 	"syscall"
 	"time"
 
@@ -141,7 +144,8 @@ func lock(dir string) (*os.File, error) {
 }
 
 // build는 설정에 적힌 종류대로 역할을 채운다. 상대 경로는 설정 파일이 있는 폴더 기준이다.
-func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
+// logPrefix는 여러 프로젝트를 함께 돌릴 때 진행 로그가 어느 프로젝트의 것인지 알리는 머리말이다.
+func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipeline.Deps, error) {
 	abs := func(p, fallback string) string {
 		if p == "" {
 			p = fallback
@@ -160,7 +164,7 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
 		MaxAttempts:    cfg.Limits.MaxAttempts,
 		Now:            time.Now,
-		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
+		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, logPrefix+format+"\n", args...) },
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
 	}
 	if d.RepoURL == "" || d.Base == "" {
@@ -296,37 +300,42 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 	return d, nil
 }
 
-func printResult(id string, r pipeline.Result) {
+// say는 결과 한 줄을 쓴다. 표준 출력이나 메모리에 쓰는 것이라 쓰기 실패를 따로 다루지 않는다.
+func say(out io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(out, format+"\n", args...)
+}
+
+func printResult(out io.Writer, id string, r pipeline.Result) {
 	outcome := r.Outcome
 	if outcome == "" {
 		outcome = "끝나지 않음 (다음 poll에서 이어 감)"
 	}
-	fmt.Printf("%s: %s (시도 %d회)", id, outcome, r.Attempts)
+	line := fmt.Sprintf("%s: %s (시도 %d회)", id, outcome, r.Attempts)
 	if r.URL != "" {
-		fmt.Printf(" %s", r.URL)
+		line += " " + r.URL
 	}
-	fmt.Println()
+	say(out, "%s", line)
 	if r.Detail != "" {
-		fmt.Printf("  %s\n", r.Detail)
+		say(out, "  %s", r.Detail)
 	}
 }
 
-func printStats(s journal.Stats) {
+func printStats(out io.Writer, s journal.Stats) {
 	rate := func(part, total int) string {
 		if total == 0 {
 			return "기록 없음"
 		}
 		return fmt.Sprintf("%d/%d (%.0f%%)", part, total, 100*float64(part)/float64(total))
 	}
-	fmt.Println("결과\t실행\t평균 시도\t평균 시간")
+	say(out, "결과\t실행\t평균 시도\t평균 시간")
 	for _, o := range s.Outcomes {
-		fmt.Printf("%s\t%d\t%.1f\t%s\n", o.Outcome, o.Runs, o.AvgAttempts, time.Duration(o.AvgSeconds*float64(time.Second)).Round(time.Second))
+		say(out, "%s\t%d\t%.1f\t%s", o.Outcome, o.Runs, o.AvgAttempts, time.Duration(o.AvgSeconds*float64(time.Second)).Round(time.Second))
 	}
-	fmt.Printf("닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n",
+	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s",
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal))
 }
 
-const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더] <명령>
+const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
   init <레포 주소> [폴더]   레포를 살펴보고 프로젝트 설정과 대상 레포 설정의 초안을 만든다 (-c, -C와 무관)
   list        준비된 일감 목록 (읽기만)
   run <ID>    일감 하나 처리
@@ -335,12 +344,14 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   stats       지금까지의 실행 집계 (읽기만)
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
 
--C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.`
+-C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
+-j를 주면 그만큼의 프로젝트를 함께 돌린다. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍고, 진행 로그에는 프로젝트 이름이 붙는다.`
 
 func run(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("factory", flag.ContinueOnError)
 	cfgPath := fs.String("c", "factory.yaml", "프로젝트 설정 파일")
 	all := fs.String("C", "", "프로젝트 폴더들이 든 폴더")
+	jobs := fs.Int("j", 1, "-C일 때 함께 돌릴 프로젝트 수")
 	fs.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -353,7 +364,7 @@ func run(ctx context.Context, args []string) error {
 		return initProject(ctx, fs.Args()[1:])
 	}
 	if *all == "" {
-		return runProject(ctx, *cfgPath, fs.Args())
+		return runProject(ctx, *cfgPath, fs.Args(), os.Stdout, "")
 	}
 	configs, err := filepath.Glob(filepath.Join(*all, "*", "factory.yaml"))
 	if err != nil {
@@ -362,14 +373,47 @@ func run(ctx context.Context, args []string) error {
 	if len(configs) == 0 {
 		return fmt.Errorf("%s 아래에 factory.yaml이 든 폴더가 없습니다", *all)
 	}
-	var failed error
-	for _, path := range configs {
+	// 프로젝트마다 상태 폴더와 잠금이 따로라서 함께 돌려도 서로 닿지 않는다.
+	// 하나씩 돌릴 때는 결과를 바로 찍고, 함께 돌릴 때는 프로젝트별로 모았다가 폴더 이름 순으로 찍는다.
+	together := *jobs > 1
+	type result struct {
+		out bytes.Buffer
+		err error
+	}
+	results := make([]result, len(configs))
+	slots := make(chan struct{}, max(*jobs, 1))
+	var wg sync.WaitGroup
+	for i, path := range configs {
+		slots <- struct{}{} // 자리가 날 때까지 기다린다. 그래서 시작 순서는 폴더 이름 순이다
 		if ctx.Err() != nil {
-			return errors.Join(failed, ctx.Err())
+			<-slots
+			results[i].err = ctx.Err()
+			continue
 		}
 		name := filepath.Base(filepath.Dir(path))
-		fmt.Printf("== %s\n", name)
-		if err := runProject(ctx, path, fs.Args()); err != nil {
+		var out io.Writer = &results[i].out
+		if !together {
+			fmt.Printf("== %s\n", name)
+			out = os.Stdout
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			results[i].err = runProject(ctx, path, fs.Args(), out, name+": ")
+		}()
+		if !together {
+			wg.Wait()
+		}
+	}
+	wg.Wait()
+	var failed error
+	for i, path := range configs {
+		name := filepath.Base(filepath.Dir(path))
+		if together {
+			fmt.Printf("== %s\n%s", name, results[i].out.String())
+		}
+		if err := results[i].err; err != nil {
 			fmt.Fprintf(os.Stderr, "%s 오류: %v\n", name, err)
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", name, err))
 		}
@@ -378,7 +422,8 @@ func run(ctx context.Context, args []string) error {
 }
 
 // runProject는 설정 파일 하나에 대해 명령 하나를 돌린다.
-func runProject(ctx context.Context, cfgPath string, args []string) (err error) {
+// 결과는 out에, 진행 로그는 logPrefix를 붙여 표준 오류에 쓴다.
+func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) (err error) {
 	cfg, root, err := loadConfig(cfgPath)
 	if err != nil {
 		return err
@@ -392,7 +437,7 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 		return err
 	}
 	defer func() { err = errors.Join(err, j.Close()) }()
-	deps, err := build(cfg, root, j)
+	deps, err := build(cfg, root, j, logPrefix)
 	if err != nil {
 		return err
 	}
@@ -418,7 +463,7 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 			return err
 		}
 		for _, t := range tasks {
-			fmt.Printf("%s\t우선순위 %d\t%s\t%s\n", t.ID, t.Priority, t.Milestone, t.Title)
+			say(out, "%s\t우선순위 %d\t%s\t%s", t.ID, t.Priority, t.Milestone, t.Title)
 		}
 		return nil
 	case "stats":
@@ -426,24 +471,24 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 		if err != nil {
 			return err
 		}
-		printStats(stats)
+		printStats(out, stats)
 		return nil
 	case "doctor":
-		return doctor(ctx, cfg, deps, dir)
+		return doctor(ctx, out, cfg, deps, dir)
 	case "scout":
 		results, err := pipeline.Scout(ctx, deps)
 		for _, r := range results {
 			switch {
 			case r.Passed:
-				fmt.Printf("통과\t%s\n", r.Name)
+				say(out, "통과\t%s", r.Name)
 			case r.Created:
-				fmt.Printf("실패\t%s\t일감 %s를 만들었습니다 (draft)\n", r.Name, r.TaskID)
+				say(out, "실패\t%s\t일감 %s를 만들었습니다 (draft)", r.Name, r.TaskID)
 			default:
-				fmt.Printf("실패\t%s\t일감 %s가 이미 열려 있습니다\n", r.Name, r.TaskID)
+				say(out, "실패\t%s\t일감 %s가 이미 열려 있습니다", r.Name, r.TaskID)
 			}
 		}
 		if err == nil && len(results) == 0 {
-			fmt.Println("대상 레포의 .factory.yaml에 checks가 없습니다")
+			say(out, "대상 레포의 .factory.yaml에 checks가 없습니다")
 		}
 		return err
 	case "run":
@@ -454,7 +499,7 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 		if err != nil {
 			return err
 		}
-		printResult(args[1], res)
+		printResult(out, args[1], res)
 		return nil
 	case "poll":
 		results, err := pipeline.Poll(ctx, deps, cfg.Limits.MaxTasksPerPoll)
@@ -464,7 +509,7 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 		}
 		sort.Strings(ids)
 		for _, id := range ids {
-			printResult(id, results[id])
+			printResult(out, id, results[id])
 		}
 		return err
 	default:

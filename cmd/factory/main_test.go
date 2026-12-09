@@ -113,7 +113,7 @@ func TestBuild(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = build(cfg, root, nil)
+			_, err = build(cfg, root, nil, "")
 			if c.wantErr == "" {
 				if err != nil {
 					t.Fatalf("올바른 설정을 거절했습니다: %v", err)
