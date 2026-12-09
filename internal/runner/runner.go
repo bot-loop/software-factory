@@ -72,6 +72,8 @@ type Docker struct {
 	// AgentAllow가 있으면 에이전트 단계는 바깥과 끊긴 네트워크에서 돌고, 프록시를 거쳐 이 호스트들의 443 포트로만 나간다.
 	AgentAllow []string
 	ProxyImage string // images/proxy로 만든 이미지
+	// Owner가 있으면 만드는 컨테이너와 네트워크에 표를 붙인다. Sweep이 이 표로 죽은 실행이 남긴 것을 찾는다.
+	Owner string
 	// Logf는 치우지 못한 프록시·네트워크를 알린다. nil이면 알리지 않는다.
 	Logf func(format string, args ...any)
 }
@@ -83,6 +85,39 @@ type egress struct {
 }
 
 const proxyPort = "8888"
+
+const ownerLabel = "factory.owner"
+
+func (d Docker) label() []string {
+	if d.Owner == "" {
+		return nil
+	}
+	return []string{"--label", ownerLabel + "=" + d.Owner}
+}
+
+// Sweep은 같은 Owner로 만든 컨테이너와 네트워크를 지운다. 받을 수 없는 신호로 죽은 실행이 남긴 것을 치운다.
+// 같은 Owner의 실행이 돌고 있지 않을 때만 부른다.
+func (d Docker) Sweep(ctx context.Context) error {
+	if d.Owner == "" {
+		return nil
+	}
+	filter := "label=" + ownerLabel + "=" + d.Owner
+	for _, kind := range []struct{ list, remove []string }{
+		{[]string{"ps", "-aq", "--filter", filter}, []string{"rm", "-f"}},
+		{[]string{"network", "ls", "-q", "--filter", filter}, []string{"network", "rm"}},
+	} {
+		out, err := exec.CommandContext(ctx, "docker", kind.list...).Output()
+		if err != nil {
+			return fmt.Errorf("docker %s: %w", strings.Join(kind.list, " "), err)
+		}
+		if ids := strings.Fields(string(out)); len(ids) > 0 {
+			if err := docker(ctx, append(kind.remove, ids...)...); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 func docker(ctx context.Context, args ...string) error {
 	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
@@ -102,9 +137,9 @@ func (d Docker) openEgress(ctx context.Context) (*egress, func() error, error) {
 		return errors.Join(docker(bg, "rm", "-f", e.proxy), docker(bg, "network", "rm", e.network))
 	}
 	steps := [][]string{
-		{"network", "create", "--internal", e.network},
-		{"run", "-d", "--name", e.proxy, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-			"-e", "ALLOW=" + strings.Join(d.AgentAllow, ","), d.ProxyImage},
+		append(append([]string{"network", "create", "--internal"}, d.label()...), e.network),
+		append(append([]string{"run", "-d", "--name", e.proxy, "--cap-drop", "ALL", "--security-opt", "no-new-privileges"}, d.label()...),
+			"-e", "ALLOW="+strings.Join(d.AgentAllow, ","), d.ProxyImage),
 		{"network", "connect", e.network, e.proxy},
 	}
 	for _, step := range steps {
@@ -146,10 +181,11 @@ func (d Docker) Args(name, dir string, phase Phase, argv []string, via *egress) 
 		"--pids-limit", "1024",
 		"--user", strconv.Itoa(os.Getuid()) + ":" + strconv.Itoa(os.Getgid()),
 		"-v", dir + ":" + containerWork,
-		"-v", homeDir(dir) + ":" + containerHome,
+		"-v", HomeDir(dir) + ":" + containerHome,
 		"-w", containerWork,
 		"-e", "HOME=" + containerHome,
 	}
+	args = append(args, d.label()...)
 	if d.Memory != "" {
 		args = append(args, "--memory", d.Memory)
 	}
@@ -171,8 +207,8 @@ func (d Docker) Args(name, dir string, phase Phase, argv []string, via *egress) 
 	return append(args, argv...)
 }
 
-// homeDir는 컨테이너의 HOME으로 쓸 폴더다. 준비 단계에서 받은 의존성 캐시가 검증 단계까지 남는다.
-func homeDir(dir string) string {
+// HomeDir는 dir에서 도는 컨테이너의 HOME으로 쓸 폴더다. 준비 단계에서 받은 의존성 캐시가 여기 남는다.
+func HomeDir(dir string) string {
 	return filepath.Clean(dir) + ".home"
 }
 
@@ -183,7 +219,7 @@ func (d Docker) Run(ctx context.Context, dir string, phase Phase, argv []string,
 	if d.Image == "" {
 		return "", -1, errors.New("컨테이너 이미지가 정해지지 않았습니다")
 	}
-	if err := os.MkdirAll(homeDir(dir), 0o755); err != nil {
+	if err := os.MkdirAll(HomeDir(dir), 0o755); err != nil {
 		return "", -1, err
 	}
 	var via *egress

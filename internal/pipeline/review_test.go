@@ -141,3 +141,74 @@ func TestRun_VerifyOutputIsFencedInNextPrompt(t *testing.T) {
 		t.Errorf("검증 출력이 태그로 감싸이지 않음:\n%s", f.prompts[1])
 	}
 }
+
+// commitConfig는 대상 레포의 설정과 .gitignore를 바꿔 커밋한다.
+func commitConfig(t *testing.T, origin, cfg, ignore string) {
+	t.Helper()
+	for name, text := range map[string]string{".factory.yaml": cfg, ".gitignore": ignore} {
+		if err := os.WriteFile(filepath.Join(origin, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(t, origin, "add", "-A")
+	git(t, origin, "commit", "--quiet", "-m", "config")
+}
+
+// 에이전트가 .gitignore에 걸리는 파일로 검증을 통과시키려 해도, 검증은 올릴 내용만 보고 판정한다.
+func TestRun_IgnoredFilesFromAgentDoNotReachVerify(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	commitConfig(t, f.origin, "verify:\n  - test -f build/passed\n", "build/\n")
+	d.MaxAttempts = 1
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+		if err := os.MkdirAll(filepath.Join(dir, "build"), 0o755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "build", "passed"), nil, 0o644); err != nil {
+			return "", err
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	noPush(t, f)
+}
+
+// 준비 명령이 만든 것(의존성 등)은 git이 관리하지 않아도 검증에서 보인다. 에이전트가 그것을 바꿔도 준비 직후의 것이 쓰인다.
+func TestRun_VerifySeesSetupArtifactsAsSetupLeftThem(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	commitConfig(t, f.origin,
+		"setup:\n  - mkdir -p deps && echo original > deps/lib\nverify:\n  - grep -q original deps/lib\n  - grep -q ok hello.txt\n", "deps/\n")
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+		if err := os.WriteFile(filepath.Join(dir, "deps", "lib"), []byte("tampered\n"), 0o644); err != nil {
+			return "", err
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if tree := git(t, f.origin, "ls-tree", "-r", "--name-only", "factory/T-1"); strings.Contains(tree, "deps/") {
+		t.Errorf("준비 명령이 만든 것이 올라감:\n%s", tree)
+	}
+}
+
+// 에이전트가 지운 파일은 검증 폴더에도 없어야 한다.
+func TestRun_FilesDeletedByAgentAreGoneInVerify(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	if err := os.WriteFile(filepath.Join(f.origin, "old.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitConfig(t, f.origin, "verify:\n  - test ! -e old.txt\n", "")
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+		return "", os.Remove(filepath.Join(dir, "old.txt"))
+	})
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}

@@ -1,8 +1,11 @@
 // Package workspace는 일감마다 따로 받는 작업 폴더를 다룬다.
 //
-// 폴더가 둘이다. Clean은 이 프로그램만 만지는 clone이고, Tree는 에이전트와 검증 명령이 보는 사본이다.
+// Clean은 이 프로그램만 만지는 clone이고, Tree는 에이전트가 보는 사본이다.
 // 에이전트가 .git 안(훅, 설정)을 고쳐도 이 프로그램의 git 명령에 닿지 않게, 변경은 Tree의 파일을
 // Clean으로 복사해서만 받아 온다.
+//
+// 검증은 Tree가 아니라 시도마다 새로 만드는 폴더에서 돈다. 그 폴더에는 올릴 내용(Clean)과
+// 준비 명령이 만든 것(의존성 등)만 들어가고, 에이전트가 올릴 내용 밖에 남긴 것은 들어가지 않는다.
 package workspace
 
 import (
@@ -60,6 +63,10 @@ type Workspace struct {
 	Checks    []Check
 	Protected []string
 	Runner    runner.Runner
+
+	afterSetup string          // 준비 명령이 끝난 직후의 Tree 사본
+	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
+	tracked    map[string]bool // 작업을 시작할 때 git이 관리하던 파일
 }
 
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -91,6 +98,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w := &Workspace{
 		Clean: filepath.Join(top, "repo"), Tree: filepath.Join(top, "tree"), Scratch: filepath.Join(top, "review"),
 		Branch: BranchFor(taskID), Base: base, Runner: r,
+		afterSetup: filepath.Join(top, "setup"), verifyDir: filepath.Join(top, "verify"), tracked: map[string]bool{},
 	}
 	if err := os.MkdirAll(w.Scratch, 0o755); err != nil {
 		return nil, err
@@ -128,7 +136,14 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 
-	if err := copyTree(w.Clean, w.Tree); err != nil {
+	listed, err := gitx.Run(ctx, w.Clean, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range strings.Split(listed, "\x00") {
+		w.tracked[name] = true
+	}
+	if err := copyTree(w.Clean, w.Tree, copyOptions{skipGit: true}); err != nil {
 		return nil, err
 	}
 	// 에이전트가 자기 변경을 git으로 볼 수 있게 사본에 새 저장소를 만든다. 이 뒤로 이 프로그램은 사본에서 git을 돌리지 않는다.
@@ -144,10 +159,18 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	return w, nil
 }
 
+type copyOptions struct {
+	// skipGit이면 이름이 .git인 것을 깊이와 상관없이 뺀다. 에이전트가 하위 폴더에 저장소를 만들어 두면
+	// 이 프로그램의 git 명령이 그 저장소의 설정(fsmonitor 등)에 적힌 명령을 이 컴퓨터에서 실행하게 된다.
+	skipGit bool
+	// skip이 참인 경로(src 기준 상대 경로)는 옮기지 않는다.
+	skip func(rel string) bool
+	// keepExisting이면 dst에 이미 있는 것은 덮어쓰지 않는다.
+	keepExisting bool
+}
+
 // copyTree는 src의 파일을 dst로 복사한다. 심볼릭 링크는 따라가지 않고 링크 그대로 옮긴다.
-// 이름이 .git인 것은 깊이와 상관없이 뺀다: 에이전트가 하위 폴더에 저장소를 만들어 두면
-// 이 프로그램의 git 명령이 그 저장소의 설정(fsmonitor 등)에 적힌 명령을 이 컴퓨터에서 실행하게 된다.
-func copyTree(src, dst string) error {
+func copyTree(src, dst string, opt copyOptions) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -156,13 +179,24 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if d.Name() == ".git" {
+		pass := func() error {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
+		if (opt.skipGit && d.Name() == ".git") || (opt.skip != nil && opt.skip(filepath.ToSlash(rel))) {
+			return pass()
+		}
 		target := filepath.Join(dst, rel)
+		if opt.keepExisting && rel != "." {
+			if existing, err := os.Lstat(target); err == nil {
+				if d.IsDir() && existing.IsDir() {
+					return nil // 안쪽은 따로 본다
+				}
+				return pass()
+			}
+		}
 		info, err := d.Info()
 		if err != nil {
 			return err
@@ -184,7 +218,11 @@ func copyTree(src, dst string) error {
 	})
 }
 
+// copyFile은 되는 파일 시스템에서는 내용을 복사하지 않고 복제한다. 의존성 폴더처럼 큰 것을 시도마다 옮기기 때문이다.
 func copyFile(src, dst string, perm fs.FileMode) error {
+	if cloneFile(src, dst) == nil {
+		return nil
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -213,7 +251,7 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 			return "", nil, false, err
 		}
 	}
-	if err := copyTree(w.Tree, w.Clean); err != nil {
+	if err := copyTree(w.Tree, w.Clean, copyOptions{skipGit: true}); err != nil {
 		return "", nil, false, err
 	}
 	if _, err := gitx.Run(ctx, w.Clean, "add", "-A"); err != nil {
@@ -266,10 +304,10 @@ func protects(rule, file string) bool {
 }
 
 // runAll은 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 실패하면 그 명령의 출력을, 모두 통과하면 전체 출력을 돌려준다.
-func (w *Workspace) runAll(ctx context.Context, phase runner.Phase, commands []string) (ok bool, failed, output string, err error) {
+func (w *Workspace) runAll(ctx context.Context, dir string, phase runner.Phase, commands []string) (ok bool, failed, output string, err error) {
 	var all strings.Builder
 	for _, command := range commands {
-		out, exit, err := w.Runner.Run(ctx, w.Tree, phase, []string{"sh", "-c", command}, "")
+		out, exit, err := w.Runner.Run(ctx, dir, phase, []string{"sh", "-c", command}, "")
 		if err != nil {
 			return false, command, out, fmt.Errorf("명령 `%s` 실행: %w", command, err)
 		}
@@ -287,18 +325,52 @@ func (w *Workspace) RunCheck(ctx context.Context, c Check) (ok bool, output stri
 	if c.Network {
 		phase = runner.PhaseSetup
 	}
-	ok, _, output, err = w.runAll(ctx, phase, []string{c.Run})
+	ok, _, output, err = w.runAll(ctx, w.Tree, phase, []string{c.Run})
 	return ok, output, err
 }
 
 // RunSetup은 준비 명령(의존성 받기 등)을 돌린다. 이 단계에서만 네트워크가 열린다.
+// 끝나면 그 직후의 Tree와 홈 폴더를 따로 떠 둔다. 에이전트가 손대기 전의 상태이고, 검증이 이것을 쓴다.
 func (w *Workspace) RunSetup(ctx context.Context) (ok bool, failed, output string, err error) {
-	return w.runAll(ctx, runner.PhaseSetup, w.Setup)
+	if ok, failed, output, err = w.runAll(ctx, w.Tree, runner.PhaseSetup, w.Setup); err != nil || !ok {
+		return ok, failed, output, err
+	}
+	if err := copyTree(w.Tree, w.afterSetup, copyOptions{skipGit: true}); err != nil {
+		return false, "", "", err
+	}
+	return true, "", output, copyIfExists(runner.HomeDir(w.Tree), runner.HomeDir(w.afterSetup))
+}
+
+func copyIfExists(src, dst string) error {
+	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return copyTree(src, dst, copyOptions{})
 }
 
 // RunVerify는 검증 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 통과 여부는 이 프로그램이 받은 종료 코드로만 정한다.
+// Collect 뒤에 부른다. 검증 폴더는 올릴 내용(Clean에 스테이징된 것)에, 준비 명령이 만든 것 중 git이 관리하지 않던 것을 더해 만든다.
+// 에이전트가 .gitignore에 걸리는 파일이나 홈 폴더의 도구 설정을 바꿔도 여기에는 들어오지 않는다.
 func (w *Workspace) RunVerify(ctx context.Context) (ok bool, failed, output string, err error) {
-	return w.runAll(ctx, runner.PhaseVerify, w.Verify)
+	home := runner.HomeDir(w.verifyDir)
+	if err := errors.Join(os.RemoveAll(w.verifyDir), os.RemoveAll(home)); err != nil {
+		return false, "", "", err
+	}
+	// Clean의 작업 폴더에는 .gitignore에 걸려 올라가지 않는 파일도 있다. 스테이징된 것만 꺼낸다.
+	if _, err := gitx.Run(ctx, w.Clean, "checkout-index", "--all", "--prefix="+w.verifyDir+string(filepath.Separator)); err != nil {
+		return false, "", "", err
+	}
+	if err := os.MkdirAll(w.verifyDir, 0o755); err != nil { // 스테이징된 파일이 하나도 없을 때
+		return false, "", "", err
+	}
+	fromSetup := copyOptions{keepExisting: true, skip: func(rel string) bool { return w.tracked[rel] }}
+	if err := copyTree(w.afterSetup, w.verifyDir, fromSetup); err != nil {
+		return false, "", "", err
+	}
+	if err := copyIfExists(runner.HomeDir(w.afterSetup), home); err != nil {
+		return false, "", "", err
+	}
+	return w.runAll(ctx, w.verifyDir, runner.PhaseVerify, w.Verify)
 }
 
 // CommitAndPush는 스테이징된 변경을 커밋해 원격에 작업 브랜치로 올린다.

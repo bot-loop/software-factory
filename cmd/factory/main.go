@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -174,6 +175,7 @@ func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
 		}
 		d.Runner = runner.Docker{
 			Logf:  d.Logf,
+			Owner: fmt.Sprintf("%x", sha256.Sum256([]byte(stateDir(cfg, root))))[:16],
 			Image: cfg.Sandbox.Image, Memory: cfg.Sandbox.Memory, CPUs: cfg.Sandbox.CPUs,
 			AgentNetwork: cfg.Sandbox.AgentNetwork, AgentEnv: cfg.Sandbox.AgentEnv,
 			AgentAllow: cfg.Sandbox.AgentAllow, ProxyImage: cfg.Sandbox.ProxyImage,
@@ -364,6 +366,12 @@ func runProject(ctx context.Context, cfgPath string, args []string) (err error) 
 			return err
 		}
 		defer func() { _ = held.Close() }() // 잠금만 쥐던 파일
+		// 잠금을 쥐었으니 이 상태 폴더의 실행은 지금 없다. 죽은 실행이 남긴 컨테이너와 네트워크를 치운다.
+		if box, ok := deps.Runner.(runner.Docker); ok {
+			if err := box.Sweep(ctx); err != nil {
+				return err
+			}
+		}
 	}
 
 	switch cmd {

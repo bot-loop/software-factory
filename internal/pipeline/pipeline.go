@@ -180,17 +180,17 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	if err != nil {
 		return work{}, err
 	}
+	started := d.Now()
+	ok, failed, output, err := ws.RunSetup(ctx)
+	if err != nil {
+		return work{}, err
+	}
 	if len(ws.Setup) > 0 {
-		started := d.Now()
-		ok, failed, output, err := ws.RunSetup(ctx)
-		if err != nil {
-			return work{}, err
-		}
 		d.step(run, 0, journal.StepSetup, started, ok, failed)
-		if !ok {
-			detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
-			return halted(0, core.OutcomeEscalated, headEscalate, detail), nil
-		}
+	}
+	if !ok {
+		detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
+		return halted(0, core.OutcomeEscalated, headEscalate, detail), nil
 	}
 	memo := ""
 	if d.Memory != nil {
