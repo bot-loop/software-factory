@@ -115,23 +115,9 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if _, err := gitx.Run(ctx, w.Clean, "checkout", "--quiet", "-B", w.Branch, from); err != nil {
 		return nil, err
 	}
-	raw, err := gitx.Run(ctx, w.Clean, "show", "origin/"+base+":"+ConfigPath)
+	cfg, err := readConfig(ctx, w.Clean, "origin/"+base)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s 브랜치에 %s 파일이 없습니다", ErrConfig, base, ConfigPath)
-	}
-	var cfg repoConfig
-	dec := yaml.NewDecoder(strings.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil {
-		return nil, fmt.Errorf("%w: %s: %v", ErrConfig, ConfigPath, err)
-	}
-	if len(cfg.Verify) == 0 {
-		return nil, fmt.Errorf("%w: %s의 verify가 비어 있습니다", ErrConfig, ConfigPath)
-	}
-	for _, c := range cfg.Checks {
-		if c.Name == "" || c.Run == "" {
-			return nil, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
-		}
+		return nil, err
 	}
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
@@ -157,6 +143,68 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 		}
 	}
 	return w, nil
+}
+
+// readConfig는 clone의 rev 커밋에서 대상 레포 설정을 읽고 확인한다.
+func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
+	var cfg repoConfig
+	raw, err := gitx.Run(ctx, clone, "show", rev+":"+ConfigPath)
+	if err != nil {
+		return cfg, fmt.Errorf("%w: %s에 %s 파일이 없습니다", ErrConfig, rev, ConfigPath)
+	}
+	dec := yaml.NewDecoder(strings.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
+		return cfg, fmt.Errorf("%w: %s: %v", ErrConfig, ConfigPath, err)
+	}
+	if len(cfg.Verify) == 0 {
+		return cfg, fmt.Errorf("%w: %s의 verify가 비어 있습니다", ErrConfig, ConfigPath)
+	}
+	for _, c := range cfg.Checks {
+		if c.Name == "" || c.Run == "" {
+			return cfg, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
+		}
+	}
+	return cfg, nil
+}
+
+// Peek은 레포의 브랜치 하나를 내용 없이 얕게 받아 온 것이다. 일감을 돌리기 전에 레포를 살펴볼 때 쓴다.
+type Peek struct {
+	dir    string
+	Branch string
+}
+
+// Look은 레포를 dir에 얕게 받는다. base가 비어 있으면 레포의 기본 브랜치를 본다.
+func Look(ctx context.Context, repoURL, base, dir string) (*Peek, error) {
+	args := []string{"clone", "--quiet", "--depth", "1", "--no-checkout"}
+	if base != "" {
+		args = append(args, "--branch", base)
+	}
+	if _, err := gitx.Run(ctx, filepath.Dir(dir), append(args, "--", repoURL, dir)...); err != nil {
+		return nil, err
+	}
+	branch, err := gitx.Run(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD")
+	return &Peek{dir: dir, Branch: branch}, err
+}
+
+// CheckConfig는 그 브랜치의 대상 레포 설정이 있고 올바른지 본다.
+func (p *Peek) CheckConfig(ctx context.Context) error {
+	_, err := readConfig(ctx, p.dir, "HEAD")
+	return err
+}
+
+// RootFiles는 레포 맨 위 폴더에 있는 이름들이다.
+func (p *Peek) RootFiles(ctx context.Context) ([]string, error) {
+	out, err := gitx.Run(ctx, p.dir, "ls-tree", "--name-only", "-z", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
+}
+
+// File은 그 브랜치의 파일 하나를 읽는다.
+func (p *Peek) File(ctx context.Context, name string) (string, error) {
+	return gitx.Run(ctx, p.dir, "show", "HEAD:"+name)
 }
 
 type copyOptions struct {

@@ -294,6 +294,7 @@ func printStats(s journal.Stats) {
 }
 
 const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더] <명령>
+  init <레포 주소> [폴더]   레포를 살펴보고 프로젝트 설정과 대상 레포 설정의 초안을 만든다 (-c, -C와 무관)
   list        준비된 일감 목록 (읽기만)
   run <ID>    일감 하나 처리
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 준비된 일감을 우선순위 순으로 처리
@@ -314,6 +315,9 @@ func run(ctx context.Context, args []string) error {
 	if fs.NArg() == 0 {
 		fs.Usage()
 		return errors.New("명령이 없습니다")
+	}
+	if fs.Arg(0) == "init" {
+		return initProject(ctx, fs.Args()[1:])
 	}
 	if *all == "" {
 		return runProject(ctx, *cfgPath, fs.Args())

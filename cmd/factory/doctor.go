@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"software-factory/internal/pipeline"
 	"software-factory/internal/runner"
+	"software-factory/internal/workspace"
 )
 
 // quiet는 명령을 돌리고, 실패하면 그 출력을 오류에 담는다.
@@ -33,6 +35,20 @@ func hasCommand(ctx context.Context, r runner.Runner, stateDir, bin string) (err
 		err = errors.New("실행 환경에 없습니다")
 	}
 	return err
+}
+
+// targetConfig는 대상 레포의 base 브랜치에 설정 파일이 있고 올바른지 본다.
+func targetConfig(ctx context.Context, cfg config, stateDir string) (err error) {
+	tmp, err := os.MkdirTemp(stateDir, "doctor-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(tmp)) }()
+	peek, err := workspace.Look(ctx, cfg.Repo.URL, cfg.Repo.Base, filepath.Join(tmp, "repo"))
+	if err != nil {
+		return err
+	}
+	return peek.CheckConfig(ctx)
 }
 
 // doctor는 일감을 돌리기 전에 갖춰야 할 것을 하나씩 확인한다. 아무것도 바꾸지 않는다.
@@ -70,8 +86,10 @@ func doctor(ctx context.Context, cfg config, deps pipeline.Deps, stateDir string
 		}
 	}
 
-	report("대상 레포의 "+cfg.Repo.Base+" 브랜치",
-		quiet(ctx, "git", "ls-remote", "--exit-code", "--heads", "--", cfg.Repo.URL, cfg.Repo.Base))
+	if report("대상 레포의 "+cfg.Repo.Base+" 브랜치",
+		quiet(ctx, "git", "ls-remote", "--exit-code", "--heads", "--", cfg.Repo.URL, cfg.Repo.Base)) {
+		report("대상 레포의 "+workspace.ConfigPath, targetConfig(ctx, cfg, stateDir))
+	}
 	_, err := deps.Tracker.ListReady(ctx)
 	report("일감 창구", err)
 

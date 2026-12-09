@@ -61,6 +61,7 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2}  # max_minutes
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 
 ```sh
+factory init <레포 주소> [폴더]  # 레포를 살펴보고 설정 초안을 만든다 (아래 「새 레포 붙이기」)
 factory list        # 준비된 일감 (읽기만)
 factory run 42      # 일감 하나
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 준비된 일감을 우선순위 순으로
@@ -68,6 +69,19 @@ factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft �
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
+
+### 새 레포 붙이기
+
+```sh
+cd ~/projects                     # colima를 쓰면 홈 아래
+factory init https://github.com/me/my-service.git
+```
+
+`my-service/factory.yaml`(프로젝트 설정 초안)과 `my-service/tasks/`가 생긴다. 주소가 GitHub면 그 레포의 이슈를 일감으로 쓰는 설정이 되고, `allowed_authors`는 비어 있어서 채워야 돈다.
+
+대상 레포에 `.factory.yaml`이 없으면 `my-service/target.factory.yaml`도 생긴다. 레포 맨 위의 파일(`go.mod`, `package.json`과 잠금 파일, `gradlew`, `pom.xml`, `Cargo.toml`, `pyproject.toml`)로 준비·검증 명령을 짐작한 초안이다. 짐작이므로 그 레포에서 직접 돌려 보고 고친 뒤, 사람이 기본 브랜치에 `.factory.yaml`로 올린다. `init`은 대상 레포에 아무것도 쓰지 않는다.
+
+그다음 `factory -c my-service/factory.yaml doctor`로 갖춰졌는지 본다. `doctor`는 대상 레포의 `.factory.yaml`이 있고 올바른지도 확인한다.
 
 ### 레포 여러 개
 
@@ -170,6 +184,7 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 - 이슈(`ready` 레이블) → `poll` → PR이 열리고 본문에 `Closes #1`, 이슈에 `status:review` 레이블과 주소 코멘트. 다시 `poll`해도 아무 일도 없음.
 - 재작업: 자기 PR에는 "Request changes"를 낼 수 없어서(GitHub가 거절) `/rework`로 시작하는 일반 리뷰를 받게 고침. 그 리뷰의 글과 줄 코멘트 2건이 반영돼 같은 PR에 커밋이 하나 더 올라갔고, 다시 `poll`해도 또 반영하지 않음.
 - `scout`: 실패한 점검이 `factory-check` 레이블의 이슈가 되고 `list`에는 나오지 않음. 몇 초 간격으로 연달아 돌렸을 때는 GitHub의 목록 반영이 늦어 이슈가 둘 생겼고, 시간이 지난 뒤에는 중복되지 않음.
+- `init`: GitHub 레포 하나와 로컬 레포 둘에 돌려 프로젝트 설정 초안이 만들어짐. 만든 설정은 `allowed_authors`를 채우기 전에는 거절됨. 준비·검증 명령 짐작은 Go와 Node만 테스트로 확인했고, Gradle·Maven·Rust·Python 초안은 실제 레포에서 돌려 보지 않았다.
 
 못 함
 - 다른 사람이 낸 "Request changes" 리뷰로 하는 재작업(계정이 하나라 시험하지 못함. 가짜 서버로만 시험).
