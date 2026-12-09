@@ -53,3 +53,31 @@ func TestRemoveAll_ReadOnlyDirectories(t *testing.T) {
 		t.Errorf("없는 폴더: %v", err)
 	}
 }
+
+// 에이전트가 쓰던 폴더에 파일을 쓸 때 심어 둔 링크를 따라 폴더 밖에 쓰면 안 된다.
+func TestReplaceFile_DoesNotWriteThroughSymlinks(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(root, "go.sum")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "sub")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := replaceFile(root, "go.sum", []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "go.sum")); string(got) != "new" {
+		t.Errorf("go.sum = %q", got)
+	}
+	if err := replaceFile(root, "sub/victim", []byte("new"), 0o644); err == nil {
+		t.Error("링크인 폴더 너머로 썼는데 오류가 없음")
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "keep" {
+		t.Errorf("폴더 밖의 파일이 바뀜: %q", got)
+	}
+}
