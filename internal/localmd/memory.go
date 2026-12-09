@@ -1,0 +1,103 @@
+package localmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"devloop/internal/core"
+)
+
+// Memory는 폴더의 md 페이지를 기억으로 쓴다.
+// 문맥: 페이지 제목(파일 이름)이 일감 글에 나오면 그 페이지를 넣는다. 지난 실행 기록이 있으면 그것도 넣는다.
+// 기록: 실행 결과를 runs/<일감 ID>.md 에 덧붙인다.
+type Memory struct {
+	Dir      string
+	MaxBytes int // 문맥 상한. 넘으면 뒤 페이지를 뺀다
+}
+
+const (
+	runsDir       = "runs"
+	minTitleRunes = 2
+)
+
+func (m Memory) runPath(taskID string) (string, error) {
+	if taskID == "" || taskID != filepath.Base(taskID) {
+		return "", fmt.Errorf("일감 ID %q가 올바르지 않습니다", taskID)
+	}
+	return filepath.Join(m.Dir, runsDir, taskID+".md"), nil
+}
+
+// Context는 일감과 관련된 페이지를 제목순으로 이어 붙인다.
+func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
+	entries, err := os.ReadDir(m.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	text := strings.ToLower(t.Title + "\n" + t.Body)
+	var paths []string
+	for _, e := range entries {
+		title, isPage := strings.CutSuffix(e.Name(), ".md")
+		if e.IsDir() || !isPage || len([]rune(title)) < minTitleRunes {
+			continue
+		}
+		if strings.Contains(text, strings.ToLower(title)) {
+			paths = append(paths, filepath.Join(m.Dir, e.Name()))
+		}
+	}
+	sort.Strings(paths)
+	if runPath, err := m.runPath(t.ID); err == nil {
+		if _, statErr := os.Stat(runPath); statErr == nil {
+			paths = append(paths, runPath)
+		}
+	}
+
+	var b strings.Builder
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		rel, _ := filepath.Rel(m.Dir, path)
+		section := fmt.Sprintf("## %s\n\n%s\n\n", rel, strings.TrimSpace(string(raw)))
+		if m.MaxBytes > 0 && b.Len()+len(section) > m.MaxBytes {
+			break
+		}
+		b.WriteString(section)
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+// Record는 실행 결과를 그 일감의 기록 파일에 덧붙인다.
+func (m Memory) Record(_ context.Context, r core.RunRecord) error {
+	path, err := m.runPath(r.TaskID)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "### %s %s\n\n- 일감: %s %s\n- 시도: %d회\n", r.At.Format("2006-01-02 15:04"), r.Outcome, r.TaskID, r.Title, r.Attempts)
+	if r.URL != "" {
+		fmt.Fprintf(&b, "- 검토 요청: %s\n", r.URL)
+	}
+	for _, note := range r.Notes {
+		fmt.Fprintf(&b, "\n%s\n", strings.TrimSpace(note))
+	}
+	b.WriteString("\n")
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.WriteString(b.String())
+	return errors.Join(writeErr, f.Close())
+}

@@ -1,0 +1,405 @@
+// Package github는 GitHub 이슈·마일스톤을 일감 창구로, PR을 결과물 창구로 쓴다.
+//
+// 상태는 이슈가 열림·닫힘뿐이라 레이블로 잇는다: 레이블이 없으면 draft, 접수 레이블(기본 ready)만 있으면 ready,
+// status:in-progress, status:review, 닫힘은 done. 선행 일감은 본문의 "Blocked by #12" 줄에서 읽는다.
+package github
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"devloop/internal/core"
+)
+
+const (
+	labelInProgress = "status:in-progress"
+	labelReview     = "status:review"
+	labelCheck      = "devloop-check" // 점검이 만든 이슈
+	priorityPrefix  = "priority:"
+	perPage         = 100
+)
+
+// Client는 레포 하나에 대한 REST 호출이다.
+type Client struct {
+	BaseURL string // 기본 https://api.github.com
+	Token   string
+	Owner   string
+	Repo    string
+	HTTP    *http.Client
+}
+
+// StatusError는 2xx가 아닌 응답이다.
+type StatusError struct {
+	Method, Path string
+	Code         int
+	Body         string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("GitHub %s %s: HTTP %d: %s", e.Method, e.Path, e.Code, e.Body)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	base := strings.TrimRight(c.BaseURL, "/")
+	if base == "" {
+		base = "https://api.github.com"
+	}
+	full := fmt.Sprintf("%s/repos/%s/%s%s", base, c.Owner, c.Repo, path)
+	req, err := http.NewRequestWithContext(ctx, method, full, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	client := c.HTTP
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		snippet := string(raw)
+		if len(snippet) > 300 {
+			snippet = snippet[:300]
+		}
+		return &StatusError{Method: method, Path: path, Code: resp.StatusCode, Body: snippet}
+	}
+	if out == nil || len(raw) == 0 {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
+}
+
+func statusCode(err error) int {
+	if se, ok := err.(*StatusError); ok {
+		return se.Code
+	}
+	return 0
+}
+
+type milestone struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
+type issue struct {
+	Number      int             `json:"number"`
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	State       string          `json:"state"`
+	HTMLURL     string          `json:"html_url"`
+	Labels      []label         `json:"labels"`
+	Milestone   *milestone      `json:"milestone"`
+	PullRequest json.RawMessage `json:"pull_request"`
+	User        struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+type label struct {
+	Name string `json:"name"`
+}
+
+// milestoneNumber는 열린 마일스톤을 제목으로 찾는다.
+func (c *Client) milestoneNumber(ctx context.Context, title string) (int, error) {
+	for page := 1; ; page++ {
+		var list []milestone
+		q := url.Values{"state": {"open"}, "per_page": {strconv.Itoa(perPage)}, "page": {strconv.Itoa(page)}}
+		if err := c.do(ctx, http.MethodGet, "/milestones?"+q.Encode(), nil, &list); err != nil {
+			return 0, err
+		}
+		for _, m := range list {
+			if m.Title == title {
+				return m.Number, nil
+			}
+		}
+		if len(list) < perPage {
+			return 0, fmt.Errorf("열린 마일스톤 %q가 없습니다", title)
+		}
+	}
+}
+
+var blockedBy = regexp.MustCompile(`(?im)^\s*(?:[-*]\s*)?blocked by:?\s*(.+)$`)
+var issueRef = regexp.MustCompile(`#(\d+)`)
+
+// task는 이슈를 일감으로 바꾼다. 접수 레이블도 상태 레이블도 없는 열린 이슈는 draft다.
+func (i issue) task(readyLabel string) core.Task {
+	t := core.Task{
+		ID: strconv.Itoa(i.Number), Title: i.Title, Body: i.Body,
+		Status: core.StatusDraft, Priority: core.PriorityRank(""), URL: i.HTMLURL, Author: i.User.Login,
+	}
+	if i.Milestone != nil {
+		t.Milestone = i.Milestone.Title
+	}
+	ready, inProgress, review := false, false, false
+	for _, l := range i.Labels {
+		switch {
+		case l.Name == readyLabel:
+			ready = true
+		case l.Name == labelInProgress:
+			inProgress = true
+		case l.Name == labelReview:
+			review = true
+		case strings.HasPrefix(l.Name, priorityPrefix):
+			t.Priority = core.PriorityRank(strings.TrimPrefix(l.Name, priorityPrefix))
+		}
+	}
+	switch {
+	case i.State == "closed":
+		t.Status = core.StatusDone
+	case review:
+		t.Status = core.StatusReview
+	case inProgress:
+		t.Status = core.StatusInProgress
+	case ready:
+		t.Status = core.StatusReady
+	}
+	for _, line := range blockedBy.FindAllStringSubmatch(i.Body, -1) {
+		for _, ref := range issueRef.FindAllStringSubmatch(line[1], -1) {
+			t.BlockedBy = append(t.BlockedBy, ref[1])
+		}
+	}
+	return t
+}
+
+// Tracker는 이슈를 일감으로 쓴다. Milestone을 주면 그 마일스톤의 이슈만 가져온다.
+type Tracker struct {
+	Client     *Client
+	ReadyLabel string
+	Milestone  string
+}
+
+// ListReady는 접수 레이블이 붙은 열린 이슈 중 아직 접수하지 않은 것을 돌려준다.
+func (t Tracker) ListReady(ctx context.Context) ([]core.Task, error) {
+	return t.list(ctx, t.ReadyLabel, core.StatusReady)
+}
+
+// ListReview는 검토 레이블이 붙은 열린 이슈를 돌려준다.
+func (t Tracker) ListReview(ctx context.Context) ([]core.Task, error) {
+	return t.list(ctx, labelReview, core.StatusReview)
+}
+
+// Create는 점검 레이블만 붙인 이슈를 연다. 접수 레이블은 사람이 붙인다.
+// 같은 제목의 열린 점검 이슈가 있으면 만들지 않는다.
+func (t Tracker) Create(ctx context.Context, title, body string) (string, bool, error) {
+	q := url.Values{"state": {"open"}, "labels": {labelCheck}, "per_page": {strconv.Itoa(perPage)}}
+	for page := 1; ; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var list []issue
+		if err := t.Client.do(ctx, http.MethodGet, "/issues?"+q.Encode(), nil, &list); err != nil {
+			return "", false, err
+		}
+		for _, i := range list {
+			if i.PullRequest == nil && i.Title == title {
+				return strconv.Itoa(i.Number), false, nil
+			}
+		}
+		if len(list) < perPage {
+			break
+		}
+	}
+	var created issue
+	err := t.Client.do(ctx, http.MethodPost, "/issues", map[string]any{"title": title, "body": body, "labels": []string{labelCheck}}, &created)
+	return strconv.Itoa(created.Number), err == nil, err
+}
+
+func (t Tracker) list(ctx context.Context, label string, want core.Status) ([]core.Task, error) {
+	q := url.Values{"state": {"open"}, "labels": {label}, "per_page": {strconv.Itoa(perPage)}}
+	if t.Milestone != "" {
+		number, err := t.Client.milestoneNumber(ctx, t.Milestone)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("milestone", strconv.Itoa(number))
+	}
+	var tasks []core.Task
+	for page := 1; ; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var list []issue
+		if err := t.Client.do(ctx, http.MethodGet, "/issues?"+q.Encode(), nil, &list); err != nil {
+			return nil, err
+		}
+		for _, i := range list {
+			if i.PullRequest != nil { // 이슈 목록 API는 PR도 함께 준다
+				continue
+			}
+			if task := i.task(t.ReadyLabel); task.Status == want {
+				tasks = append(tasks, task)
+			}
+		}
+		if len(list) < perPage {
+			return tasks, nil
+		}
+	}
+}
+
+// Get은 이슈 하나를 읽는다.
+func (t Tracker) Get(ctx context.Context, id string) (core.Task, error) {
+	var i issue
+	if err := t.Client.do(ctx, http.MethodGet, "/issues/"+url.PathEscape(id), nil, &i); err != nil {
+		return core.Task{}, err
+	}
+	return i.task(t.ReadyLabel), nil
+}
+
+// SetStatus는 상태 레이블을 바꾼다. done은 이슈를 닫는다.
+func (t Tracker) SetStatus(ctx context.Context, id string, s core.Status) error {
+	path := "/issues/" + url.PathEscape(id)
+	for _, name := range []string{labelInProgress, labelReview} {
+		err := t.Client.do(ctx, http.MethodDelete, path+"/labels/"+url.PathEscape(name), nil, nil)
+		if err != nil && statusCode(err) != http.StatusNotFound { // 없는 레이블은 404
+			return err
+		}
+	}
+	switch s {
+	case core.StatusReady:
+		return nil
+	case core.StatusInProgress:
+		return t.Client.do(ctx, http.MethodPost, path+"/labels", map[string][]string{"labels": {labelInProgress}}, nil)
+	case core.StatusReview:
+		return t.Client.do(ctx, http.MethodPost, path+"/labels", map[string][]string{"labels": {labelReview}}, nil)
+	case core.StatusDone:
+		return t.Client.do(ctx, http.MethodPatch, path, map[string]string{"state": "closed"}, nil)
+	default:
+		return fmt.Errorf("상태 %q를 모릅니다", s)
+	}
+}
+
+// Comment는 이슈에 코멘트를 단다.
+func (t Tracker) Comment(ctx context.Context, id, body string) error {
+	return t.Client.do(ctx, http.MethodPost, "/issues/"+url.PathEscape(id)+"/comments", map[string]string{"body": body}, nil)
+}
+
+// Publisher는 올라간 브랜치로 PR을 연다.
+type Publisher struct {
+	Client *Client
+	// Reviewers가 남긴 수정 요청만 재작업의 근거로 쓴다. PR에는 누구나 글을 쓸 수 있기 때문이다.
+	Reviewers []string
+}
+
+type review struct {
+	State       string    `json:"state"`
+	Body        string    `json:"body"`
+	SubmittedAt time.Time `json:"submitted_at"`
+	User        struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+type reviewComment struct {
+	Body      string    `json:"body"`
+	Path      string    `json:"path"`
+	Line      int       `json:"line"`
+	CreatedAt time.Time `json:"created_at"`
+	User      struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+// ChangesRequested는 그 브랜치의 열린 PR에 Reviewers가 since 뒤로 "수정 요청" 리뷰를 냈으면,
+// 그 리뷰의 글과 since 뒤에 Reviewers가 단 줄 코멘트를 돌려준다. 리뷰와 코멘트는 최근 100개까지만 본다.
+func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since time.Time) ([]core.Feedback, error) {
+	var open []pull
+	q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + branch}}
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); err != nil || len(open) == 0 {
+		return nil, err
+	}
+	base := "/pulls/" + strconv.Itoa(open[0].Number)
+	page := "?per_page=" + strconv.Itoa(perPage)
+	var reviews []review
+	if err := p.Client.do(ctx, http.MethodGet, base+"/reviews"+page, nil, &reviews); err != nil {
+		return nil, err
+	}
+	var out []core.Feedback
+	for _, r := range reviews {
+		if r.State == "CHANGES_REQUESTED" && r.SubmittedAt.After(since) && slices.Contains(p.Reviewers, r.User.Login) {
+			out = append(out, core.Feedback{Author: r.User.Login, Body: r.Body})
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	var comments []reviewComment
+	if err := p.Client.do(ctx, http.MethodGet, base+"/comments"+page+"&sort=created&direction=desc", nil, &comments); err != nil {
+		return nil, err
+	}
+	for _, c := range comments {
+		if c.CreatedAt.After(since) && slices.Contains(p.Reviewers, c.User.Login) {
+			out = append(out, core.Feedback{Author: c.User.Login, Body: c.Body, Path: c.Path, Line: c.Line})
+		}
+	}
+	return out, nil
+}
+
+type pull struct {
+	Number  int    `json:"number"`
+	HTMLURL string `json:"html_url"`
+}
+
+// Open은 PR을 열고 주소를 돌려준다. 같은 브랜치의 열린 PR이 이미 있으면 그 PR을 쓴다.
+// 본문에 "Closes #<이슈>"를 넣어 머지하면 이슈가 닫히게 하고, 일감의 마일스톤을 PR에도 건다.
+func (p Publisher) Open(ctx context.Context, cr core.ChangeRequest) (string, error) {
+	body := cr.Body
+	if _, err := strconv.Atoi(cr.TaskID); err == nil {
+		body += "\n\nCloses #" + cr.TaskID
+	}
+	var pr pull
+	err := p.Client.do(ctx, http.MethodPost, "/pulls", map[string]string{
+		"title": cr.Title, "head": cr.Branch, "base": cr.Base, "body": body,
+	}, &pr)
+	if statusCode(err) == http.StatusUnprocessableEntity {
+		var open []pull
+		q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + cr.Branch}}
+		if listErr := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); listErr != nil {
+			return "", listErr
+		}
+		if len(open) == 0 {
+			return "", err
+		}
+		pr = open[0]
+	} else if err != nil {
+		return "", err
+	}
+	if cr.Milestone != "" {
+		number, err := p.Client.milestoneNumber(ctx, cr.Milestone)
+		if err != nil {
+			return pr.HTMLURL, err
+		}
+		// PR의 마일스톤은 이슈 API로 건다
+		err = p.Client.do(ctx, http.MethodPatch, "/issues/"+strconv.Itoa(pr.Number), map[string]int{"milestone": number}, nil)
+		if err != nil {
+			return pr.HTMLURL, err
+		}
+	}
+	return pr.HTMLURL, nil
+}

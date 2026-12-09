@@ -1,0 +1,195 @@
+// Package journal은 실행과 단계를 SQLite 파일에 남긴다.
+// 도중에 멈춘 실행을 이어 가는 근거이자, 무엇을 언제 했는지의 기록이다.
+package journal
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	_ "modernc.org/sqlite" // database/sql에 sqlite 드라이버 등록
+)
+
+// 단계 이름.
+const (
+	StepAccept    = "accept"
+	StepSetup     = "setup"
+	StepAgent     = "agent"
+	StepVerify    = "verify"
+	StepReview    = "review"
+	StepPush      = "push" // Detail은 검토 요청 본문
+	StepOpenCR    = "open_cr"
+	StepComment   = "comment"
+	StepSetReview = "set_review"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS runs (
+	id         INTEGER PRIMARY KEY,
+	task_id    TEXT    NOT NULL,
+	title      TEXT    NOT NULL,
+	started_at INTEGER NOT NULL,
+	ended_at   INTEGER,
+	outcome    TEXT    NOT NULL DEFAULT '',
+	attempts   INTEGER NOT NULL DEFAULT 0,
+	url        TEXT    NOT NULL DEFAULT '',
+	detail     TEXT    NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS steps (
+	id         INTEGER PRIMARY KEY,
+	run_id     INTEGER NOT NULL REFERENCES runs(id),
+	attempt    INTEGER NOT NULL,
+	name       TEXT    NOT NULL,
+	ok         INTEGER NOT NULL,
+	detail     TEXT    NOT NULL,
+	started_at INTEGER NOT NULL,
+	ended_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id, name);
+`
+
+// Journal은 열린 저널 파일이다.
+type Journal struct {
+	db *sql.DB
+}
+
+// Open은 저널 파일을 열고 없으면 만든다.
+func Open(path string) (*Journal, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
+	}
+	return &Journal{db: db}, nil
+}
+
+func (j *Journal) Close() error { return j.db.Close() }
+
+// Run은 실행 한 번이다. 끝나지 않았으면 Outcome이 비어 있다.
+type Run struct {
+	ID     int64
+	TaskID string
+	Title  string
+}
+
+// Step은 실행 안의 단계 하나다.
+type Step struct {
+	Attempt int
+	Detail  string
+}
+
+// Start는 새 실행을 연다.
+func (j *Journal) Start(taskID, title string, at time.Time) (int64, error) {
+	res, err := j.db.Exec(`INSERT INTO runs (task_id, title, started_at) VALUES (?, ?, ?)`, taskID, title, at.UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// Step은 끝난 단계를 적는다.
+func (j *Journal) Step(run int64, attempt int, name string, ok bool, detail string, started, ended time.Time) error {
+	_, err := j.db.Exec(`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		run, attempt, name, ok, detail, started.UnixMilli(), ended.UnixMilli())
+	return err
+}
+
+// Finish는 실행을 닫는다.
+func (j *Journal) Finish(run int64, outcome string, attempts int, url, detail string, at time.Time) error {
+	_, err := j.db.Exec(`UPDATE runs SET ended_at = ?, outcome = ?, attempts = ?, url = ?, detail = ? WHERE id = ?`,
+		at.UnixMilli(), outcome, attempts, url, detail, run)
+	return err
+}
+
+// Unfinished는 닫히지 않은 실행을 오래된 순으로 돌려준다.
+func (j *Journal) Unfinished() ([]Run, error) {
+	rows, err := j.db.Query(`SELECT id, task_id, title FROM runs WHERE ended_at IS NULL ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Run
+	for rows.Next() {
+		var r Run
+		if err := rows.Scan(&r.ID, &r.TaskID, &r.Title); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Done은 이 실행에서 그 단계가 성공한 적이 있는지와 마지막 성공 기록을 돌려준다.
+func (j *Journal) Done(run int64, name string) (Step, bool, error) {
+	var s Step
+	err := j.db.QueryRow(`SELECT attempt, detail FROM steps WHERE run_id = ? AND name = ? AND ok = 1 ORDER BY id DESC LIMIT 1`, run, name).
+		Scan(&s.Attempt, &s.Detail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Step{}, false, nil
+	}
+	return s, err == nil, err
+}
+
+// LastHandled는 그 일감에서 끝까지 간 마지막 실행이 시작된 때다. 없으면 zero다.
+// 도중에 멈춰 버려진 실행(interrupted)은 세지 않는다.
+func (j *Journal) LastHandled(taskID string) (time.Time, error) {
+	var ms sql.NullInt64
+	err := j.db.QueryRow(`SELECT MAX(started_at) FROM runs WHERE task_id = ? AND ended_at IS NOT NULL AND outcome != 'interrupted'`, taskID).Scan(&ms)
+	if err != nil || !ms.Valid {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(ms.Int64), nil
+}
+
+// OutcomeStat은 결과 종류 하나의 집계다.
+type OutcomeStat struct {
+	Outcome     string
+	Runs        int
+	AvgAttempts float64
+	AvgSeconds  float64
+}
+
+// Stats는 닫힌 실행의 집계다.
+type Stats struct {
+	Outcomes       []OutcomeStat
+	Unfinished     int
+	VerifyPassed   int
+	VerifyTotal    int
+	ReviewApproved int
+	ReviewTotal    int
+}
+
+// Stats는 지금까지의 실행을 집계한다.
+func (j *Journal) Stats() (Stats, error) {
+	var s Stats
+	rows, err := j.db.Query(`SELECT outcome, COUNT(*), AVG(attempts), AVG(ended_at - started_at) / 1000.0
+		FROM runs WHERE ended_at IS NOT NULL GROUP BY outcome ORDER BY COUNT(*) DESC, outcome`)
+	if err != nil {
+		return s, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var o OutcomeStat
+		if err := rows.Scan(&o.Outcome, &o.Runs, &o.AvgAttempts, &o.AvgSeconds); err != nil {
+			return s, err
+		}
+		s.Outcomes = append(s.Outcomes, o)
+	}
+	if err := rows.Err(); err != nil {
+		return s, err
+	}
+	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL`).Scan(&s.Unfinished); err != nil {
+		return s, err
+	}
+	count := func(name string, passed, total *int) error {
+		return j.db.QueryRow(`SELECT COALESCE(SUM(ok), 0), COUNT(*) FROM steps WHERE name = ?`, name).Scan(passed, total)
+	}
+	if err := count(StepVerify, &s.VerifyPassed, &s.VerifyTotal); err != nil {
+		return s, err
+	}
+	return s, count(StepReview, &s.ReviewApproved, &s.ReviewTotal)
+}

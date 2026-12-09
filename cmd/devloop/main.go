@@ -1,0 +1,412 @@
+// devloop: 일감을 받아 에이전트로 구현하고 검증한 뒤 검토 요청까지 올린다.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"syscall"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"devloop/internal/agent"
+	"devloop/internal/github"
+	"devloop/internal/journal"
+	"devloop/internal/localmd"
+	"devloop/internal/notify"
+	"devloop/internal/pipeline"
+	"devloop/internal/runner"
+	"devloop/internal/state"
+)
+
+// config는 프로젝트 설정 파일(devloop.yaml)이다. 비밀값은 여기 적지 않고 환경변수로 준다.
+type config struct {
+	Repo struct {
+		URL  string `yaml:"url"`
+		Base string `yaml:"base"`
+	} `yaml:"repo"`
+	Tracker struct {
+		Kind       string `yaml:"kind"` // localmd | github
+		Dir        string `yaml:"dir"`
+		Owner      string `yaml:"owner"`
+		Repo       string `yaml:"repo"`
+		ReadyLabel string `yaml:"ready_label"`
+		Milestone  string `yaml:"milestone"`
+		// 이 사람들이 쓴 일감만 받는다. github에서는 꼭 적어야 한다 (공개 레포는 누구나 이슈를 쓸 수 있다).
+		AllowedAuthors []string `yaml:"allowed_authors"`
+	} `yaml:"tracker"`
+	Publisher struct {
+		Kind string `yaml:"kind"` // local | github
+		Dir  string `yaml:"dir"`
+	} `yaml:"publisher"`
+	Notifier struct {
+		Kind   string `yaml:"kind"` // log | webhook
+		Path   string `yaml:"path"`
+		URLEnv string `yaml:"url_env"`
+		Format string `yaml:"format"` // slack | discord
+	} `yaml:"notifier"`
+	Sandbox struct {
+		Kind         string   `yaml:"kind"` // docker | host (host는 격리 없음)
+		Image        string   `yaml:"image"`
+		Memory       string   `yaml:"memory"`
+		CPUs         string   `yaml:"cpus"`
+		AgentNetwork bool     `yaml:"agent_network"` // 에이전트 단계에 네트워크를 전부 연다
+		AgentAllow   []string `yaml:"agent_allow"`   // 에이전트 단계에 이 호스트들로만 나가게 한다 (proxy_image 필요)
+		ProxyImage   string   `yaml:"proxy_image"`
+		AgentEnv     []string `yaml:"agent_env"`
+	} `yaml:"sandbox"`
+	Agent struct {
+		Command []string `yaml:"command"`
+	} `yaml:"agent"`
+	Reviewer struct {
+		Command []string `yaml:"command"`
+	} `yaml:"reviewer"`
+	Memory struct {
+		Dir      string `yaml:"dir"`
+		MaxBytes int    `yaml:"max_bytes"`
+	} `yaml:"memory"`
+	Limits struct {
+		MaxAttempts     int `yaml:"max_attempts"`
+		MaxMinutes      int `yaml:"max_minutes"`
+		MaxTasksPerPoll int `yaml:"max_tasks_per_poll"`
+	} `yaml:"limits"`
+	WorkDir string `yaml:"work_dir"`
+}
+
+const tokenEnv = "GITHUB_TOKEN"
+
+func loadConfig(path string) (config, string, error) {
+	var cfg config
+	f, err := os.Open(path)
+	if err != nil {
+		return cfg, "", err
+	}
+	defer func() { _ = f.Close() }() // 읽기만 한 파일
+	dec := yaml.NewDecoder(f)
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
+		return cfg, "", fmt.Errorf("%s: %w", path, err)
+	}
+	root, err := filepath.Abs(filepath.Dir(path))
+	return cfg, root, err
+}
+
+// stateDir는 저널·잠금·작업 폴더를 두는 곳이다. 상대 경로는 설정 파일이 있는 폴더 기준이다.
+func stateDir(cfg config, root string) string {
+	switch {
+	case cfg.WorkDir == "":
+		return filepath.Join(root, ".devloop")
+	case filepath.IsAbs(cfg.WorkDir):
+		return cfg.WorkDir
+	default:
+		return filepath.Join(root, cfg.WorkDir)
+	}
+}
+
+// lock은 같은 상태 폴더로 devloop이 둘 뜨지 않게 한다. 프로세스가 끝나면 운영체제가 푼다.
+func lock(dir string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, errors.Join(fmt.Errorf("다른 devloop이 %s에서 돌고 있습니다: %w", dir, err), f.Close())
+	}
+	return f, nil
+}
+
+// build는 설정에 적힌 종류대로 역할을 채운다. 상대 경로는 설정 파일이 있는 폴더 기준이다.
+func build(cfg config, root string, j *journal.Journal) (pipeline.Deps, error) {
+	abs := func(p, fallback string) string {
+		if p == "" {
+			p = fallback
+		}
+		if filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(root, p)
+	}
+	d := pipeline.Deps{
+		Journal:        j,
+		MaxDuration:    time.Duration(cfg.Limits.MaxMinutes) * time.Minute,
+		AllowedAuthors: cfg.Tracker.AllowedAuthors,
+		RepoURL:        cfg.Repo.URL,
+		Base:           cfg.Repo.Base,
+		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
+		MaxAttempts:    cfg.Limits.MaxAttempts,
+		Now:            time.Now,
+		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) },
+		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
+	}
+	if d.RepoURL == "" || d.Base == "" {
+		return d, errors.New("repo.url과 repo.base가 필요합니다")
+	}
+	if d.MaxAttempts == 0 {
+		d.MaxAttempts = 3
+	}
+
+	switch cfg.Sandbox.Kind {
+	case "docker":
+		if cfg.Sandbox.Image == "" {
+			return d, errors.New("sandbox.kind가 docker면 sandbox.image가 필요합니다")
+		}
+		if len(cfg.Sandbox.AgentAllow) > 0 && (cfg.Sandbox.AgentNetwork || cfg.Sandbox.ProxyImage == "") {
+			return d, errors.New("sandbox.agent_allow를 쓰려면 sandbox.proxy_image가 있어야 하고 agent_network는 꺼야 합니다")
+		}
+		d.Runner = runner.Docker{
+			Image: cfg.Sandbox.Image, Memory: cfg.Sandbox.Memory, CPUs: cfg.Sandbox.CPUs,
+			AgentNetwork: cfg.Sandbox.AgentNetwork, AgentEnv: cfg.Sandbox.AgentEnv,
+			AgentAllow: cfg.Sandbox.AgentAllow, ProxyImage: cfg.Sandbox.ProxyImage,
+		}
+	case "host":
+		d.Runner = runner.Host{}
+	default:
+		return d, fmt.Errorf("sandbox.kind %q를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다", cfg.Sandbox.Kind)
+	}
+
+	gh := &github.Client{Token: os.Getenv(tokenEnv), Owner: cfg.Tracker.Owner, Repo: cfg.Tracker.Repo}
+	needGitHub := func() error {
+		if gh.Owner == "" || gh.Repo == "" {
+			return errors.New("github를 쓰려면 tracker.owner와 tracker.repo가 필요합니다")
+		}
+		if gh.Token == "" {
+			return fmt.Errorf("github를 쓰려면 환경변수 %s가 필요합니다", tokenEnv)
+		}
+		return nil
+	}
+
+	switch cfg.Tracker.Kind {
+	case "localmd":
+		d.Tracker = localmd.Tracker{Dir: abs(cfg.Tracker.Dir, "tasks"), Now: time.Now}
+	case "github":
+		if err := needGitHub(); err != nil {
+			return d, err
+		}
+		if len(d.AllowedAuthors) == 0 {
+			return d, errors.New("github 일감을 받으려면 tracker.allowed_authors가 필요합니다 (이슈 글이 에이전트에게 그대로 들어갑니다)")
+		}
+		ready := cfg.Tracker.ReadyLabel
+		if ready == "" {
+			ready = "ready"
+		}
+		d.Tracker = github.Tracker{Client: gh, ReadyLabel: ready, Milestone: cfg.Tracker.Milestone}
+	default:
+		return d, fmt.Errorf("tracker.kind %q를 모릅니다 (localmd, github)", cfg.Tracker.Kind)
+	}
+
+	switch cfg.Publisher.Kind {
+	case "local":
+		d.Publisher = localmd.Publisher{Dir: abs(cfg.Publisher.Dir, "changes")}
+	case "github":
+		if err := needGitHub(); err != nil {
+			return d, err
+		}
+		d.Publisher = github.Publisher{Client: gh, Reviewers: cfg.Tracker.AllowedAuthors}
+	default:
+		return d, fmt.Errorf("publisher.kind %q를 모릅니다 (local, github)", cfg.Publisher.Kind)
+	}
+
+	switch cfg.Notifier.Kind {
+	case "log":
+		d.Notifier = notify.Log{Path: abs(cfg.Notifier.Path, ".devloop/notify.log"), Now: time.Now}
+	case "webhook":
+		url := os.Getenv(cfg.Notifier.URLEnv)
+		if cfg.Notifier.URLEnv == "" || url == "" {
+			return d, errors.New("webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다")
+		}
+		d.Notifier = notify.Webhook{URL: url, Format: cfg.Notifier.Format}
+	default:
+		return d, fmt.Errorf("notifier.kind %q를 모릅니다 (log, webhook)", cfg.Notifier.Kind)
+	}
+
+	if len(cfg.Agent.Command) == 0 {
+		return d, errors.New("agent.command가 필요합니다")
+	}
+	d.Agent = agent.Command{Argv: cfg.Agent.Command, Runner: d.Runner}
+	if len(cfg.Reviewer.Command) > 0 {
+		d.Reviewer = agent.Command{Argv: cfg.Reviewer.Command, Runner: d.Runner}
+	}
+	if cfg.Memory.Dir != "" {
+		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes}
+	}
+	return d, nil
+}
+
+func printResult(id string, r pipeline.Result) {
+	outcome := r.Outcome
+	if outcome == "" {
+		outcome = "끝나지 않음 (다음 poll에서 이어 감)"
+	}
+	fmt.Printf("%s: %s (시도 %d회)", id, outcome, r.Attempts)
+	if r.URL != "" {
+		fmt.Printf(" %s", r.URL)
+	}
+	fmt.Println()
+	if r.Detail != "" {
+		fmt.Printf("  %s\n", r.Detail)
+	}
+}
+
+func printStats(s journal.Stats) {
+	rate := func(part, total int) string {
+		if total == 0 {
+			return "기록 없음"
+		}
+		return fmt.Sprintf("%d/%d (%.0f%%)", part, total, 100*float64(part)/float64(total))
+	}
+	fmt.Println("결과\t실행\t평균 시도\t평균 시간")
+	for _, o := range s.Outcomes {
+		fmt.Printf("%s\t%d\t%.1f\t%s\n", o.Outcome, o.Runs, o.AvgAttempts, time.Duration(o.AvgSeconds*float64(time.Second)).Round(time.Second))
+	}
+	fmt.Printf("닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n",
+		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal))
+}
+
+const usage = `사용법: devloop [-c devloop.yaml | -C 프로젝트들의 폴더] <명령>
+  list        준비된 일감 목록 (읽기만)
+  run <ID>    일감 하나 처리
+  poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 준비된 일감을 우선순위 순으로 처리
+  scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
+  stats       지금까지의 실행 집계 (읽기만)
+
+-C를 주면 그 폴더 바로 아래의 폴더 중 devloop.yaml이 있는 것마다 같은 명령을 돌린다.`
+
+func run(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("devloop", flag.ContinueOnError)
+	cfgPath := fs.String("c", "devloop.yaml", "프로젝트 설정 파일")
+	all := fs.String("C", "", "프로젝트 폴더들이 든 폴더")
+	fs.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() == 0 {
+		fs.Usage()
+		return errors.New("명령이 없습니다")
+	}
+	if *all == "" {
+		return runProject(ctx, *cfgPath, fs.Args())
+	}
+	configs, err := filepath.Glob(filepath.Join(*all, "*", "devloop.yaml"))
+	if err != nil {
+		return err
+	}
+	if len(configs) == 0 {
+		return fmt.Errorf("%s 아래에 devloop.yaml이 든 폴더가 없습니다", *all)
+	}
+	var failed error
+	for _, path := range configs {
+		if ctx.Err() != nil {
+			return errors.Join(failed, ctx.Err())
+		}
+		name := filepath.Base(filepath.Dir(path))
+		fmt.Printf("== %s\n", name)
+		if err := runProject(ctx, path, fs.Args()); err != nil {
+			fmt.Fprintf(os.Stderr, "%s 오류: %v\n", name, err)
+			failed = errors.Join(failed, fmt.Errorf("%s: %w", name, err))
+		}
+	}
+	return failed
+}
+
+// runProject는 설정 파일 하나에 대해 명령 하나를 돌린다.
+func runProject(ctx context.Context, cfgPath string, args []string) (err error) {
+	cfg, root, err := loadConfig(cfgPath)
+	if err != nil {
+		return err
+	}
+	dir := stateDir(cfg, root)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	j, err := journal.Open(filepath.Join(dir, "journal.db"))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, j.Close()) }()
+	deps, err := build(cfg, root, j)
+	if err != nil {
+		return err
+	}
+	cmd := args[0]
+	if cmd == "run" || cmd == "poll" || cmd == "scout" {
+		held, err := lock(dir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = held.Close() }() // 잠금만 쥐던 파일
+	}
+
+	switch cmd {
+	case "list":
+		tasks, err := deps.Tracker.ListReady(ctx)
+		if err != nil {
+			return err
+		}
+		for _, t := range tasks {
+			fmt.Printf("%s\t우선순위 %d\t%s\t%s\n", t.ID, t.Priority, t.Milestone, t.Title)
+		}
+		return nil
+	case "stats":
+		stats, err := j.Stats()
+		if err != nil {
+			return err
+		}
+		printStats(stats)
+		return nil
+	case "scout":
+		results, err := pipeline.Scout(ctx, deps)
+		for _, r := range results {
+			switch {
+			case r.Passed:
+				fmt.Printf("통과\t%s\n", r.Name)
+			case r.Created:
+				fmt.Printf("실패\t%s\t일감 %s를 만들었습니다 (draft)\n", r.Name, r.TaskID)
+			default:
+				fmt.Printf("실패\t%s\t일감 %s가 이미 열려 있습니다\n", r.Name, r.TaskID)
+			}
+		}
+		if err == nil && len(results) == 0 {
+			fmt.Println("대상 레포의 .devloop.yaml에 checks가 없습니다")
+		}
+		return err
+	case "run":
+		if len(args) != 2 {
+			return errors.New("run에는 일감 ID 하나가 필요합니다")
+		}
+		res, err := pipeline.Run(ctx, deps, args[1])
+		if err != nil {
+			return err
+		}
+		printResult(args[1], res)
+		return nil
+	case "poll":
+		results, err := pipeline.Poll(ctx, deps, cfg.Limits.MaxTasksPerPoll)
+		ids := make([]string, 0, len(results))
+		for id := range results {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			printResult(id, results[id])
+		}
+		return err
+	default:
+		fmt.Fprintln(os.Stderr, usage)
+		return fmt.Errorf("명령 %q를 모릅니다", cmd)
+	}
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "오류:", err)
+		os.Exit(1)
+	}
+}

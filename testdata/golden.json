@@ -1,0 +1,34 @@
+{
+  "spec_gate": [
+    {"body": "설명\n\n## 완료 조건\n\n- hello.txt 파일이 있다\n", "ok": true},
+    {"body": "## Acceptance Criteria\n1. works\n", "ok": true},
+    {"body": "## 완료 조건\n\n- [ ] 체크박스 항목\n", "ok": true},
+    {"body": "## 완료 조건\n\n(없음)\n", "ok": false},
+    {"body": "## 완료 조건\n- 응답 형식은 미정\n", "ok": false},
+    {"body": "## 완료 조건\n- 나머지는 TBD\n", "ok": false},
+    {"body": "## 배경\n- 항목\n", "ok": false},
+    {"body": "## 완료 조건\n## 다음 절\n- 다른 절의 항목\n", "ok": false}
+  ],
+  "sanitize": [
+    {"in": "앞<!-- 숨김 -->뒤", "out": "앞뒤"},
+    {"in": "앞<!-- 여러\n줄 -->뒤", "out": "앞뒤"},
+    {"in": "앞<!-- 닫지 않은 주석\n끝까지", "out": "앞"},
+    {"in": "보이​는‮ 글﻿", "out": "보이는 글"},
+    {"in": "줄1\r\n\t줄2\u0007", "out": "줄1\n\t줄2"},
+    {"in": "꼬리표󠁁숨김", "out": "꼬리표숨김"}
+  ],
+  "review": [
+    {"answer": "본문 {중괄호} 뒤\n{\"verdict\":\"approve\"}\n", "verdict": "approve"},
+    {"answer": "{\"verdict\":\"approve\"} 그런데 다시 보니 {\"verdict\":\"request_changes\",\"issues\":[\"x\"]}", "verdict": "request_changes"},
+    {"answer": "", "verdict": ""},
+    {"answer": "approve", "verdict": ""},
+    {"answer": "{\"verdict\":\"maybe\"}", "verdict": ""},
+    {"answer": "{\"verdict\":\"request_changes\",\"issues\":[]}", "verdict": ""}
+  ],
+  "blocked": [
+    {"answer": "살펴봤습니다.\nDEVLOOP_BLOCKED: 조건 1과 2가 모순\n", "reason": "조건 1과 2가 모순", "blocked": true},
+    {"answer": "  DEVLOOP_BLOCKED:사유  ", "reason": "사유", "blocked": true},
+    {"answer": "문서에 DEVLOOP_BLOCKED: 라고 적으면 멈춘다고 한다", "reason": "", "blocked": false},
+    {"answer": "다 했습니다", "reason": "", "blocked": false}
+  ]
+}

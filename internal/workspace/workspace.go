@@ -1,0 +1,300 @@
+// Package workspace는 일감마다 따로 받는 작업 폴더를 다룬다.
+//
+// 폴더가 둘이다. Clean은 이 프로그램만 만지는 clone이고, Tree는 에이전트와 검증 명령이 보는 사본이다.
+// 에이전트가 .git 안(훅, 설정)을 고쳐도 이 프로그램의 git 명령에 닿지 않게, 변경은 Tree의 파일을
+// Clean으로 복사해서만 받아 온다.
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"devloop/internal/gitx"
+	"devloop/internal/runner"
+)
+
+// ConfigPath는 대상 레포가 준비·검증 방법을 적어 두는 파일이다. 이 값들은 팩토리가 아니라 레포가 정한다.
+const ConfigPath = ".devloop.yaml"
+
+// ErrConfig는 대상 레포의 설정 파일이 없거나 잘못됐을 때다. 다시 시도해도 소용없다.
+var ErrConfig = errors.New("대상 레포 설정 오류")
+
+type repoConfig struct {
+	Setup          []string `yaml:"setup"`
+	Verify         []string `yaml:"verify"`
+	ProtectedPaths []string `yaml:"protected_paths"`
+	Checks         []Check  `yaml:"checks"`
+}
+
+// Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
+type Check struct {
+	Name    string `yaml:"name"`
+	Run     string `yaml:"run"`
+	Network bool   `yaml:"network"` // 바깥 접속이 필요한 점검 (의존성 새 버전 확인 등)
+}
+
+// DefaultProtected는 에이전트가 바꾸면 자동 진행을 멈추는 경로다: CI, 에이전트 설정과 규칙, 검증 설정.
+var DefaultProtected = []string{".github/", ".claude/", ConfigPath, "AGENTS.md", "CLAUDE.md", ".mcp.json"}
+
+// Workspace는 준비된 작업 폴더다.
+type Workspace struct {
+	Clean     string
+	Tree      string
+	Scratch   string // 빈 폴더. 리뷰어는 여기서 돌아 지시에 담긴 것만 본다
+	Branch    string
+	Base      string
+	Setup     []string
+	Verify    []string
+	Checks    []Check
+	Protected []string
+	Runner    runner.Runner
+}
+
+var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// Slug는 일감 ID를 폴더·브랜치 이름에 쓸 수 있게 바꾼다.
+func Slug(id string) string {
+	return strings.Trim(unsafeChars.ReplaceAllString(id, "-"), "-.")
+}
+
+// BranchFor는 일감의 작업 브랜치 이름이다.
+func BranchFor(taskID string) string {
+	return "loop/" + Slug(taskID)
+}
+
+// Prepare는 레포를 새로 받아 작업 브랜치를 만들고, 에이전트가 볼 사본을 만든다.
+// continued가 false면 base에서 새로 시작하고, true면 이미 올라간 작업 브랜치에서 이어 간다.
+// 준비·검증 명령과 보호 경로는 작업 폴더의 파일이 아니라 base 커밋에서 읽는다.
+// 그래서 에이전트가 설정 파일을 고쳐도 이번 실행의 판정 기준은 그대로다.
+func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID string, continued bool) (*Workspace, error) {
+	slug := Slug(taskID)
+	if slug == "" {
+		return nil, fmt.Errorf("일감 ID %q로 작업 폴더 이름을 만들 수 없습니다", taskID)
+	}
+	top := filepath.Join(root, slug)
+	if err := os.RemoveAll(top); err != nil {
+		return nil, err
+	}
+	w := &Workspace{
+		Clean: filepath.Join(top, "repo"), Tree: filepath.Join(top, "tree"), Scratch: filepath.Join(top, "review"),
+		Branch: BranchFor(taskID), Base: base, Runner: r,
+	}
+	if err := os.MkdirAll(w.Scratch, 0o755); err != nil {
+		return nil, err
+	}
+	if _, err := gitx.Run(ctx, top, "clone", "--quiet", repoURL, w.Clean); err != nil {
+		return nil, err
+	}
+	from := "origin/" + base
+	if continued {
+		from = "origin/" + w.Branch
+	}
+	if _, err := gitx.Run(ctx, w.Clean, "checkout", "--quiet", "-B", w.Branch, from); err != nil {
+		return nil, err
+	}
+	raw, err := gitx.Run(ctx, w.Clean, "show", "origin/"+base+":"+ConfigPath)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s 브랜치에 %s 파일이 없습니다", ErrConfig, base, ConfigPath)
+	}
+	var cfg repoConfig
+	dec := yaml.NewDecoder(strings.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&cfg); err != nil {
+		return nil, fmt.Errorf("%w: %s: %v", ErrConfig, ConfigPath, err)
+	}
+	if len(cfg.Verify) == 0 {
+		return nil, fmt.Errorf("%w: %s의 verify가 비어 있습니다", ErrConfig, ConfigPath)
+	}
+	for _, c := range cfg.Checks {
+		if c.Name == "" || c.Run == "" {
+			return nil, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
+		}
+	}
+	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
+	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
+
+	if err := copyTree(w.Clean, w.Tree); err != nil {
+		return nil, err
+	}
+	// 에이전트가 자기 변경을 git으로 볼 수 있게 사본에 새 저장소를 만든다. 이 뒤로 이 프로그램은 사본에서 git을 돌리지 않는다.
+	for _, args := range [][]string{
+		{"init", "--quiet", "-b", w.Branch},
+		{"add", "-A"},
+		{"-c", "user.name=devloop", "-c", "user.email=devloop@localhost", "commit", "--quiet", "--allow-empty", "-m", "base"},
+	} {
+		if _, err := gitx.Run(ctx, w.Tree, args...); err != nil {
+			return nil, err
+		}
+	}
+	return w, nil
+}
+
+// copyTree는 src의 파일을 dst로 복사한다. 최상위 .git은 빼고, 심볼릭 링크는 따라가지 않고 링크 그대로 옮긴다.
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		if rel == ".git" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		target := filepath.Join(dst, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(target, 0o755)
+		case info.Mode()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		case info.Mode().IsRegular():
+			return copyFile(p, target, info.Mode().Perm())
+		default:
+			return nil // 소켓·장치 파일 등은 옮기지 않는다
+		}
+	})
+}
+
+func copyFile(src, dst string, perm fs.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	return errors.Join(copyErr, out.Close())
+}
+
+// Collect는 사본의 지금 상태를 Clean으로 가져와 스테이징하고, base 이후의 diff와 바뀐 파일 목록을 돌려준다.
+// changed는 작업 브랜치의 마지막 커밋 뒤로 바뀐 것이 있는지다.
+func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, changed bool, err error) {
+	entries, err := os.ReadDir(w.Clean)
+	if err != nil {
+		return "", nil, false, err
+	}
+	for _, e := range entries {
+		if e.Name() == ".git" {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(w.Clean, e.Name())); err != nil {
+			return "", nil, false, err
+		}
+	}
+	if err := copyTree(w.Tree, w.Clean); err != nil {
+		return "", nil, false, err
+	}
+	if _, err := gitx.Run(ctx, w.Clean, "add", "-A"); err != nil {
+		return "", nil, false, err
+	}
+	if diff, err = gitx.Run(ctx, w.Clean, "diff", "--cached", "origin/"+w.Base); err != nil {
+		return "", nil, false, err
+	}
+	// -z 없이는 git이 ASCII가 아닌 경로를 따옴표와 8진수로 바꿔 적어서 보호 경로와 비교할 수 없다.
+	names, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--name-only", "-z", "origin/"+w.Base)
+	if err != nil {
+		return "", nil, false, err
+	}
+	for _, name := range strings.Split(names, "\x00") {
+		if name != "" {
+			files = append(files, name)
+		}
+	}
+	staged, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--name-only", "HEAD")
+	if err != nil {
+		return "", nil, false, err
+	}
+	return diff, files, staged != "", nil
+}
+
+// ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다.
+// 규칙이 "/"로 끝나면 그 폴더 아래 전부, 아니면 경로 전체에 대한 glob이다.
+func (w *Workspace) ProtectedChanges(files []string) []string {
+	var hit []string
+	for _, f := range files {
+		for _, rule := range w.Protected {
+			if strings.HasSuffix(rule, "/") {
+				if strings.HasPrefix(f, rule) {
+					hit = append(hit, f)
+					break
+				}
+				continue
+			}
+			if ok, err := path.Match(rule, f); err == nil && ok {
+				hit = append(hit, f)
+				break
+			}
+		}
+	}
+	return hit
+}
+
+// runAll은 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 실패하면 그 명령의 출력을, 모두 통과하면 전체 출력을 돌려준다.
+func (w *Workspace) runAll(ctx context.Context, phase runner.Phase, commands []string) (ok bool, failed, output string, err error) {
+	var all strings.Builder
+	for _, command := range commands {
+		out, exit, err := w.Runner.Run(ctx, w.Tree, phase, []string{"sh", "-c", command}, "")
+		if err != nil {
+			return false, command, out, fmt.Errorf("명령 `%s` 실행: %w", command, err)
+		}
+		if exit != 0 {
+			return false, command, out, nil
+		}
+		fmt.Fprintf(&all, "$ %s\n%s", command, out)
+	}
+	return true, "", all.String(), nil
+}
+
+// RunCheck는 점검 하나를 돌린다. 바깥 접속이 필요한 점검만 네트워크가 열린 단계로 돌린다.
+func (w *Workspace) RunCheck(ctx context.Context, c Check) (ok bool, output string, err error) {
+	phase := runner.PhaseVerify
+	if c.Network {
+		phase = runner.PhaseSetup
+	}
+	ok, _, output, err = w.runAll(ctx, phase, []string{c.Run})
+	return ok, output, err
+}
+
+// RunSetup은 준비 명령(의존성 받기 등)을 돌린다. 이 단계에서만 네트워크가 열린다.
+func (w *Workspace) RunSetup(ctx context.Context) (ok bool, failed, output string, err error) {
+	return w.runAll(ctx, runner.PhaseSetup, w.Setup)
+}
+
+// RunVerify는 검증 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 통과 여부는 이 프로그램이 받은 종료 코드로만 정한다.
+func (w *Workspace) RunVerify(ctx context.Context) (ok bool, failed, output string, err error) {
+	return w.runAll(ctx, runner.PhaseVerify, w.Verify)
+}
+
+// CommitAndPush는 스테이징된 변경을 커밋해 원격에 작업 브랜치로 올린다.
+func (w *Workspace) CommitAndPush(ctx context.Context, message string) error {
+	if _, err := gitx.Run(ctx, w.Clean, "commit", "--quiet", "-m", message); err != nil {
+		return err
+	}
+	_, err := gitx.Run(ctx, w.Clean, "push", "--quiet", "origin", w.Branch)
+	return err
+}

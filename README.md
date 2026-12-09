@@ -1,0 +1,155 @@
+# devloop
+
+일감을 받아 코딩 에이전트에게 구현시키고, 대상 레포가 정한 검증을 직접 돌려 통과한 것만 검토 요청으로 올리는 도구다. 병합은 사람이 한다.
+
+규칙 파일(AGENTS.md)이 에이전트에게 하는 부탁이라면, 이 도구는 강제다. 검증은 에이전트의 말이 아니라 종료 코드로 판정하고, 판정 기준과 CI 설정을 에이전트가 바꾸면 멈추고, 에이전트는 토큰이 없는 컨테이너에서 돈다.
+
+동작 규칙은 [SPEC.md](SPEC.md)에 있다.
+
+## 빌드와 검사
+
+```sh
+go build -o bin/devloop ./cmd/devloop
+gofmt -l . && go vet ./... && golangci-lint run ./... && go test ./...
+```
+
+## 쓰는 법
+
+대상 레포의 기본 브랜치에 `.devloop.yaml`을 둔다.
+
+```yaml
+setup:
+  - go mod download
+verify:
+  - go vet ./...
+  - go test ./...
+```
+
+devloop을 돌릴 폴더에 `devloop.yaml`을 둔다.
+
+```yaml
+repo: {url: git@github.com:me/app.git, base: main}
+
+tracker:
+  kind: github            # localmd | github
+  owner: me
+  repo: app
+  ready_label: ready
+  allowed_authors: [me]   # github에서는 필수
+publisher: {kind: github} # local | github
+notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | webhook
+
+sandbox:
+  kind: docker            # docker | host (host는 격리 없음)
+  image: devloop-agent    # 에이전트 명령과 빌드 도구가 든 이미지 (아래 「이미지」)
+  memory: 4g
+  cpus: "2"
+  agent_allow: [api.anthropic.com]   # 에이전트는 이 호스트로만 나간다
+  proxy_image: devloop-proxy
+  agent_env: [ANTHROPIC_API_KEY]
+
+agent:
+  command: ["claude", "-p", "--dangerously-skip-permissions"]  # 권한 확인을 끈다. 컨테이너 안이라서 쓴다
+reviewer:
+  command: ["claude", "-p"]
+memory: {dir: ../wiki/norms, max_bytes: 8000}
+limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2}
+```
+
+GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
+
+```sh
+devloop list        # 준비된 일감 (읽기만)
+devloop run 42      # 일감 하나
+devloop poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 준비된 일감을 우선순위 순으로
+devloop scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
+devloop stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율
+```
+
+### 레포 여러 개
+
+레포마다 폴더를 하나씩 두고 그 안에 `devloop.yaml`을 둔다. `-C`로 한 번에 돌린다. 상태(`.devloop/`)는 폴더마다 따로다.
+
+```
+projects/
+  app-server/devloop.yaml
+  app-web/devloop.yaml
+```
+
+```sh
+devloop -C projects poll
+devloop -C projects scout
+devloop -C projects stats
+```
+
+주기적으로 돌리려면 cron에 건다. 같은 폴더로 둘이 겹치면 뒤의 것이 거절되므로 겹쳐도 안전하다.
+
+```
+*/10 * * * *  cd ~/devloop-projects && devloop -C . poll  >> poll.log 2>&1
+0 7 * * 1     cd ~/devloop-projects && devloop -C . scout >> scout.log 2>&1
+```
+
+### PR에서 고쳐 달라고 하기
+
+GitHub에서 PR에 "Request changes" 리뷰를 내면 다음 `poll`이 같은 브랜치에서 고쳐 커밋을 하나 더 올린다. `allowed_authors`에 있는 사람의 수정 요청만 받는다. 의견만 남긴 리뷰는 무시한다.
+
+### 점검으로 일감 만들기
+
+대상 레포의 `.devloop.yaml`에 `checks`를 적으면 `scout`가 실패한 점검을 일감으로 만든다. 만든 일감은 `draft`라서 접수 레이블을 붙이기 전에는 돌지 않는다.
+
+```yaml
+checks:
+  - name: 의존성 새 버전
+    run: ./gradlew --no-daemon dependencyUpdates --fail-on-outdated
+    network: true
+```
+
+### 이미지
+
+```sh
+docker build -t devloop-proxy images/proxy
+docker build -t devloop-agent images/agent                              # Claude Code + git
+docker build -t devloop-agent --build-arg JAVA=17 images/agent          # + JDK 17
+docker build -t devloop-agent --build-arg GO_VERSION=1.24.4 images/agent
+```
+
+일감 본문에는 `## 완료 조건` 절과 목록 항목이 있어야 한다. 없으면 접수하지 않고 사유를 코멘트로 남긴다.
+
+### 로컬 md 일감
+
+`tracker: {kind: localmd, dir: tasks}`로 두면 `tasks/<ID>.md`가 일감이다.
+
+```markdown
+---
+title: 로그인 실패 메시지 고치기
+status: ready
+priority: high
+blocked_by: [T-1]
+---
+설명
+
+## 완료 조건
+
+- 비밀번호가 틀리면 401과 `invalid_credentials`를 돌려준다
+```
+
+## 상태 폴더
+
+`devloop.yaml` 옆 `.devloop/`에 저널(`journal.db`), 잠금, 작업 폴더가 생긴다. 저널은 SQLite 파일이라 `sqlite3 .devloop/journal.db 'select * from steps'`로 볼 수 있다.
+
+## 확인한 것과 못 한 것
+
+확인함 (2026-12-08)
+- 정적 분석과 테스트: `gofmt`, `go vet`, `golangci-lint` 0건, `go test ./...` 통과.
+- Docker 격리로 끝까지 실행(alpine 이미지, 로컬 md 일감): 준비 단계만 네트워크가 열림, 검증 단계는 네트워크 닫힘·루트 아님·Docker 소켓 없음, 에이전트에 호스트 환경변수와 홈 폴더가 안 보임.
+- 실행 중 Ctrl-C → 컨테이너가 남지 않음 → 다음 `poll`이 이어 감. 동시에 둘 띄우면 두 번째가 거절됨.
+- 위키 레포(devwiki) 사본을 대상으로 실행(격리 없이): 정상 페이지 추가는 올라가고, `norms/`를 바꾸면 보호 경로로 멈추고, 검사기가 실패하면 시도를 다 쓴 뒤 멈춤. 이때 한글 경로가 보호 경로 비교에서 빠지는 결함을 찾아 고쳤다.
+
+- 네트워크 허용 목록(curl 이미지): 허용한 호스트는 통과, 다른 호스트는 프록시가 거절, 프록시를 거치지 않은 직접 접속은 실패. 실행 뒤 프록시 컨테이너와 네트워크가 남지 않음.
+- 에이전트 이미지 빌드(1.11GB). 컨테이너 안에서 루트가 아닌 사용자로 Claude Code 2.1.337이 뜨고, 키가 없으면 "Not logged in"으로 끝남.
+- 프로젝트 두 개를 `-C`로 실행: `poll`, `scout`(실패한 점검이 draft 일감 하나로, 다시 돌려도 중복 없음, draft는 `poll`이 건드리지 않음, `ready`로 올리면 처리), 로컬 수정 요청 파일로 재작업(같은 브랜치에 커밋 하나 추가, 같은 요청을 두 번 반영하지 않음).
+
+못 함
+- 실제 코딩 에이전트로 일감을 끝까지 돌리는 것. API 키가 필요하다. `claude -p`가 환경변수의 키와 프록시 환경변수로 동작하는지도 이때 확인해야 한다.
+- 실제 GitHub 호출. 어댑터는 가짜 HTTP 서버로만 시험했다.
+- Spring·Rust·프런트 레포를 대상으로 한 실행.

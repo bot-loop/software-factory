@@ -1,0 +1,558 @@
+// Package pipeline은 일감 하나를 접수부터 검토 요청까지 처리하는 흐름이다.
+// 바깥 도구는 core의 역할로만 부른다.
+package pipeline
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"devloop/internal/core"
+	"devloop/internal/journal"
+	"devloop/internal/runner"
+	"devloop/internal/workspace"
+)
+
+// Reporter는 같은 일감에 같은 사유를 두 번 알리지 않게 한다 (폴링할 때마다 코멘트가 쌓이지 않도록).
+type Reporter interface {
+	FirstTime(taskID, reason string) (bool, error)
+}
+
+// Deps는 흐름이 쓰는 바깥 역할과 설정이다.
+type Deps struct {
+	Tracker   core.Tracker
+	Publisher core.Publisher
+	Notifier  core.Notifier
+	Agent     core.Agent
+	Reviewer  core.Agent  // nil이면 리뷰 단계를 건너뛴다
+	Memory    core.Memory // nil이면 문맥 없이 돈다
+	Reported  Reporter
+	Journal   *journal.Journal
+	Runner    runner.Runner // 준비·검증 명령을 실행할 곳
+
+	RepoURL        string
+	Base           string
+	WorkRoot       string
+	MaxAttempts    int
+	MaxDuration    time.Duration // 구현 한 번의 시간 상한. 0이면 없음
+	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
+	Now            func() time.Time
+	Logf           func(format string, args ...any)
+}
+
+// Result는 실행 한 번의 결과다.
+type Result struct {
+	Outcome  string
+	Attempts int
+	URL      string
+	Detail   string
+}
+
+const outputTail = 4000
+
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return "…" + s[len(s)-n:]
+}
+
+const (
+	headSkipped  = "작업하지 않음"
+	headWaiting  = "대기"
+	headEscalate = "사람 확인 필요"
+	headBlocked  = "요구사항 확인 필요"
+	headFailed   = "실패"
+)
+
+// Run은 준비된 일감 하나를 처리한다.
+func Run(ctx context.Context, d Deps, taskID string) (Result, error) {
+	task, err := d.Tracker.Get(ctx, taskID)
+	if err != nil {
+		return Result{}, err
+	}
+	if task.Status != core.StatusReady {
+		return Result{}, fmt.Errorf("일감 %s의 상태가 %s입니다 (ready만 시작)", task.ID, task.Status)
+	}
+	task = visible(task)
+
+	if len(d.AllowedAuthors) > 0 && !slices.Contains(d.AllowedAuthors, task.Author) {
+		detail := fmt.Sprintf("작성자 %q가 허용 목록에 없습니다.", task.Author)
+		return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, headSkipped, detail), nil
+	}
+	if problem := SpecProblem(task.Body); problem != "" {
+		return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, headSkipped, problem), nil
+	}
+	waiting, err := d.unfinishedBlockers(ctx, task)
+	if err != nil {
+		return Result{}, err
+	}
+	if len(waiting) > 0 {
+		detail := "선행 일감이 끝나지 않았습니다: " + strings.Join(waiting, ", ")
+		return d.stop(ctx, task, 0, 0, core.OutcomeWaiting, headWaiting, detail), nil
+	}
+
+	if err := d.Tracker.SetStatus(ctx, task.ID, core.StatusInProgress); err != nil {
+		return Result{}, err
+	}
+	return d.start(ctx, task, "")
+}
+
+// visible은 일감에서 사람 눈에 안 보이는 글을 지운다. 관문과 지시가 사람이 본 것과 같은 글을 보게 한다.
+func visible(task core.Task) core.Task {
+	task.Title, task.Body = Sanitize(task.Title), Sanitize(task.Body)
+	return task
+}
+
+func (d Deps) unfinishedBlockers(ctx context.Context, task core.Task) ([]string, error) {
+	var waiting []string
+	for _, id := range task.BlockedBy {
+		blocker, err := d.Tracker.Get(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("선행 일감 %s 조회: %w", id, err)
+		}
+		if blocker.Status != core.StatusDone {
+			waiting = append(waiting, id)
+		}
+	}
+	return waiting, nil
+}
+
+// start는 접수한 일감의 실행을 열고 끝까지 간다. human이 있으면 이미 올린 브랜치에서 이어 가는 재작업이다.
+// ctx가 끊기면(사람이 멈춤) 실행을 닫지 않고 둔다. 다음에 Resume이 이어 간다.
+func (d Deps) start(ctx context.Context, task core.Task, human string) (Result, error) {
+	run, err := d.Journal.Start(task.ID, task.Title, d.Now())
+	if err != nil {
+		return Result{}, fmt.Errorf("저널: %w", err)
+	}
+	d.step(run, 0, journal.StepAccept, d.Now(), true, "")
+
+	workCtx, cancel := ctx, context.CancelFunc(func() {})
+	if d.MaxDuration > 0 {
+		workCtx, cancel = context.WithTimeout(ctx, d.MaxDuration)
+	}
+	defer cancel()
+	w, err := d.implement(workCtx, task, run, human)
+	switch {
+	case err == nil && w.outcome == "":
+		return d.publish(ctx, task, run, w, human != "")
+	case err == nil:
+		return d.stop(ctx, task, run, w.attempts, w.outcome, w.headline, w.detail), nil
+	case ctx.Err() != nil:
+		return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
+	case errors.Is(workCtx.Err(), context.DeadlineExceeded):
+		detail := fmt.Sprintf("시간 상한 %s을 넘겨 멈췄습니다.", d.MaxDuration)
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, headEscalate, detail), nil
+	default:
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error()), err
+	}
+}
+
+// work는 구현 단계의 결과다. outcome이 비어 있으면 올릴 변경이 Clean에 스테이징돼 있다.
+type work struct {
+	attempts int
+	outcome  string
+	headline string
+	detail   string
+	ws       *workspace.Workspace
+	body     string // 검토 요청 본문
+}
+
+func halted(attempts int, outcome, headline, detail string) work {
+	return work{attempts: attempts, outcome: outcome, headline: headline, detail: detail}
+}
+
+func (d Deps) implement(ctx context.Context, task core.Task, run int64, human string) (work, error) {
+	ws, err := workspace.Prepare(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot, task.ID, human != "")
+	if errors.Is(err, workspace.ErrConfig) {
+		return halted(0, core.OutcomeEscalated, headEscalate, err.Error()), nil
+	}
+	if err != nil {
+		return work{}, err
+	}
+	if len(ws.Setup) > 0 {
+		started := d.Now()
+		ok, failed, output, err := ws.RunSetup(ctx)
+		if err != nil {
+			return work{}, err
+		}
+		d.step(run, 0, journal.StepSetup, started, ok, failed)
+		if !ok {
+			detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
+			return halted(0, core.OutcomeEscalated, headEscalate, detail), nil
+		}
+	}
+	memo := ""
+	if d.Memory != nil {
+		if memo, err = d.Memory.Context(ctx, task); err != nil {
+			return work{}, fmt.Errorf("문맥 읽기: %w", err)
+		}
+	}
+
+	feedback := ""
+	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
+		d.Logf("%s 구현 %d/%d", task.ID, attempt, d.MaxAttempts)
+		started := d.Now()
+		answer, err := d.Agent.Run(ctx, ws.Tree, ImplementPrompt(task, memo, human, feedback, ws.Protected))
+		if err != nil {
+			d.step(run, attempt, journal.StepAgent, started, false, err.Error())
+			return work{attempts: attempt}, fmt.Errorf("구현 에이전트: %w", err)
+		}
+		d.step(run, attempt, journal.StepAgent, started, true, "")
+		if reason, blocked := BlockedReason(answer); blocked {
+			return halted(attempt, core.OutcomeBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil
+		}
+		diff, files, changed, err := ws.Collect(ctx)
+		if err != nil {
+			return work{attempts: attempt}, err
+		}
+		if !changed {
+			return halted(attempt, core.OutcomeNoChange, "변경 없음", "에이전트가 파일을 바꾸지 않았습니다. 일감 설명을 보완해 주세요."), nil
+		}
+		if hit := ws.ProtectedChanges(files); len(hit) > 0 {
+			detail := "에이전트가 보호 경로를 바꿔서 멈췄습니다. 이 경로는 사람이 직접 고칩니다: " + strings.Join(hit, ", ")
+			return halted(attempt, core.OutcomeEscalated, headEscalate, detail), nil
+		}
+
+		started = d.Now()
+		ok, failed, output, err := ws.RunVerify(ctx)
+		if err != nil {
+			return work{attempts: attempt}, err
+		}
+		d.step(run, attempt, journal.StepVerify, started, ok, failed)
+		if !ok {
+			feedback = fmt.Sprintf("검증 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
+			continue
+		}
+
+		tests := CountTestChanges(diff)
+		if d.Reviewer != nil {
+			started = d.Now()
+			answer, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), tests.Summary()))
+			if err != nil {
+				d.step(run, attempt, journal.StepReview, started, false, err.Error())
+				return work{attempts: attempt}, fmt.Errorf("리뷰 에이전트: %w", err)
+			}
+			review, err := ParseReview(answer)
+			if err != nil {
+				d.step(run, attempt, journal.StepReview, started, false, err.Error())
+				return work{attempts: attempt}, err
+			}
+			issues := strings.Join(review.Issues, "\n- ")
+			d.step(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues)
+			if review.Verdict == VerdictRequestChanges {
+				feedback = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues
+				continue
+			}
+		}
+		return work{attempts: attempt, ws: ws, body: d.changeBody(task, attempt, tests)}, nil
+	}
+	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, feedback)
+	return halted(d.MaxAttempts, core.OutcomeEscalated, headEscalate, detail), nil
+}
+
+func (d Deps) changeBody(task core.Task, attempt int, tests TestChange) string {
+	body := fmt.Sprintf("일감 %s를 구현했습니다 (시도 %d회, 검증 통과).\n\n테스트 변경: %s", task.ID, attempt, tests.Summary())
+	if tests.Weakened() {
+		body += "\n\n**주의: 테스트가 약해졌을 수 있습니다. 병합 전에 테스트 변경을 직접 확인해 주세요.**"
+	}
+	if d.Reviewer == nil {
+		body += "\n\nAI 리뷰는 설정되지 않아 건너뛰었습니다."
+	}
+	return body
+}
+
+// publish는 스테이징된 변경을 올리고 검토 요청까지 연다.
+func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, rework bool) (Result, error) {
+	started := d.Now()
+	if err := w.ws.CommitAndPush(ctx, fmt.Sprintf("%s\n\nTask: %s", task.Title, task.ID)); err != nil {
+		d.step(run, w.attempts, journal.StepPush, started, false, err.Error())
+		if ctx.Err() != nil {
+			return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
+		}
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error()), err
+	}
+	if err := d.Journal.Step(run, w.attempts, journal.StepPush, true, w.body, started, d.Now()); err != nil {
+		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
+	}
+	note := noteOpened
+	if rework {
+		note = noteReworked
+	}
+	return d.afterPush(ctx, task, run, w.attempts, w.body, note)
+}
+
+const (
+	noteOpened   = "검토 요청을 올렸습니다: "
+	noteReworked = "검토에서 나온 수정 요청을 반영해 다시 올렸습니다: "
+)
+
+// afterPush는 브랜치를 올린 뒤의 단계다. 여기서 오류가 나면 실행을 닫지 않고 둔다.
+// 이미 끝낸 단계는 저널에 있으므로, Resume이 남은 단계부터 이어 간다.
+func (d Deps) afterPush(ctx context.Context, task core.Task, run int64, attempts int, body, note string) (Result, error) {
+	res := Result{Attempts: attempts}
+	url, err := d.once(run, attempts, journal.StepOpenCR, func() (string, error) {
+		return d.Publisher.Open(ctx, core.ChangeRequest{
+			TaskID: task.ID, Branch: workspace.BranchFor(task.ID), Base: d.Base,
+			Title: task.Title, Body: body, Milestone: task.Milestone,
+		})
+	})
+	if err != nil {
+		return res, fmt.Errorf("검토 요청 열기: %w", err)
+	}
+	if _, err := d.once(run, attempts, journal.StepComment, func() (string, error) {
+		return "", d.Tracker.Comment(ctx, task.ID, note+url)
+	}); err != nil {
+		return res, err
+	}
+	if _, err := d.once(run, attempts, journal.StepSetReview, func() (string, error) {
+		return "", d.Tracker.SetStatus(ctx, task.ID, core.StatusReview)
+	}); err != nil {
+		return res, err
+	}
+	if err := d.Journal.Finish(run, core.OutcomePublished, attempts, url, "", d.Now()); err != nil {
+		return res, fmt.Errorf("저널: %w", err)
+	}
+	d.notify(ctx, fmt.Sprintf("[완료] %s %s\n%s", task.ID, task.Title, url))
+	d.record(ctx, task, core.OutcomePublished, attempts, url, nil)
+	return Result{Outcome: core.OutcomePublished, Attempts: attempts, URL: url}, nil
+}
+
+// once는 이 실행에서 아직 성공한 적 없는 단계만 실행한다. 이미 했으면 그때 남긴 값을 돌려준다.
+// 성공을 저널에 적지 못하면 오류다: 적지 못한 단계는 다음에 또 실행되기 때문이다.
+func (d Deps) once(run int64, attempt int, name string, fn func() (string, error)) (string, error) {
+	prev, done, err := d.Journal.Done(run, name)
+	if err != nil {
+		return "", fmt.Errorf("저널: %w", err)
+	}
+	if done {
+		return prev.Detail, nil
+	}
+	started := d.Now()
+	detail, err := fn()
+	if err != nil {
+		d.step(run, attempt, name, started, false, err.Error())
+		return "", err
+	}
+	if err := d.Journal.Step(run, attempt, name, true, detail, started, d.Now()); err != nil {
+		return "", fmt.Errorf("저널: %w", err)
+	}
+	return detail, nil
+}
+
+// step은 판정에 쓰지 않는 단계 기록을 남긴다. 적지 못하면 로그로 알린다.
+func (d Deps) step(run int64, attempt int, name string, started time.Time, ok bool, detail string) {
+	if err := d.Journal.Step(run, attempt, name, ok, detail, started, d.Now()); err != nil {
+		d.Logf("저널에 %s 단계를 적지 못함: %v", name, err)
+	}
+}
+
+// Resume은 닫히지 않은 실행을 이어 간다. 브랜치를 올린 실행은 남은 단계만 하고,
+// 올리기 전에 멈춘 실행은 닫은 뒤 일감이 아직 진행 중이면 처음부터 다시 한다.
+func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
+	runs, err := d.Journal.Unfinished()
+	if err != nil {
+		return nil, fmt.Errorf("저널: %w", err)
+	}
+	results := map[string]Result{}
+	for _, r := range runs {
+		task, err := d.Tracker.Get(ctx, r.TaskID)
+		if err != nil {
+			d.Logf("%s 이어 가기 실패: %v", r.TaskID, err)
+			continue
+		}
+		task = visible(task)
+		push, pushed, err := d.Journal.Done(r.ID, journal.StepPush)
+		if err != nil {
+			return results, fmt.Errorf("저널: %w", err)
+		}
+		var res Result
+		switch {
+		case pushed:
+			d.Logf("%s 올린 뒤 단계부터 이어 감", task.ID)
+			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened)
+		default:
+			if err := d.Journal.Finish(r.ID, core.OutcomeInterrupted, 0, "", "", d.Now()); err != nil {
+				return results, fmt.Errorf("저널: %w", err)
+			}
+			if task.Status != core.StatusInProgress {
+				continue
+			}
+			d.Logf("%s 처음부터 다시 함", task.ID)
+			res, err = d.start(ctx, task, "")
+		}
+		if err != nil {
+			d.Logf("%s 실패: %v", task.ID, err)
+		}
+		results[task.ID] = res
+	}
+	return results, nil
+}
+
+// Rework는 검토 중인 일감의 검토 요청에 사람이 수정을 요청했으면, 올려 둔 브랜치에서 이어서 고쳐 다시 올린다.
+// 그 일감의 마지막 실행이 시작된 뒤에 나온 요청만 본다. 일감 상태는 review 그대로다.
+func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
+	tasks, err := d.Tracker.ListReview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	results := map[string]Result{}
+	for _, task := range tasks {
+		since, err := d.Journal.LastHandled(task.ID)
+		if err != nil {
+			return results, fmt.Errorf("저널: %w", err)
+		}
+		items, err := d.Publisher.ChangesRequested(ctx, task.ID, workspace.BranchFor(task.ID), since)
+		if err != nil {
+			d.Logf("%s 수정 요청 조회 실패: %v", task.ID, err)
+			continue
+		}
+		if len(items) == 0 {
+			continue
+		}
+		d.Logf("%s 수정 요청 %d건 반영", task.ID, len(items))
+		res, err := d.start(ctx, visible(task), FormatFeedback(items))
+		if err != nil {
+			d.Logf("%s 실패: %v", task.ID, err)
+		}
+		results[task.ID] = res
+	}
+	return results, nil
+}
+
+// CheckResult는 점검 하나의 결과다. 실패했으면 TaskID가 그 일감이고, Created는 이번에 새로 만들었는지다.
+type CheckResult struct {
+	Name    string
+	Passed  bool
+	TaskID  string
+	Created bool
+}
+
+const scoutWorkID = "scout"
+
+// Scout는 대상 레포가 정한 점검을 base에서 돌리고, 실패한 점검마다 draft 일감을 만든다.
+// 같은 점검의 일감이 이미 열려 있으면 또 만들지 않는다. 맡길지는 사람이 정한다.
+func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
+	ws, err := workspace.Prepare(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot, scoutWorkID, false)
+	if err != nil {
+		return nil, err
+	}
+	if len(ws.Checks) == 0 {
+		return nil, nil
+	}
+	if ok, failed, output, err := ws.RunSetup(ctx); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, fmt.Errorf("준비 명령 `%s` 실패: %s", failed, tail(output, outputTail))
+	}
+	var results []CheckResult
+	for _, c := range ws.Checks {
+		ok, output, err := ws.RunCheck(ctx, c)
+		if err != nil {
+			return results, err
+		}
+		res := CheckResult{Name: c.Name, Passed: ok}
+		if !ok {
+			body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
+				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run)
+			if res.TaskID, res.Created, err = d.Tracker.Create(ctx, "[점검] "+c.Name, body); err != nil {
+				return results, fmt.Errorf("점검 %s의 일감 만들기: %w", c.Name, err)
+			}
+			if res.Created {
+				d.notify(ctx, fmt.Sprintf("[점검 실패] %s → 일감 %s (draft)", c.Name, res.TaskID))
+			}
+		}
+		results = append(results, res)
+	}
+	return results, nil
+}
+
+// stop은 흐름을 멈추는 결과를 일감·알림·기억·저널에 남긴다. 알림과 기억이 실패해도 결과는 그대로다.
+// 접수하지 않은 일감(run 0)은 폴링할 때마다 다시 보게 되므로 같은 사유를 한 번만 알린다.
+func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int, outcome, headline, detail string) Result {
+	res := Result{Outcome: outcome, Attempts: attempts, Detail: detail}
+	if run == 0 {
+		first, err := d.Reported.FirstTime(task.ID, headline+": "+detail)
+		if err != nil {
+			d.Logf("%s 알림 기록 실패: %v", task.ID, err)
+		}
+		if !first {
+			return res
+		}
+	} else if err := d.Journal.Finish(run, outcome, attempts, "", detail, d.Now()); err != nil {
+		d.Logf("%s 저널 닫기 실패: %v", task.ID, err)
+	}
+	if err := d.Tracker.Comment(ctx, task.ID, headline+"\n\n"+detail); err != nil {
+		d.Logf("%s 코멘트 실패: %v", task.ID, err)
+	}
+	if outcome != core.OutcomeWaiting {
+		d.notify(ctx, fmt.Sprintf("[%s] %s %s\n%s", headline, task.ID, task.Title, tail(detail, 1000)))
+	}
+	d.record(ctx, task, outcome, attempts, "", []string{detail})
+	return res
+}
+
+func (d Deps) notify(ctx context.Context, msg string) {
+	if err := d.Notifier.Notify(ctx, msg); err != nil {
+		d.Logf("알림 실패: %v", err)
+	}
+}
+
+func (d Deps) record(ctx context.Context, task core.Task, outcome string, attempts int, url string, notes []string) {
+	if d.Memory == nil {
+		return
+	}
+	err := d.Memory.Record(ctx, core.RunRecord{
+		TaskID: task.ID, Title: task.Title, Outcome: outcome,
+		Attempts: attempts, Notes: notes, URL: url, At: d.Now(),
+	})
+	if err != nil {
+		d.Logf("%s 기억 기록 실패: %v", task.ID, err)
+	}
+}
+
+// Poll은 먼저 멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영한 뒤,
+// 준비된 일감을 우선순위 순으로 limit개까지 차례로 처리한다 (limit 0은 제한 없음).
+// 접수하지 않은 일감(작업하지 않음·대기)은 개수에 세지 않는다.
+func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
+	results, err := Resume(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	reworked, err := Rework(ctx, d)
+	for id, res := range reworked {
+		results[id] = res
+	}
+	if err != nil {
+		return results, err
+	}
+	tasks, err := d.Tracker.ListReady(ctx)
+	if err != nil {
+		return results, err
+	}
+	sort.SliceStable(tasks, func(i, j int) bool {
+		if tasks[i].Priority != tasks[j].Priority {
+			return tasks[i].Priority < tasks[j].Priority
+		}
+		return tasks[i].ID < tasks[j].ID
+	})
+	started := len(results)
+	for _, task := range tasks {
+		if limit > 0 && started >= limit {
+			break
+		}
+		res, err := Run(ctx, d, task.ID)
+		if err != nil {
+			d.Logf("%s 실패: %v", task.ID, err)
+		}
+		results[task.ID] = res
+		if res.Outcome != core.OutcomeSkipped && res.Outcome != core.OutcomeWaiting {
+			started++
+		}
+	}
+	return results, nil
+}

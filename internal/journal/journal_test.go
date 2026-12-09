@@ -1,0 +1,75 @@
+package journal
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestJournal_ResumePointAndStats(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	done, err := j.Start("T-1", "끝난 일감", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := j.Start("T-2", "멈춘 일감", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := []struct {
+		run     int64
+		attempt int
+		name    string
+		ok      bool
+		detail  string
+	}{
+		{done, 1, StepVerify, false, "go test"},
+		{done, 2, StepVerify, true, ""},
+		{done, 2, StepReview, true, ""},
+		{open, 1, StepVerify, true, ""},
+		{open, 1, StepPush, false, "네트워크 오류"},
+		{open, 1, StepPush, true, "본문"},
+	}
+	for _, s := range steps {
+		if err := j.Step(s.run, s.attempt, s.name, s.ok, s.detail, t0, t0.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Finish(done, "published", 2, "cr://1", "", t0.Add(90*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	j, err = Open(path) // 프로세스가 다시 뜬 상황
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	runs, err := j.Unfinished()
+	if err != nil || len(runs) != 1 || runs[0].ID != open || runs[0].TaskID != "T-2" {
+		t.Fatalf("끝나지 않은 실행 = %+v, 오류 = %v", runs, err)
+	}
+	if s, ok, err := j.Done(open, StepPush); err != nil || !ok || s.Detail != "본문" || s.Attempt != 1 {
+		t.Errorf("push 단계 = %+v %v %v", s, ok, err)
+	}
+	if _, ok, err := j.Done(open, StepOpenCR); err != nil || ok {
+		t.Errorf("하지 않은 단계가 끝난 것으로 나옴: %v %v", ok, err)
+	}
+	st, err := j.Stats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Unfinished != 1 || st.VerifyPassed != 2 || st.VerifyTotal != 3 || st.ReviewApproved != 1 || st.ReviewTotal != 1 {
+		t.Errorf("집계 = %+v", st)
+	}
+	if len(st.Outcomes) != 1 || st.Outcomes[0] != (OutcomeStat{Outcome: "published", Runs: 1, AvgAttempts: 2, AvgSeconds: 90}) {
+		t.Errorf("결과별 집계 = %+v", st.Outcomes)
+	}
+}

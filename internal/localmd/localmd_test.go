@@ -1,0 +1,175 @@
+package localmd
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"devloop/internal/core"
+)
+
+func fixedNow() time.Time { return time.Date(2026, 12, 8, 9, 30, 0, 0, time.UTC) }
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTracker_ReadsListsAndUpdates(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "T-1.md"), "---\ntitle: 첫 일감\npriority: high\nmilestone: v1\nblocked_by: [T-0]\n---\n본문\n\n## 완료 조건\n- 된다\n")
+	writeFile(t, filepath.Join(dir, "T-2.md"), "---\ntitle: 끝난 일감\nstatus: done\n---\n본문\n")
+	tr := Tracker{Dir: dir, Now: fixedNow}
+	ctx := context.Background()
+
+	task, err := tr.Get(ctx, "T-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != core.StatusReady || task.Priority != 2 || task.Milestone != "v1" || len(task.BlockedBy) != 1 {
+		t.Fatalf("일감 = %+v", task)
+	}
+	ready, err := tr.ListReady(ctx)
+	if err != nil || len(ready) != 1 || ready[0].ID != "T-1" {
+		t.Fatalf("준비된 일감 = %+v, 오류 = %v", ready, err)
+	}
+
+	if err := tr.SetStatus(ctx, "T-1", core.StatusInProgress); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.Comment(ctx, "T-1", "검토 요청을 올렸습니다"); err != nil {
+		t.Fatal(err)
+	}
+	task, err = tr.Get(ctx, "T-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != core.StatusInProgress || task.Title != "첫 일감" || task.Milestone != "v1" {
+		t.Errorf("고친 뒤 일감 = %+v", task)
+	}
+	if !strings.Contains(task.Body, "## 완료 조건\n- 된다") || !strings.Contains(task.Body, "## 코멘트 2026-12-08 09:30\n\n검토 요청을 올렸습니다") {
+		t.Errorf("본문이 보존되지 않았거나 코멘트가 없음:\n%s", task.Body)
+	}
+}
+
+func TestTracker_RejectsBadInput(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "bad.md"), "머리말 없음\n")
+	writeFile(t, filepath.Join(dir, "odd.md"), "---\ntitle: x\nstatus: 진행\n---\n")
+	writeFile(t, filepath.Join(dir, "typo.md"), "---\ntitel: x\n---\n")
+	tr := Tracker{Dir: dir, Now: fixedNow}
+	for _, id := range []string{"bad", "odd", "typo", "../etc/passwd", ""} {
+		if _, err := tr.Get(context.Background(), id); err == nil {
+			t.Errorf("Get(%q)가 오류 없이 통과", id)
+		}
+	}
+}
+
+func TestMemory_SelectsPagesByTitleAndRecordsRuns(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "Kafka.md"), "토픽 이름은 raw.<stream>.v1")
+	writeFile(t, filepath.Join(dir, "Trino.md"), "뷰는 스키마 SQL로 만든다")
+	m := Memory{Dir: dir}
+	ctx := context.Background()
+	task := core.Task{ID: "T-1", Title: "kafka 토픽 추가", Body: "수신 API에 종류를 더한다"}
+
+	got, err := m.Context(ctx, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "raw.<stream>.v1") || strings.Contains(got, "스키마 SQL") {
+		t.Errorf("문맥 = %q", got)
+	}
+
+	rec := core.RunRecord{TaskID: "T-1", Title: task.Title, Outcome: core.OutcomeEscalated, Attempts: 3, Notes: []string{"검증 실패: go test"}, At: fixedNow()}
+	if err := m.Record(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	got, err = m.Context(ctx, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "runs/T-1.md") || !strings.Contains(got, "검증 실패: go test") {
+		t.Errorf("지난 실행 기록이 문맥에 없음: %q", got)
+	}
+
+	small := Memory{Dir: dir, MaxBytes: 10}
+	if got, err := small.Context(ctx, task); err != nil || got != "" {
+		t.Errorf("상한을 넘는 페이지를 넣음: %q, %v", got, err)
+	}
+	if got, err := (Memory{Dir: filepath.Join(dir, "없음")}).Context(ctx, task); err != nil || got != "" {
+		t.Errorf("폴더가 없을 때 = %q, %v", got, err)
+	}
+}
+
+func TestPublisher_WritesRecord(t *testing.T) {
+	p := Publisher{Dir: filepath.Join(t.TempDir(), "changes")}
+	path, err := p.Open(context.Background(), core.ChangeRequest{TaskID: "T-1", Branch: "loop/T-1", Base: "main", Title: "제목", Body: "본문", Milestone: "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# 제목", "loop/T-1 → main", "마일스톤: v1", "본문"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("기록에 %q가 없음:\n%s", want, raw)
+		}
+	}
+}
+
+func TestTracker_CreateMakesDraftOnce(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "CHK-3.md"), "---\ntitle: 끝난 점검\nstatus: done\n---\n본문\n")
+	tr := Tracker{Dir: dir, Now: fixedNow}
+	ctx := context.Background()
+
+	id, created, err := tr.Create(ctx, "[점검] 의존성", "본문\n\n## 완료 조건\n- 된다")
+	if err != nil || id != "CHK-4" || !created {
+		t.Fatalf("id=%s created=%v err=%v", id, created, err)
+	}
+	task, err := tr.Get(ctx, id)
+	if err != nil || task.Status != core.StatusDraft || !strings.Contains(task.Body, "## 완료 조건") {
+		t.Fatalf("일감 = %+v, 오류 = %v", task, err)
+	}
+	if ready, _ := tr.ListReady(ctx); len(ready) != 0 {
+		t.Errorf("만든 일감이 바로 ready 목록에 나옴: %+v", ready)
+	}
+	if again, created, err := tr.Create(ctx, "[점검] 의존성", "다른 본문"); err != nil || created || again != id {
+		t.Errorf("같은 제목으로 또 만듦: %s %v %v", again, created, err)
+	}
+	if id, created, err := tr.Create(ctx, "끝난 점검", "본문"); err != nil || !created || id != "CHK-5" {
+		t.Errorf("끝난 일감과 제목이 같으면 새로 만들어야 함: %s %v %v", id, created, err)
+	}
+}
+
+func TestPublisher_ChangesRequestedReadsReviewFileNewerThanSince(t *testing.T) {
+	dir := t.TempDir()
+	p := Publisher{Dir: dir}
+	ctx := context.Background()
+	if got, err := p.ChangesRequested(ctx, "T-1", "", time.Time{}); err != nil || got != nil {
+		t.Fatalf("파일이 없는데 %+v %v", got, err)
+	}
+	path := filepath.Join(dir, "T-1.review.md")
+	writeFile(t, path, "이름을 바꿔 주세요\n")
+	written := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, written, written); err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.ChangesRequested(ctx, "T-1", "", written.Add(-time.Minute))
+	if err != nil || len(got) != 1 || got[0].Body != "이름을 바꿔 주세요" {
+		t.Fatalf("지적 = %+v, 오류 = %v", got, err)
+	}
+	if got, err := p.ChangesRequested(ctx, "T-1", "", written.Add(time.Minute)); err != nil || got != nil {
+		t.Errorf("이미 반영한 뒤인데 %+v %v", got, err)
+	}
+}

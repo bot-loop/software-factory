@@ -1,0 +1,132 @@
+// Package core는 파이프라인이 아는 값과 바깥 도구가 맞춰야 할 역할(인터페이스)을 정한다.
+// 파이프라인은 Jira·Linear·GitHub·Slack·Discord 같은 도구 이름을 모른다.
+package core
+
+import (
+	"context"
+	"strings"
+	"time"
+)
+
+// Status는 도구마다 다른 상태 모델을 줄인 다섯 단계다. 어댑터가 자기 도구의 상태와 잇는다.
+type Status string
+
+const (
+	StatusDraft      Status = "draft" // 사람이 아직 맡겨도 된다고 하지 않은 일감
+	StatusReady      Status = "ready"
+	StatusInProgress Status = "in_progress"
+	StatusReview     Status = "review"
+	StatusDone       Status = "done"
+)
+
+// Task는 일감 하나다. Body는 마크다운이다(다른 형식은 어댑터가 바꿔서 준다).
+type Task struct {
+	ID        string
+	Title     string
+	Body      string
+	Status    Status
+	Priority  int // PriorityRank 값. 작을수록 먼저
+	Milestone string
+	BlockedBy []string
+	URL       string
+	Author    string // 일감을 쓴 사람. 로컬 파일처럼 알 수 없으면 빈 값
+}
+
+// Tracker는 일감 창구다 (Jira, Linear, GitHub Issues, 로컬 md).
+type Tracker interface {
+	ListReady(ctx context.Context) ([]Task, error)
+	// ListReview는 검토 요청이 올라가 사람을 기다리는 일감이다.
+	ListReview(ctx context.Context) ([]Task, error)
+	// Create는 draft 일감을 만든다. 끝나지 않은 일감 중 제목이 같은 것이 있으면 만들지 않고 그 ID를 돌려준다.
+	Create(ctx context.Context, title, body string) (id string, created bool, err error)
+	Get(ctx context.Context, id string) (Task, error)
+	SetStatus(ctx context.Context, id string, s Status) error
+	Comment(ctx context.Context, id, body string) error
+}
+
+// ChangeRequest는 올린 브랜치를 검토 요청으로 여는 데 필요한 값이다.
+type ChangeRequest struct {
+	TaskID    string
+	Branch    string
+	Base      string
+	Title     string
+	Body      string
+	Milestone string
+}
+
+// Feedback은 사람이 검토 요청에 남긴 지적 하나다. Path가 있으면 그 파일의 Line 줄에 단 것이다.
+type Feedback struct {
+	Author string
+	Body   string
+	Path   string
+	Line   int
+}
+
+// Publisher는 결과물 창구다 (GitHub PR, 로컬 기록).
+type Publisher interface {
+	Open(ctx context.Context, cr ChangeRequest) (url string, err error)
+	// ChangesRequested는 그 브랜치의 검토 요청에 since 뒤로 사람이 수정을 요청했으면 지적을 돌려준다. 없으면 빈 목록이다.
+	ChangesRequested(ctx context.Context, taskID, branch string, since time.Time) ([]Feedback, error)
+}
+
+// Notifier는 알림 창구다 (Slack, Discord, 로컬 로그).
+type Notifier interface {
+	Notify(ctx context.Context, msg string) error
+}
+
+// Agent는 작업 폴더에서 지시를 수행하고 답을 돌려준다. 구현과 리뷰가 같은 역할을 쓴다.
+type Agent interface {
+	Run(ctx context.Context, dir, prompt string) (string, error)
+}
+
+// AgentFunc는 함수를 Agent로 쓰게 한다.
+type AgentFunc func(ctx context.Context, dir, prompt string) (string, error)
+
+func (f AgentFunc) Run(ctx context.Context, dir, prompt string) (string, error) {
+	return f(ctx, dir, prompt)
+}
+
+// 실행 결과 종류.
+const (
+	OutcomePublished   = "published"
+	OutcomeSkipped     = "skipped"
+	OutcomeWaiting     = "waiting"
+	OutcomeNoChange    = "no_change"
+	OutcomeEscalated   = "escalated"
+	OutcomeBlocked     = "blocked" // 에이전트가 요구사항이 모순이거나 불가능하다고 알리고 멈춤
+	OutcomeFailed      = "failed"
+	OutcomeInterrupted = "interrupted" // 도중에 멈춘 실행. 올린 것이 없어 처음부터 다시 한다
+)
+
+// RunRecord는 실행 한 번의 결과다. 기억(Memory)에 원본으로 쌓인다.
+type RunRecord struct {
+	TaskID   string
+	Title    string
+	Outcome  string
+	Attempts int
+	Notes    []string
+	URL      string
+	At       time.Time
+}
+
+// Memory는 기억이다: 일감에 맞는 문맥을 주고, 실행 결과를 받아 쌓는다.
+type Memory interface {
+	Context(ctx context.Context, t Task) (string, error)
+	Record(ctx context.Context, r RunRecord) error
+}
+
+// PriorityRank는 도구마다 다른 우선순위 이름을 순서로 바꾼다. 없거나 모르는 이름은 보통(3)이다.
+func PriorityRank(name string) int {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "highest", "urgent", "blocker":
+		return 1
+	case "high", "critical":
+		return 2
+	case "low", "minor":
+		return 4
+	case "lowest", "trivial":
+		return 5
+	default:
+		return 3
+	}
+}
