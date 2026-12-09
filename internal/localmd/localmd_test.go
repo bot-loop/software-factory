@@ -173,3 +173,23 @@ func TestPublisher_ChangesRequestedReadsReviewFileNewerThanSince(t *testing.T) {
 		t.Errorf("이미 반영한 뒤인데 %+v %v", got, err)
 	}
 }
+
+// 일감 ID가 같아도 프로젝트가 다르면 기록이 섞이지 않는다.
+func TestMemory_ProjectsDoNotShareRunRecords(t *testing.T) {
+	dir := t.TempDir()
+	web := Memory{Dir: dir, Project: "app-web"}
+	server := Memory{Dir: dir, Project: "app-server"}
+	rec := core.RunRecord{TaskID: "1", Title: "제목", Outcome: core.OutcomeEscalated, Notes: []string{"웹에서 생긴 일"}}
+	if err := web.Record(context.Background(), rec); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := server.Context(context.Background(), core.Task{ID: "1", Title: "다른 일감"})
+	if err != nil || got != "" {
+		t.Errorf("다른 프로젝트의 기록이 문맥에 들어옴: %q, 오류 = %v", got, err)
+	}
+	got, err = web.Context(context.Background(), core.Task{ID: "1", Title: "제목"})
+	if err != nil || !strings.Contains(got, "runs/app-web--1.md") || !strings.Contains(got, "웹에서 생긴 일") {
+		t.Errorf("자기 프로젝트의 기록이 없음: %q, 오류 = %v", got, err)
+	}
+}

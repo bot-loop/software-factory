@@ -295,7 +295,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		d.Reviewer = agent.Command{Argv: cfg.Reviewer.Command, Runner: d.Runner}
 	}
 	if cfg.Memory.Dir != "" {
-		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes}
+		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}
 	return d, nil
 }

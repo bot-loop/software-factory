@@ -15,10 +15,13 @@ import (
 
 // Memory는 폴더의 md 페이지를 기억으로 쓴다.
 // 문맥: 페이지 제목(파일 이름)이 일감 글에 나오면 그 페이지를 넣는다. 지난 실행 기록이 있으면 그것도 넣는다.
-// 기록: 실행 결과를 runs/<일감 ID>.md 에 덧붙인다.
+// 기록: 실행 결과를 runs/<프로젝트>--<일감 ID>.md 에 덧붙인다.
 type Memory struct {
 	Dir      string
 	MaxBytes int // 문맥 상한. 넘으면 뒤 페이지를 뺀다
+	// Project는 여러 프로젝트가 같은 폴더를 기억으로 쓸 때 기록 파일을 가르는 이름이다.
+	// 일감 ID는 프로젝트마다 겹친다 (GitHub 이슈 번호 1은 레포마다 있다).
+	Project string
 }
 
 const (
@@ -30,7 +33,14 @@ func (m Memory) runPath(taskID string) (string, error) {
 	if taskID == "" || taskID != filepath.Base(taskID) {
 		return "", fmt.Errorf("일감 ID %q가 올바르지 않습니다", taskID)
 	}
-	return filepath.Join(m.Dir, runsDir, taskID+".md"), nil
+	name := taskID
+	if m.Project != "" {
+		if m.Project != filepath.Base(m.Project) {
+			return "", fmt.Errorf("프로젝트 이름 %q가 올바르지 않습니다", m.Project)
+		}
+		name = m.Project + "--" + taskID
+	}
+	return filepath.Join(m.Dir, runsDir, name+".md"), nil
 }
 
 // Context는 일감과 관련된 페이지를 제목순으로 이어 붙인다.

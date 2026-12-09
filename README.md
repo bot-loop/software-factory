@@ -120,7 +120,7 @@ factory -C projects stats
 factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍힌다
 ```
 
-`-j`는 프로젝트 사이의 동시 실행이다. 한 프로젝트 안의 일감은 언제나 차례로 한다. 함께 돌릴 때 진행 로그에는 `app-server: ` 같은 머리말이 붙는다. 여러 프로젝트가 같은 `memory.dir`를 쓰면 일감 ID가 같은 실행 기록이 한 파일에 섞이므로, 실행 기록을 구분하려면 프로젝트마다 다른 폴더를 준다.
+`-j`는 프로젝트 사이의 동시 실행이다. 한 프로젝트 안의 일감은 언제나 차례로 한다. 함께 돌릴 때 진행 로그에는 `app-server: ` 같은 머리말이 붙는다. 여러 프로젝트가 같은 `memory.dir`를 써도 된다. 실행 기록 파일 이름에 프로젝트 폴더 이름이 붙는다(`runs/app-server--42.md`).
 
 모든 프로젝트의 실행을 한 번에 조회하려면 ontology 레포의 `ontology -C projects list run outcome=escalated`를 쓴다.
 
