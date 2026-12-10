@@ -275,6 +275,20 @@ agent:
 
 기본 패턴은 Claude Code 문서의 대화형 메시지(`You've hit your session limit`, `You've hit your weekly limit`)에서 골랐고, `claude -p`가 한도에 걸렸을 때 실제로 무엇을 내는지는 확인하지 못했다. 직접 확인하려면 한도에 걸린 날 `poll.log`의 `실패:` 줄이나 `sqlite3 .factory/journal.db "select detail from steps where name = 'agent' and ok = 0 order by id desc limit 1"`의 글을 보고, 한도를 가리키는 줄에 맞게 `limit_patterns`를 고친다.
 
+#### 일시 오류로 끝났을 때
+
+`agent.retries`를 적으면 에이전트나 리뷰어 명령이 0이 아닌 코드로 끝나고 출력의 한 줄이 일시 오류 패턴에 맞을 때 같은 작업 폴더에서 같은 지시로 다시 부른다. 사용량 한도와 자기 상한(`error_max_budget_usd`, `error_max_turns`)은 다시 부르지 않는다. 다시 부를 때마다 진행 로그에 `에이전트 명령이 일시 오류로 끝나 1m0s 뒤 다시 부릅니다 (1/2): <맞은 줄>`을 남긴다. 다 써도 실패하면 전처럼 `failed`이고 오류에 `(일시 오류로 N번 다시 불렀음)`을 붙인다. 다시 부르는 동안의 비용과 시간은 실패한 호출 몫이 저널에 따로 남지 않는다.
+
+```yaml
+agent:
+  command: [...]
+  retries: 2                  # 적지 않으면 0 (다시 부르지 않음)
+  retry_delay_seconds: 60     # 적지 않으면 60
+  transient_patterns: ['(?i)overloaded', '(?i)api error: 5\d\d', '(?i)(econnreset|etimedout|socket hang up)']   # 적지 않으면 이 값
+```
+
+기본 패턴은 Anthropic API의 과부하(529 `overloaded_error`)와 5xx, 연결 끊김 오류 이름에서 골랐고 `claude -p`의 실제 출력으로는 확인하지 못했다.
+
 ### 이미지
 
 ```sh

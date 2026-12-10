@@ -82,6 +82,11 @@ type config struct {
 		Command []string `yaml:"command"`
 		// 에이전트 명령이 실패했을 때 출력의 한 줄이 이 정규식 중 하나에 맞으면 사용량 한도로 본다. 적지 않으면 agent.DefaultLimitPatterns
 		LimitPatterns []string `yaml:"limit_patterns"`
+		// 에이전트 명령이 일시 오류(transient_patterns, 적지 않으면 agent.DefaultTransientPatterns)로 끝나면
+		// retry_delay_seconds(적지 않으면 60) 뒤 retries번까지 다시 부른다. retries를 적지 않으면 다시 부르지 않는다
+		Retries           int      `yaml:"retries"`
+		RetryDelaySeconds int      `yaml:"retry_delay_seconds"`
+		TransientPatterns []string `yaml:"transient_patterns"`
 	} `yaml:"agent"`
 	Reviewer struct {
 		Command []string `yaml:"command"`
@@ -142,6 +147,9 @@ func secrets(cfg config) map[string]string {
 
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
 const defaultMaxDuration = time.Hour
+
+// agent.retry_delay_seconds를 적지 않았을 때 일시 오류 뒤 다시 부르기까지 기다리는 시간.
+const defaultRetryDelay = time.Minute
 
 // readYAML은 설정 파일을 읽는다. 모르는 항목이 있으면 오류다.
 func readYAML(path string, into any) error {
@@ -369,26 +377,49 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	if len(cfg.Agent.Command) == 0 {
 		return d, errors.New("agent.command가 필요합니다")
 	}
-	sources := cfg.Agent.LimitPatterns
-	if len(sources) == 0 {
-		sources = agent.DefaultLimitPatterns
+	limits, err := compilePatterns("agent.limit_patterns", cfg.Agent.LimitPatterns, agent.DefaultLimitPatterns)
+	if err != nil {
+		return d, err
 	}
-	var limits []*regexp.Regexp
-	for _, src := range sources {
-		re, err := regexp.Compile(src)
-		if err != nil {
-			return d, fmt.Errorf("agent.limit_patterns의 %q를 정규식으로 읽지 못했습니다: %w", src, err)
-		}
-		limits = append(limits, re)
+	transient, err := compilePatterns("agent.transient_patterns", cfg.Agent.TransientPatterns, agent.DefaultTransientPatterns)
+	if err != nil {
+		return d, err
 	}
-	d.Agent = agent.Command{Argv: cfg.Agent.Command, Runner: d.Runner, LimitPatterns: limits}
+	if cfg.Agent.Retries < 0 || cfg.Agent.RetryDelaySeconds < 0 {
+		return d, errors.New("agent.retries와 agent.retry_delay_seconds는 0 이상이어야 합니다")
+	}
+	delay := time.Duration(cfg.Agent.RetryDelaySeconds) * time.Second
+	if delay == 0 {
+		delay = defaultRetryDelay
+	}
+	command := func(argv []string) agent.Command {
+		return agent.Command{Argv: argv, Runner: d.Runner, LimitPatterns: limits,
+			Retries: cfg.Agent.Retries, RetryDelay: delay, TransientPatterns: transient, Logf: d.Logf}
+	}
+	d.Agent = command(cfg.Agent.Command)
 	if len(cfg.Reviewer.Command) > 0 {
-		d.Reviewer = agent.Command{Argv: cfg.Reviewer.Command, Runner: d.Runner, LimitPatterns: limits}
+		d.Reviewer = command(cfg.Reviewer.Command)
 	}
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}
 	return d, nil
+}
+
+// compilePatterns는 설정의 정규식 목록을 읽는다. 비어 있으면 fallback을 쓴다. key는 오류에 적을 설정 키다.
+func compilePatterns(key string, sources, fallback []string) ([]*regexp.Regexp, error) {
+	if len(sources) == 0 {
+		sources = fallback
+	}
+	var out []*regexp.Regexp
+	for _, src := range sources {
+		re, err := regexp.Compile(src)
+		if err != nil {
+			return nil, fmt.Errorf("%s의 %q를 정규식으로 읽지 못했습니다: %w", key, src, err)
+		}
+		out = append(out, re)
+	}
+	return out, nil
 }
 
 // say는 결과 한 줄을 쓴다. 표준 출력이나 메모리에 쓰는 것이라 쓰기 실패를 따로 다루지 않는다.

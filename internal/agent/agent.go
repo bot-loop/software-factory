@@ -11,6 +11,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"time"
 
 	"software-factory/internal/runner"
 )
@@ -22,7 +23,18 @@ type Command struct {
 	Runner runner.Runner
 	// LimitPatterns 중 하나가 실패한 명령의 출력 한 줄에 맞으면 사용량 한도로 끝난 것으로 본다. 비어 있으면 보지 않는다
 	LimitPatterns []*regexp.Regexp
+	// 실패한 명령의 출력 한 줄이 TransientPatterns 중 하나에 맞으면 일시 오류로 보고 RetryDelay 뒤 같은 지시로 다시 부른다.
+	// 다시 부르는 것은 Retries번까지다. 0이면 다시 부르지 않는다
+	Retries           int
+	RetryDelay        time.Duration
+	TransientPatterns []*regexp.Regexp
+	Sleep             func(ctx context.Context, d time.Duration) error // 기다리는 방법. nil이면 타이머로 기다린다
+	Logf              func(format string, args ...any)                 // 다시 부를 때 남길 진행 로그. nil이면 남기지 않는다
 }
+
+// DefaultTransientPatterns는 agent.transient_patterns를 적지 않았을 때 쓰는 일시 오류 패턴이다: 과부하, API 5xx, 연결 끊김.
+// claude -p의 실제 출력으로는 확인하지 않았다.
+var DefaultTransientPatterns = []string{`(?i)overloaded`, `(?i)api error: 5\d\d`, `(?i)(econnreset|etimedout|socket hang up)`}
 
 // DefaultLimitPatterns는 agent.limit_patterns를 적지 않았을 때 쓰는 패턴이다.
 // Claude Code 문서의 대화형 메시지(You've hit your session limit 등)에서 골랐다. claude -p의 실제 출력으로는 확인하지 않았다.
@@ -59,30 +71,60 @@ func (e *BudgetError) Is(target error) bool { return target == ErrBudget }
 const errTail = 2000
 
 func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
-	out, exit, err := c.Runner.Run(ctx, dir, runner.PhaseAgent, c.Argv, prompt)
-	if err != nil {
-		return out, err
-	}
-	if exit != 0 {
-		if line := c.limitLine(out); line != "" {
+	for retried := 0; ; retried++ {
+		out, exit, err := c.Runner.Run(ctx, dir, runner.PhaseAgent, c.Argv, prompt)
+		if err != nil {
+			return out, err
+		}
+		if exit == 0 {
+			return out, nil
+		}
+		if line := firstMatch(out, c.LimitPatterns); line != "" {
 			return out, &LimitError{Line: line}
 		}
 		if r := Parse(out); r.Subtype == SubtypeMaxBudget || r.Subtype == SubtypeMaxTurns {
 			return out, &BudgetError{Subtype: r.Subtype}
 		}
-		msg := strings.TrimSpace(out)
-		if len(msg) > errTail {
-			msg = msg[len(msg)-errTail:]
+		line := firstMatch(out, c.TransientPatterns)
+		if line == "" || retried >= c.Retries {
+			msg := strings.TrimSpace(out)
+			if len(msg) > errTail {
+				msg = msg[len(msg)-errTail:]
+			}
+			note := ""
+			if retried > 0 {
+				note = fmt.Sprintf(" (일시 오류로 %d번 다시 불렀음)", retried)
+			}
+			return out, fmt.Errorf("에이전트 명령이 코드 %d로 끝났습니다%s: %s", exit, note, msg)
 		}
-		return out, fmt.Errorf("에이전트 명령이 코드 %d로 끝났습니다: %s", exit, msg)
+		if c.Logf != nil {
+			c.Logf("에이전트 명령이 일시 오류로 끝나 %s 뒤 다시 부릅니다 (%d/%d): %s", c.RetryDelay, retried+1, c.Retries, line)
+		}
+		if err := c.wait(ctx); err != nil {
+			return out, err
+		}
 	}
-	return out, nil
 }
 
-// limitLine은 출력에서 한도 패턴에 맞는 첫 줄이다. 없으면 빈 값이다.
-func (c Command) limitLine(out string) string {
+// wait는 다시 부르기 전에 RetryDelay만큼 기다린다. 기다리는 동안 ctx가 끊기면 그 오류를 돌려준다.
+func (c Command) wait(ctx context.Context) error {
+	if c.Sleep != nil {
+		return c.Sleep(ctx, c.RetryDelay)
+	}
+	t := time.NewTimer(c.RetryDelay)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// firstMatch는 출력에서 패턴 중 하나에 맞는 첫 줄이다. 없으면 빈 값이다.
+func firstMatch(out string, patterns []*regexp.Regexp) string {
 	for _, line := range strings.Split(out, "\n") {
-		for _, re := range c.LimitPatterns {
+		for _, re := range patterns {
 			if re.MatchString(line) {
 				return strings.TrimSpace(line)
 			}

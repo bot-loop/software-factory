@@ -32,7 +32,7 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
    - 대상 레포 설정의 `verify_baseline`이 참이면 base 그대로 검증 명령을 한 번 돌린다(단계 `baseline`). 실패하면 에이전트를 부르지 않고 `escalated`(원인 `base_broken`, 시도 0회). 재작업과 제목이 `[점검] `으로 시작하는 일감은 건너뛴다.
 5. **시도 반복** (최대 `max_attempts`회)
    1. `max_cost_usd`를 적었으면 이 실행의 에이전트 비용 합(`steps.cost_micros`)을 본다. 상한 이상이면 다음 시도를 하지 않고 `escalated`(원인 `budget`).
-   2. 구현 에이전트 실행. 명령이 실패하면 `failed`. 에이전트가 자기 상한(JSON 출력의 `subtype`이 `error_max_budget_usd`나 `error_max_turns`)에 닿아 0이 아닌 코드로 끝났으면 `escalated`(원인 `budget`). 리뷰 에이전트도 같다.
+   2. 구현 에이전트 실행. 명령이 실패하면 `failed`. `agent.retries`를 적었으면 출력이 일시 오류 패턴에 맞는 실패는 그만큼 같은 지시로 다시 부른 뒤에 판단한다(리뷰 에이전트도 같다). 에이전트가 자기 상한(JSON 출력의 `subtype`이 `error_max_budget_usd`나 `error_max_turns`)에 닿아 0이 아닌 코드로 끝났으면 `escalated`(원인 `budget`). 리뷰 에이전트도 같다.
    3. 답에 멈춤 표시(§6)가 있으면 `blocked`. 파일 변경은 버린다.
    4. 변경을 모은다. 변경이 없으면 `no_change`.
    5. 바뀐 파일이 보호 경로(§4)에 해당하면 `escalated`.
