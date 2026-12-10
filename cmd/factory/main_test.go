@@ -244,6 +244,27 @@ func TestBuild_ReviewReminderDays(t *testing.T) {
 	}
 }
 
+// max_runs_per_day는 하루에 새로 시작하는 실행 수다. 적지 않으면 0이고 제한이 없다. 음수는 설정 오류다.
+func TestConfig_RejectsNegativeDailyLimit(t *testing.T) {
+	for limits, want := range map[string]int{"": 0, "limits: {max_runs_per_day: 3}\n": 3} {
+		cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+limits+validRest))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps, err := build(cfg, root, nil, "")
+		if err != nil || deps.MaxRunsPerDay != want {
+			t.Errorf("%q: MaxRunsPerDay = %d, 기대 %d, 오류 = %v", limits, deps.MaxRunsPerDay, want, err)
+		}
+	}
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\nlimits: {max_runs_per_day: -1}\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(cfg, root, nil, ""); err == nil || !strings.Contains(err.Error(), "limits.max_runs_per_day는 0 이상이어야 합니다") {
+		t.Errorf("오류 = %v", err)
+	}
+}
+
 // 결과물 창구가 검토 요청의 결말을 알 수 없으면 병합률을 보이지 않는다.
 func TestPrintStats_MergeRateOnlyWhenKnown(t *testing.T) {
 	s := journal.Stats{Published: 4, FirstTry: 3, Merged: 2, ClosedUnmerged: 1, InReview: 1}

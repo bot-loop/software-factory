@@ -91,6 +91,7 @@ type config struct {
 		MaxMinutes      int `yaml:"max_minutes"`
 		MaxTasksPerPoll int `yaml:"max_tasks_per_poll"`
 		MaxInReview     int `yaml:"max_in_review"`
+		MaxRunsPerDay   int `yaml:"max_runs_per_day"`
 		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
 		ReviewReminderDays int `yaml:"review_reminder_days"`
 	} `yaml:"limits"`
@@ -205,6 +206,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
 		MaxAttempts:    cfg.Limits.MaxAttempts,
 		MaxInReview:    cfg.Limits.MaxInReview,
+		MaxRunsPerDay:  cfg.Limits.MaxRunsPerDay,
 		ReviewReminder: time.Duration(cfg.Limits.ReviewReminderDays) * 24 * time.Hour,
 		Now:            time.Now,
 		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, logPrefix+format+"\n", args...) },
@@ -215,6 +217,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	}
 	if d.MaxAttempts == 0 {
 		d.MaxAttempts = 3
+	}
+	if cfg.Limits.MaxRunsPerDay < 0 {
+		return d, errors.New("limits.max_runs_per_day는 0 이상이어야 합니다 (0이면 제한 없음)")
 	}
 	if cfg.Limits.ReviewReminderDays < 0 {
 		return d, errors.New("limits.review_reminder_days는 0보다 커야 합니다")

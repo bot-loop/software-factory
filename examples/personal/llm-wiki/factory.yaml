@@ -33,4 +33,4 @@ agent:
 reviewer:
   command: ["claude", "-p"]
 memory: {dir: ../wiki/norms, max_bytes: 8000}   # llm-wiki를 이 폴더 옆에 wiki라는 이름으로 받아 두면 norms/를 문맥으로 읽는다. 없으면 문맥 없이 돈다
-limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 1, max_in_review: 3, review_reminder_days: 3}
+limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 1, max_in_review: 3, max_runs_per_day: 3, review_reminder_days: 3}
