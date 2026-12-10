@@ -46,6 +46,8 @@ type repoConfig struct {
 	Checks         []Check  `yaml:"checks"`
 	// 일감 설명에 있어야 하는 절 제목. 작업 폴더를 만들기 전에 RequiredSections로 읽는다
 	RequiredSections []string `yaml:"required_sections"`
+	// 참이면 에이전트를 부르기 전에 base 그대로 검증을 한 번 돌린다
+	VerifyBaseline bool `yaml:"verify_baseline"`
 }
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
@@ -71,6 +73,7 @@ type Workspace struct {
 	Checks    []Check
 	Protected []string
 	Runner    runner.Runner
+	Baseline  bool // 대상 레포 설정의 verify_baseline
 
 	afterSetup string          // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
@@ -132,6 +135,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 	w.refreshOn = cfg.RefreshSetupOn
+	w.Baseline = cfg.VerifyBaseline
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {

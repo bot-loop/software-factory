@@ -17,6 +17,7 @@ import (
 const (
 	StepAccept    = "accept"
 	StepSetup     = "setup"
+	StepBaseline  = "baseline" // 에이전트를 부르기 전 base 그대로 돌린 검증. ok면 통과
 	StepAgent     = "agent"
 	StepVerify    = "verify"
 	StepReview    = "review"

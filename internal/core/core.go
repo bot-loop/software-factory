@@ -132,6 +132,7 @@ const (
 	CauseError            = "error"             // 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기)
 	CauseSecretLeak       = "secret_leak"       // 바뀐 내용에 팩토리가 아는 비밀값이 들어 있음
 	CauseBudget           = "budget"            // 에이전트의 자기 상한이나 실행당 비용 상한
+	CauseBaseBroken       = "base_broken"       // 에이전트를 부르기 전 base에서 검증이 이미 실패함
 )
 
 // RunRecord는 실행 한 번의 결과다. 기억(Memory)에 원본으로 쌓인다.

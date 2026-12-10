@@ -264,6 +264,19 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
 		return halted(0, core.OutcomeEscalated, core.CauseSetup, headEscalate, detail), nil
 	}
+	// 점검 일감은 base 실패가 전제이고, 재작업은 처음 실행에서 이미 기준선을 지났다.
+	if ws.Baseline && human == "" && !strings.HasPrefix(task.Title, checkTitlePrefix) {
+		started := d.Now()
+		ok, failed, output, err := ws.RunVerifyOnBase(ctx, nil)
+		if err != nil {
+			return work{}, err
+		}
+		d.step(run, 0, journal.StepBaseline, started, ok, failed)
+		if !ok {
+			detail := fmt.Sprintf("base에서 검증 명령 `%s`이 이미 실패해 에이전트를 부르지 않았습니다.\n```\n%s\n```", failed, tail(output, outputTail))
+			return halted(0, core.OutcomeEscalated, core.CauseBaseBroken, headEscalate, detail), nil
+		}
+	}
 	memo := ""
 	if d.Memory != nil {
 		var used, dropped []string
@@ -768,6 +781,9 @@ type CheckResult struct {
 
 const scoutWorkID = "scout"
 
+// checkTitlePrefix는 점검이 만드는 일감의 제목 머리다. 기준선 검증이 이 머리로 점검 일감을 가린다.
+const checkTitlePrefix = "[점검] "
+
 // 일감 창구가 방금 만든 일감을 목록에 내주기까지 걸리는 시간을 넉넉히 잡은 것이다 (GitHub에서 몇 초).
 // 이 안에 같은 점검이 또 실패하면 창구에 묻지 않고 저널에 적어 둔 일감으로 본다.
 const checkGrace = 10 * time.Minute
@@ -803,7 +819,7 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 			}
 			if found && d.Now().Sub(at) < checkGrace {
 				res.TaskID = recent
-			} else if res.TaskID, res.Created, err = d.Tracker.Create(ctx, "[점검] "+c.Name, body); err != nil {
+			} else if res.TaskID, res.Created, err = d.Tracker.Create(ctx, checkTitlePrefix+c.Name, body); err != nil {
 				return results, fmt.Errorf("점검 %s의 일감 만들기: %w", c.Name, err)
 			}
 			if res.Created {
