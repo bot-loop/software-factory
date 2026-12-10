@@ -256,6 +256,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, logPrefix+format+"\n", args...) },
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
 	}
+	d.Logf = pipeline.RedactLogf(d.Secrets, d.Logf)
 	if d.RepoURL == "" || d.Base == "" {
 		return d, errors.New("repo.url과 repo.base가 필요합니다")
 	}

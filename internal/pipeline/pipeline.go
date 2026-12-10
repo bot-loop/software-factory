@@ -168,7 +168,7 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 	}
 	if accept {
 		if err := d.Tracker.SetStatus(ctx, task.ID, core.StatusInProgress); err != nil {
-			if ferr := d.Journal.FinishCause(run, core.OutcomeFailed, core.CauseError, 0, "", err.Error(), d.Now()); ferr != nil {
+			if ferr := d.finishRun(run, core.OutcomeFailed, core.CauseError, 0, "", err.Error()); ferr != nil {
 				d.Logf("%s 저널 닫기 실패: %v", task.ID, ferr)
 			}
 			return Result{}, err
@@ -220,7 +220,7 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 // 재작업은 review 그대로 둔다. interrupted 실행은 수정 요청을 처리한 것으로 세지 않으므로 다음 poll이 같은 요청을 다시 반영한다.
 // 알림은 하루 한 번이다. 한도는 프로젝트 전체의 일이라 일감마다 알리지 않는다.
 func (d Deps) usageLimited(ctx context.Context, task core.Task, run int64, requeue bool, err error) Result {
-	if ferr := d.Journal.FinishCause(run, core.OutcomeInterrupted, core.CauseUsageLimit, 0, "", err.Error(), d.Now()); ferr != nil {
+	if ferr := d.finishRun(run, core.OutcomeInterrupted, core.CauseUsageLimit, 0, "", err.Error()); ferr != nil {
 		d.Logf("%s 저널 닫기 실패: %v", task.ID, ferr)
 	}
 	if requeue {
@@ -241,7 +241,7 @@ func (d Deps) usageLimited(ctx context.Context, task core.Task, run int64, reque
 	if first {
 		d.notify(ctx, fmt.Sprintf("[사용량 한도] %s %s에서 멈췄습니다. 남은 일감은 다음 poll에 시작합니다.\n%s", task.ID, task.Title, line))
 	}
-	return Result{Outcome: core.OutcomeInterrupted, Detail: err.Error()}
+	return Result{Outcome: core.OutcomeInterrupted, Detail: d.redact(err.Error())}
 }
 
 // usageLimitKey는 사용량 한도 알림을 하루 한 번만 보내려고 Reported에 쓰는 열쇠다. 일감 ID 자리에 둔다.
@@ -551,7 +551,7 @@ func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, re
 	if err := d.Journal.Pushed(run, sha); err != nil {
 		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
 	}
-	if err := d.Journal.Step(run, w.attempts, journal.StepPush, true, w.body, started, d.Now()); err != nil {
+	if err := d.writeStep(run, w.attempts, journal.StepPush, true, w.body, started, journal.Usage{}); err != nil {
 		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
 	}
 	note := noteOpened
@@ -589,7 +589,7 @@ func (d Deps) afterPush(ctx context.Context, task core.Task, run int64, attempts
 	}); err != nil {
 		return res, err
 	}
-	if err := d.Journal.Finish(run, core.OutcomePublished, attempts, url, "", d.Now()); err != nil {
+	if err := d.finishRun(run, core.OutcomePublished, "", attempts, url, ""); err != nil {
 		return res, fmt.Errorf("저널: %w", err)
 	}
 	d.notify(ctx, fmt.Sprintf("[완료] %s %s\n%s", task.ID, task.Title, url))
@@ -613,7 +613,7 @@ func (d Deps) once(run int64, attempt int, name string, fn func() (string, error
 		d.step(run, attempt, name, started, false, err.Error())
 		return "", err
 	}
-	if err := d.Journal.Step(run, attempt, name, true, detail, started, d.Now()); err != nil {
+	if err := d.writeStep(run, attempt, name, true, detail, started, journal.Usage{}); err != nil {
 		return "", fmt.Errorf("저널: %w", err)
 	}
 	return detail, nil
@@ -621,9 +621,19 @@ func (d Deps) once(run int64, attempt int, name string, fn func() (string, error
 
 // step은 판정에 쓰지 않는 단계 기록을 남긴다. 적지 못하면 로그로 알린다.
 func (d Deps) step(run int64, attempt int, name string, started time.Time, ok bool, detail string) {
-	if err := d.Journal.Step(run, attempt, name, ok, detail, started, d.Now()); err != nil {
+	if err := d.writeStep(run, attempt, name, ok, detail, started, journal.Usage{}); err != nil {
 		d.Logf("저널에 %s 단계를 적지 못함: %v", name, err)
 	}
+}
+
+// writeStep은 단계를 저널에 적는다. 단계를 적는 길은 모두 여기를 지나며 사유의 비밀값을 가린다.
+func (d Deps) writeStep(run int64, attempt int, name string, ok bool, detail string, started time.Time, u journal.Usage) error {
+	return d.Journal.StepWith(run, attempt, name, ok, d.redact(detail), started, d.Now(), u)
+}
+
+// finishRun은 실행을 닫는다. 실행을 닫는 길은 모두 여기를 지나며 사유의 비밀값을 가린다.
+func (d Deps) finishRun(run int64, outcome, cause string, attempts int, url, detail string) error {
+	return d.Journal.FinishCause(run, outcome, cause, attempts, url, d.redact(detail), d.Now())
 }
 
 // agentStep은 에이전트를 부른 단계를 그 답의 비용, 턴 수, 모델과 지시 글의 해시와 함께 적는다.
@@ -631,7 +641,7 @@ func (d Deps) step(run int64, attempt int, name string, started time.Time, ok bo
 func (d Deps) agentStep(run int64, attempt int, name string, started time.Time, ok bool, detail, prompt string, answer agent.Result) {
 	u := journal.Usage{CostMicros: answer.CostMicros, Turns: answer.Turns, Model: answer.Model,
 		PromptSHA: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))}
-	if err := d.Journal.StepWith(run, attempt, name, ok, detail, started, d.Now(), u); err != nil {
+	if err := d.writeStep(run, attempt, name, ok, detail, started, u); err != nil {
 		d.Logf("저널에 %s 단계를 적지 못함: %v", name, err)
 	}
 	if d.PromptMaxBytes > 0 {
@@ -761,7 +771,7 @@ func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
 			d.Logf("%s 올린 뒤 단계부터 이어 감", task.ID)
 			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened, nil)
 		default:
-			if err := d.Journal.Finish(r.ID, core.OutcomeInterrupted, 0, "", "", d.Now()); err != nil {
+			if err := d.finishRun(r.ID, core.OutcomeInterrupted, "", 0, "", ""); err != nil {
 				return results, fmt.Errorf("저널: %w", err)
 			}
 			if task.Status != core.StatusInProgress {
@@ -1059,7 +1069,7 @@ func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int,
 		if !first {
 			return res
 		}
-	} else if err := d.Journal.FinishCause(run, outcome, cause, attempts, "", detail, d.Now()); err != nil {
+	} else if err := d.finishRun(run, outcome, cause, attempts, "", detail); err != nil {
 		d.Logf("%s 저널 닫기 실패: %v", task.ID, err)
 	}
 	if err := d.Tracker.Comment(ctx, task.ID, headline+"\n\n"+detail); err != nil {

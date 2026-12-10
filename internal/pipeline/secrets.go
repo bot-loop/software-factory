@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -43,4 +44,10 @@ func (d Deps) redact(s string) string {
 		s = strings.ReplaceAll(s, v, redacted)
 	}
 	return s
+}
+
+// RedactLogf는 글에 든 비밀값을 가린 뒤 logf로 남기는 진행 로그 함수다.
+func RedactLogf(secrets map[string]string, logf func(format string, args ...any)) func(format string, args ...any) {
+	d := Deps{Secrets: secrets}
+	return func(format string, args ...any) { logf("%s", d.redact(fmt.Sprintf(format, args...))) }
 }
