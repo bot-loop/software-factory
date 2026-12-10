@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -75,6 +76,32 @@ func split(msg string, limit, most int) []string {
 	return append(out, string(rest))
 }
 
+// discordGap은 Discord에 여러 메시지를 보낼 때 둘째 메시지부터 앞에 두는 간격이다.
+// Discord는 웹훅별 속도 제한 수치를 공개하지 않는다. 알려진 비공식 수치(2초에 5건)를 넘지 않는 값이다.
+const discordGap = time.Second
+
+// 다시 보내기 전 기다림. retryDefault는 서버가 기다릴 시간을 알려 주지 않을 때의 값이고,
+// retryMax를 넘는 기다림을 요구하면 다시 보내지 않는다. poll이 10분마다 도는 전제에서 알림 하나가 잡아 둘 수 있는 시간이다.
+const (
+	retryDefault = time.Second
+	retryMax     = 60 * time.Second
+)
+
+// defaultClient는 Webhook.HTTP가 nil일 때 쓴다. 응답하지 않는 서버가 poll을 붙잡지 않게 요청마다 30초 상한을 둔다.
+var defaultClient = &http.Client{Timeout: 30 * time.Second}
+
+// sleep은 d만큼 기다리고, 그 전에 ctx가 끝나면 ctx.Err()를 돌려준다. 테스트가 바꿔 끼운다.
+var sleep = func(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
 // Webhook은 Slack incoming webhook이나 Discord webhook 주소로 글을 올린다.
 type Webhook struct {
 	URL    string
@@ -95,6 +122,11 @@ func (w Webhook) Notify(ctx context.Context, msg string) error {
 		}
 		parts := split(msg, discordLimit, discordMaxMessages)
 		for i, part := range parts {
+			if i > 0 {
+				if err := sleep(ctx, discordGap); err != nil {
+					return fmt.Errorf("메시지 %d/%d를 보내기 전에 멈춤: %w", i+1, len(parts), err)
+				}
+			}
 			if err := w.post(ctx, target, discordPayload{Content: part, AllowedMentions: allowedMentions{Parse: []string{}}}); err != nil {
 				if len(parts) > 1 {
 					return fmt.Errorf("메시지 %d/%d에서 멈춤: %w", i+1, len(parts), err)
@@ -141,28 +173,67 @@ func discordURL(raw string) (string, error) {
 }
 
 // post는 본문을 JSON으로 보낸다. 2xx면 응답 본문(Discord의 메시지 JSON, Slack의 ok)은 쓰지 않는다.
+// 429, 502, 503, 504면 서버가 알려 준 시간만큼 기다렸다 한 번만 다시 보낸다.
+// 연결 오류와 시간 초과는 서버가 받았는지 알 수 없어 다시 보내지 않는다. 같은 알림이 두 번 갈 수 있다.
 func (w Webhook) post(ctx context.Context, target string, payload any) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
+	wait, retry, err := w.send(ctx, target, raw)
+	if !retry {
+		return err
+	}
+	if err := sleep(ctx, wait); err != nil {
+		return fmt.Errorf("웹훅을 다시 보내려고 기다리다 멈춤: %w", err)
+	}
+	_, _, err = w.send(ctx, target, raw)
+	return err
+}
+
+// send는 요청 한 번을 보낸다. 다시 보내도 되는 실패면 retry가 참이고 wait가 기다릴 시간이다.
+func (w Webhook) send(ctx context.Context, target string, raw []byte) (wait time.Duration, retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(raw))
 	if err != nil {
-		return err
+		return 0, false, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	client := w.HTTP
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultClient
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("웹훅 호출 실패") // 오류 글에 웹훅 주소(비밀값)가 들어가지 않게 한다
+		return 0, false, fmt.Errorf("웹훅 호출 실패") // 오류 글에 웹훅 주소(비밀값)가 들어가지 않게 한다
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("웹훅 HTTP %d: %s", resp.StatusCode, body)
+	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+		return 0, false, nil
 	}
-	return nil
+	err = fmt.Errorf("웹훅 HTTP %d: %s", resp.StatusCode, body)
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+	default:
+		return 0, false, err
+	}
+	wait = retryAfter(resp.Header.Get("Retry-After"), body)
+	if wait > retryMax {
+		return 0, false, fmt.Errorf("%w (다시 보내려면 %s를 기다려야 해서 그만둠)", err, wait)
+	}
+	return wait, true, err
+}
+
+// retryAfter는 기다릴 시간을 읽는다. Retry-After 헤더(초, Slack), 없으면 JSON 본문의 retry_after(초, 실수, Discord), 둘 다 없으면 retryDefault.
+func retryAfter(header string, body []byte) time.Duration {
+	if sec, err := strconv.ParseFloat(strings.TrimSpace(header), 64); err == nil && sec >= 0 {
+		return time.Duration(sec * float64(time.Second))
+	}
+	var v struct {
+		RetryAfter *float64 `json:"retry_after"`
+	}
+	if json.Unmarshal(body, &v) == nil && v.RetryAfter != nil && *v.RetryAfter >= 0 {
+		return time.Duration(*v.RetryAfter * float64(time.Second))
+	}
+	return retryDefault
 }
