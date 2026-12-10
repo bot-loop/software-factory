@@ -29,6 +29,16 @@ func TestProtectedChanges(t *testing.T) {
 	}
 }
 
+// 일감의 고쳐도 되는 경로는 보호 경로와 같은 규칙으로 맞춘다.
+func TestOutsidePaths(t *testing.T) {
+	patterns := []string{"docs/", "raw/MANIFEST", "*.lock"}
+	files := []string{"docs", "docs/a/b.md", "raw/MANIFEST", "web/yarn.lock", "sub/raw/MANIFEST", "docs.md", "app/b.txt"}
+	want := []string{"sub/raw/MANIFEST", "docs.md", "app/b.txt"}
+	if got := OutsidePaths(patterns, files); !slices.Equal(got, want) {
+		t.Errorf("범위 밖 = %v\n기대 = %v", got, want)
+	}
+}
+
 func TestRemoveAll_ReadOnlyDirectories(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "top")
 	deep := filepath.Join(root, "home", "go", "pkg", "mod", "x@v1")

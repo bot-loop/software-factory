@@ -399,6 +399,18 @@ func (w *Workspace) ProtectedChanges(files []string) []string {
 	return hit
 }
 
+// OutsidePaths는 files 중 patterns의 어느 규칙에도 맞지 않는 것을 고른다. 규칙은 보호 경로와 같다.
+// 일감이 정한 고쳐도 되는 경로를 검사할 때 쓴다.
+func OutsidePaths(patterns, files []string) []string {
+	var out []string
+	for _, f := range files {
+		if !slices.ContainsFunc(patterns, func(rule string) bool { return protects(rule, f) }) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func protects(rule, file string) bool {
 	if dir, ok := strings.CutSuffix(rule, "/"); ok {
 		return file == dir || strings.HasPrefix(file, rule)

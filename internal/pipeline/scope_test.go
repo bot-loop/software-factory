@@ -1,0 +1,134 @@
+package pipeline
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"software-factory/internal/core"
+)
+
+func TestAllowedPaths(t *testing.T) {
+	cases := []struct {
+		name, body string
+		want       []string
+	}{
+		{"절 없음", goodBody, nil},
+		{"항목 없음", goodBody + "\n## 범위\n\n- 범위 밖: `app/`\n", nil},
+		{"백틱 둘", goodBody + "\n## 범위\n\n- 고쳐도 되는 경로: `docs/`, `README.md` (문서만)\n- 범위 밖: `app/`\n", []string{"docs/", "README.md"}},
+		{"영어 제목", goodBody + "\n## Scope\n\n* Allowed paths: `internal/x/`\n", []string{"internal/x/"}},
+		{"다른 절의 같은 항목", goodBody + "\n## 배경\n\n- 고쳐도 되는 경로: `docs/`\n", nil},
+		{"절이 끝난 뒤", goodBody + "\n## 범위\n\n- 범위 밖: x\n\n## 검증\n\n- 고쳐도 되는 경로: `docs/`\n", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := AllowedPaths(tc.body); !slices.Equal(got, tc.want) {
+				t.Errorf("AllowedPaths = %q, 기대 %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func scoped(id, paths string) core.Task {
+	task := ready(id)
+	task.Body += "\n## 범위\n\n- 고쳐도 되는 경로: " + paths + "\n"
+	return task
+}
+
+// 에이전트 흉내는 파일 이름과 내용을 받아 모두 쓴다.
+func filesAgent(f *fakes, files map[string]string) core.Agent {
+	return core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		for name, body := range files {
+			p := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				return "", err
+			}
+			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+				return "", err
+			}
+		}
+		return "", nil
+	})
+}
+
+func TestRun_StopsOnChangesOutsideAllowedPaths(t *testing.T) {
+	d, f := setup(t, scoped("T-1", "`docs/`"))
+	d.Agent = filesAgent(f, map[string]string{"docs/a.md": "a\n", "app/b.txt": "b\n"})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if want := "에이전트가 일감이 정한 범위 밖을 바꿔서 멈췄습니다: app/b.txt"; !strings.Contains(res.Detail, want) || strings.Contains(res.Detail, "docs/a.md") {
+		t.Errorf("사유 = %q, %q가 들어가고 docs/a.md는 빠져야 함", res.Detail, want)
+	}
+	if !strings.Contains(f.prompts[0], "- 일감이 정한 고쳐도 되는 경로 밖은 바꾸지 않는다: docs/\n") {
+		t.Errorf("구현 지시에 범위 규칙이 없음:\n%s", f.prompts[0])
+	}
+	noPush(t, f)
+}
+
+// 패턴은 보호 경로와 같은 규칙이다. 폴더, 경로 전체 glob, 파일 이름 glob.
+func TestRun_ChangesInsideAllowedPathsArePublished(t *testing.T) {
+	d, f := setup(t, scoped("T-1", "`docs/`, `hello.txt`, `*.md`"))
+	d.Agent = filesAgent(f, map[string]string{"docs/sub/a.txt": "a\n", "hello.txt": "ok\n", "notes/b.md": "b\n"})
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}
+
+func TestRun_NoScopeSectionKeepsOldBehavior(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.Agent = filesAgent(f, map[string]string{"hello.txt": "ok\n", "app/b.txt": "b\n"})
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if strings.Contains(f.prompts[0], "일감이 정한 고쳐도 되는 경로") {
+		t.Errorf("범위 절이 없는데 범위 규칙이 지시에 들어감:\n%s", f.prompts[0])
+	}
+}
+
+// 보호 경로 검사가 먼저다. 보호 경로와 범위 밖을 함께 바꾸면 보호 경로 사유로 멈춘다.
+func TestRun_ProtectedCheckComesBeforeScopeCheck(t *testing.T) {
+	d, f := setup(t, scoped("T-1", "`docs/`"))
+	d.Agent = filesAgent(f, map[string]string{"AGENTS.md": "x\n", "app/b.txt": "b\n"})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, "보호 경로") {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}
+
+// 준비 명령이 다시 쓴 잠금 파일은 범위 밖이어도 올라간다. 둘째 시도에서는 그 파일이 이미 작업 폴더에 있다.
+func TestRun_LockFileRewrittenBySetupSkipsScopeCheck(t *testing.T) {
+	d, f, _ := depsRepo(t, "")
+	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\nverify:\n  - grep -q locked-b deps.lock\n  - grep -q ok hello.txt\n", "deps/\n")
+	f.tracker.tasks["T-1"].Body += "\n## 범위\n\n- 고쳐도 되는 경로: `deps.txt`, `hello.txt`\n"
+	d.Agent = depsAgent(f, [2]string{"a\nb\n", "no\n"}, [2]string{"a\nb\n", "ok\n"})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if got := git(t, f.origin, "show", "factory/T-1:deps.lock"); got != "locked-a\nlocked-b" {
+		t.Errorf("올라간 잠금 파일 = %q", got)
+	}
+}
+
+// 에이전트가 직접 바꾼 잠금 파일은 예외가 아니다.
+func TestRun_LockFileChangedByAgentIsOutsideScope(t *testing.T) {
+	d, f, _ := depsRepo(t, "refresh_setup_on:\n  - deps.txt\n  - deps.lock\n")
+	f.tracker.tasks["T-1"].Body += "\n## 범위\n\n- 고쳐도 되는 경로: `deps.txt`, `hello.txt`\n"
+	d.Agent = filesAgent(f, map[string]string{"deps.txt": "a\nb\n", "deps.lock": "agent\n", "hello.txt": "ok\n"})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, "deps.lock") {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}
