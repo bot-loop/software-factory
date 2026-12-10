@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	pushed_sha  TEXT    NOT NULL DEFAULT '',
 	merged_head TEXT    NOT NULL DEFAULT '',
 	cause       TEXT    NOT NULL DEFAULT '',
-	base_sha    TEXT    NOT NULL DEFAULT ''
+	base_sha    TEXT    NOT NULL DEFAULT '',
+	ci_sha      TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -101,6 +102,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "cost_micros", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "pushed_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "merged_head", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "cause", "TEXT NOT NULL DEFAULT ''"}, {"runs", "base_sha", "TEXT NOT NULL DEFAULT ''"},
+		{"runs", "ci_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 		{"steps", "model", "TEXT NOT NULL DEFAULT ''"}, {"steps", "prompt_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
@@ -292,6 +294,20 @@ func (j *Journal) Unsettled() ([]string, error) {
 func (j *Journal) BaseSHA(run int64, sha string) error {
 	_, err := j.db.Exec(`UPDATE runs SET base_sha = ? WHERE id = ?`, sha, run)
 	return err
+}
+
+// CIRework는 실행이 실패한 check를 고치려고 연 재작업이고 그 check가 돈 head 커밋이 sha라고 적는다(runs.ci_sha).
+func (j *Journal) CIRework(run int64, sha string) error {
+	_, err := j.db.Exec(`UPDATE runs SET ci_sha = ? WHERE id = ?`, sha, run)
+	return err
+}
+
+// CIReworks는 그 일감에서 head 커밋 sha의 check 실패로 연 재작업이 있는지(handled)와 CI 재작업 수(total)다.
+// 도중에 멈춘 실행(interrupted)은 세지 않는다. 처음부터 다시 하기 때문이다.
+func (j *Journal) CIReworks(taskID, sha string) (handled bool, total int, err error) {
+	err = j.db.QueryRow(`SELECT COALESCE(SUM(ci_sha = ?), 0) > 0, COUNT(*) FROM runs
+		WHERE task_id = ? AND ci_sha != '' AND outcome != ?`, sha, taskID, core.OutcomeInterrupted).Scan(&handled, &total)
+	return handled, total, err
 }
 
 // Pushed는 실행이 올린 커밋의 SHA를 적는다.

@@ -76,6 +76,13 @@ const (
 	ReviewClosed = "closed" // 병합 없이 닫힘
 )
 
+// CheckReader는 검토 요청 브랜치의 CI 결과를 읽을 수 있는 결과물 창구다. 로컬 기록처럼 CI가 없는 창구는 구현하지 않는다.
+type CheckReader interface {
+	// FailedChecks는 그 브랜치의 열린 검토 요청 head 커밋과 그 커밋에서 실패한 check다.
+	// 열린 검토 요청이 없으면 head가 빈 값이다. 끝나지 않은 check가 하나라도 있으면 실패 목록은 비어 있다.
+	FailedChecks(ctx context.Context, branch string) (head string, failed []Feedback, err error)
+}
+
 // Settler는 검토 요청이 어떻게 끝났는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
 type Settler interface {
 	// Settled는 그 브랜치의 가장 최근 검토 요청의 결말이다. 아직 열려 있거나 검토 요청이 없으면 빈 값이다.

@@ -103,6 +103,8 @@ type config struct {
 		MaxRunsPerDay   int `yaml:"max_runs_per_day"`
 		// 실행 하나의 에이전트 비용 상한(미국 달러). 닿으면 다음 시도를 하지 않는다. 0이면 없음
 		MaxCostUSD float64 `yaml:"max_cost_usd"`
+		// 일감 하나에서 실패한 check로 여는 재작업의 상한. 0이면 check를 보지 않는다
+		MaxCIReworks int `yaml:"max_ci_reworks"`
 		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
 		ReviewReminderDays int `yaml:"review_reminder_days"`
 	} `yaml:"limits"`
@@ -263,6 +265,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("limits.max_cost_usd는 0 이상이어야 합니다 (0이면 상한 없음)")
 	}
 	d.MaxCostMicros = int64(math.Round(cfg.Limits.MaxCostUSD * 1e6))
+	if cfg.Limits.MaxCIReworks < 0 {
+		return d, errors.New("limits.max_ci_reworks는 0 이상이어야 합니다 (0이면 check를 보지 않음)")
+	}
+	d.MaxCIReworks = cfg.Limits.MaxCIReworks
 	if cfg.Record.PromptMaxBytes < 0 {
 		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
 	}

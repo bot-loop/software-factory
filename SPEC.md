@@ -60,6 +60,7 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
 - 작업 폴더를 base가 아니라 올려 둔 `factory/<ID>` 브랜치에서 만든다. 준비 명령은 이때도 base의 파일로 돈다(§4). 지적은 숨은 글을 지운 뒤 `review` 태그 안의 자료로 지시에 넣는다.
 - 그 뒤는 §2의 5~7과 같다. diff·보호 경로·리뷰는 base 기준 전체 변경으로 보고, "변경 없음"은 브랜치의 마지막 커밋 기준으로 본다. 통과하면 같은 브랜치에 제목 끝에 `(수정 요청 반영)`이 붙은 커밋을 하나 더 올린다(강제 push 없음).
 - 일감 상태는 결과와 상관없이 `review`로 남는다.
+- `limits.max_ci_reworks`를 적고 창구가 CI 결과를 읽을 수 있으면(GitHub) 사람의 수정 요청이 없을 때 열린 PR head 커밋의 check-runs(첫 100개)를 본다. 모두 끝났고 `failure`나 `timed_out`이 있으면 그 이름과 `output.title`, `output.summary`(2000자까지)를 지적으로 재작업한다. 같은 head 커밋으로는 한 번만 하고, 그 일감의 CI 재작업이 상한에 닿으면 head 커밋마다 한 번 `[CI 재작업 상한]` 알림만 보낸다. 사람이 지적한 회차에는 CI 실패를 함께 넣지 않는다. 적지 않으면 check를 보지 않는다.
 
 ## 2-2. 점검
 
@@ -111,6 +112,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
 - 비용과 턴 수는 에이전트를 부른 단계(`agent`, `review`)에만 적힌다. 에이전트 출력 전체가 JSON 객체 하나이고 `result`가 글자일 때 `total_cost_usd`를 정수 마이크로달러(`cost_micros`, 미국 달러 × 1,000,000)로, `num_turns`를 `turns`로 적는다. 멈춤 표시와 리뷰 판정은 `result` 안에서 읽는다. `result`가 없어도 `"is_error": true`인 오류 결과면 두 값을 읽는다(상한에 닿아 끝난 실행에도 든 비용이 있다). 그 밖의 출력이면 두 값은 0이다. `runs.cost_micros`는 실행을 닫을 때 그 단계들의 합이다. ontology 레포가 이 열 이름을 읽는다.
 - 재현 정보: 에이전트 단계(`agent`, `review`)마다 `steps.model`(JSON 출력 `modelUsage`의 모델 이름을 이름순으로 쉼표로 이음, 모르면 빈 값)과 `steps.prompt_sha`(지시 글의 SHA-256 16진수 64자)를 적는다. 에이전트 명령이 실패한 단계도 적는다. 작업 폴더를 만든 뒤 `origin/<base>` 커밋을 `runs.base_sha`에 적는다. `record.prompt_max_bytes`를 적으면 지시 글을 비밀값을 가려 `<상태 폴더>/prompts/<실행>-<시도>-<단계>.txt`에 그 바이트까지(UTF-8 글자 경계, 넘으면 끝에 `\n…(잘림)`) 남긴다. ontology 레포가 세 열 이름을 읽는다.
+- CI 재작업(§2-1) 실행은 그 check가 돈 head 커밋을 `runs.ci_sha`에 적는다. 사람의 수정 요청으로 연 재작업과 새 일감은 빈 값이다. ontology 레포가 이 열 이름을 읽는다.
 - 표 `context_pages`(`id`, `run_id`, `page`, `dropped`, `started_at`)에 실행마다 구현 지시의 문맥에 넣은 페이지(`dropped = 0`)와 `memory.max_bytes` 때문에 뺀 페이지(`dropped = 1`)를 한 줄씩 적는다. `page`는 문맥 폴더 기준 상대 경로로, 문맥의 `## ` 머리와 같은 값이다. 재작업 실행도 적고, 문맥이 없거나 `memory`가 없으면 줄이 없다. 적지 못하면 실행을 멈추지 않고 진행 로그에 알린다. `started_at`은 그 실행의 `runs.started_at`(밀리초)이라 실행 표를 거치지 않고 기간으로 거를 수 있다. `id`는 행마다 다른 key다. 이 두 열이 생기기 전에 만든 저널은 열 때 `started_at`이 0으로 더해지고 `id`는 없다. llm-wiki가 지시에 들어가지 않는 규범을 찾고 ontology가 페이지별로 셀 때 이 표를 읽는다.
 - 올린 뒤 그 커밋의 SHA를 `runs.pushed_sha`에 적는다(`push` 단계보다 먼저). 재작업으로 다시 올리면 새 실행의 행에 새 SHA가 들어간다. 결말이 `merged`이고 창구가 병합 시점 head SHA를 알려 주면(GitHub PR의 `head.sha`) 그 일감을 마지막으로 올린 실행의 `pushed_sha`와 견줘 `runs.merged_head`에 `same`이나 `changed`를 적는다. 모르거나 앞서 올린 실행이면 빈 값이다. `stats`와 `digest`는 병합 수 옆에 `same`인 수를 `(손대지 않음 M)`으로 보이고, `merged_head`가 빈 병합만 있으면 그 말을 붙이지 않는다. ontology 레포가 두 열 이름을 읽는다.
 

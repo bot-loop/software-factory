@@ -47,6 +47,7 @@ type Deps struct {
 	MaxRunsPerDay  int           // 오늘(Now의 시간대로 0시부터) 시작한 실행이 이만큼이면 poll이 새 일감과 재작업을 시작하지 않는다. 0이면 없음
 	MaxDuration    time.Duration // 구현 한 번의 시간 상한. 0이면 없음
 	MaxCostMicros  int64         // 실행 하나의 에이전트 비용 상한(미국 달러 × 1,000,000). 닿으면 다음 시도를 하지 않는다. 0이면 없음
+	MaxCIReworks   int           // 일감 하나에서 실패한 check로 여는 재작업의 상한. 0이면 check를 보지 않는다
 	ReviewReminder time.Duration // 올린 뒤 이만큼 지나도 review인 일감을 알린다. 그 뒤로도 이만큼마다 다시 알린다. 0이면 알리지 않는다
 	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
 	Now            func() time.Time
@@ -112,7 +113,7 @@ func Run(ctx context.Context, d Deps, taskID string) (Result, error) {
 		return d.stop(ctx, task, 0, 0, core.OutcomeWaiting, "", headWaiting, detail), nil
 	}
 
-	return d.start(ctx, task, "", true)
+	return d.start(ctx, task, "", true, "")
 }
 
 // requiredSections는 대상 레포 base의 .factory.yaml이 정한 필수 절이다.
@@ -149,10 +150,15 @@ func (d Deps) unfinishedBlockers(ctx context.Context, task core.Task) ([]string,
 // start는 일감의 실행을 열고 끝까지 간다. human이 있으면 이미 올린 브랜치에서 이어 가는 재작업이다.
 // accept면 일감을 in_progress로 바꾼다. 저널을 먼저 열어서, 그 사이에 죽어도 일감이 기록 없이 in_progress에 남지 않는다.
 // ctx가 끊기면(사람이 멈춤) 실행을 닫지 않고 둔다. 다음에 Resume이 이어 간다.
-func (d Deps) start(ctx context.Context, task core.Task, human string, accept bool) (Result, error) {
+func (d Deps) start(ctx context.Context, task core.Task, human string, accept bool, ciSHA string) (Result, error) {
 	run, err := d.Journal.Start(task.ID, task.Title, task.Bug, d.Now())
 	if err != nil {
 		return Result{}, fmt.Errorf("저널: %w", err)
+	}
+	if ciSHA != "" {
+		if err := d.Journal.CIRework(run, ciSHA); err != nil {
+			d.Logf("%s 저널에 CI 재작업을 적지 못함: %v", task.ID, err)
+		}
 	}
 	if accept {
 		if err := d.Tracker.SetStatus(ctx, task.ID, core.StatusInProgress); err != nil {
@@ -707,7 +713,7 @@ func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
 				continue
 			}
 			d.Logf("%s 처음부터 다시 함", task.ID)
-			res, err = d.start(ctx, task, "", false)
+			res, err = d.start(ctx, task, "", false, "")
 		}
 		if errors.Is(err, agent.ErrUsageLimit) {
 			results[task.ID] = res
@@ -748,14 +754,26 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 			d.Logf("%s 수정 요청 조회 실패: %v", task.ID, err)
 			continue
 		}
+		ciSHA := ""
+		if len(items) == 0 {
+			// 사람의 수정 요청이 없을 때만 CI 실패를 본다. 사람이 지적한 회차에는 함께 넣지 않는다.
+			if items, ciSHA, err = d.failedChecks(ctx, task); err != nil {
+				d.Logf("%s check 조회 실패: %v", task.ID, err)
+				continue
+			}
+		}
 		if len(items) == 0 {
 			continue
 		}
 		if full, err := d.dailyLimitReached("재작업"); err != nil || full {
 			return results, err
 		}
-		d.Logf("%s 수정 요청 %d건 반영", task.ID, len(items))
-		res, err := d.start(ctx, visible(task), FormatFeedback(items), false)
+		if ciSHA != "" {
+			d.Logf("%s 실패한 check %d개 반영 (%s)", task.ID, len(items), ciSHA)
+		} else {
+			d.Logf("%s 수정 요청 %d건 반영", task.ID, len(items))
+		}
+		res, err := d.start(ctx, visible(task), FormatFeedback(items), false, ciSHA)
 		if errors.Is(err, agent.ErrUsageLimit) {
 			results[task.ID] = res
 			return results, err
@@ -767,6 +785,42 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 	}
 	return results, nil
 }
+
+// failedChecks는 MaxCIReworks가 있고 결과물 창구가 CI를 읽을 수 있을 때 일감 브랜치의 실패한 check와 그 head 커밋이다.
+// 그 head 커밋으로 이미 재작업을 열었으면 아무것도 돌려주지 않는다. 상한에 닿았으면 head 커밋마다 한 번 알리고 아무것도 돌려주지 않는다.
+func (d Deps) failedChecks(ctx context.Context, task core.Task) ([]core.Feedback, string, error) {
+	reader, ok := d.Publisher.(core.CheckReader)
+	if d.MaxCIReworks <= 0 || !ok {
+		return nil, "", nil
+	}
+	branch := workspace.BranchFor(task.ID)
+	head, failed, err := reader.FailedChecks(ctx, branch)
+	if err != nil || len(failed) == 0 {
+		return nil, "", err
+	}
+	handled, total, err := d.Journal.CIReworks(task.ID, head)
+	if err != nil || handled {
+		return nil, "", err
+	}
+	if total >= d.MaxCIReworks {
+		first, err := d.Reported.FirstTime(ciLimitKey+task.ID, head)
+		if err != nil {
+			d.Logf("%s 알림 기록 실패: %v", task.ID, err)
+		}
+		if first {
+			d.notify(ctx, fmt.Sprintf("[%s] %s %s\ncheck 실패가 남았지만 CI 재작업 상한 %d회에 닿았습니다: %s",
+				headCILimit, task.ID, task.Title, d.MaxCIReworks, branch))
+		}
+		return nil, "", nil
+	}
+	return failed, head, nil
+}
+
+// CI 재작업 상한 알림의 머리와 Reported 열쇠의 앞부분. 열쇠는 일감 ID 앞에 붙여 그 일감의 다른 알림과 섞이지 않게 한다.
+const (
+	headCILimit = "CI 재작업 상한"
+	ciLimitKey  = "CI 상한:"
+)
 
 // dailyLimitReached는 오늘(Now의 시간대로 0시부터) 시작한 실행이 MaxRunsPerDay에 닿았는지다. 닿았으면 what을 시작하지 않는다고 로그에 남긴다.
 // 저널로 센다. poll은 매번 새 프로세스로 뜨기 때문이다. 새 일감과 재작업은 실행을 새로 열어 세지고, 이어 가기는 열지 않아 세지지 않는다.

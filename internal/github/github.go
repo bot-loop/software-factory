@@ -419,6 +419,49 @@ func (p Publisher) Settled(ctx context.Context, branch string) (result, head str
 	}
 }
 
+type checkRun struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	Output     struct {
+		Title   string `json:"title"`
+		Summary string `json:"summary"`
+	} `json:"output"`
+}
+
+// checkBodyMax는 실패한 check 하나의 글(제목과 요약)을 지적으로 넘길 때의 상한(글자)이다.
+const checkBodyMax = 2000
+
+// FailedChecks는 그 브랜치의 열린 PR head 커밋의 check-runs 첫 쪽(perPage개)에서 failure나 timed_out으로 끝난 것이다.
+// 끝나지 않은 check가 있으면 결과가 다 나올 때까지 실패 목록을 비워 둔다. 열린 PR이 없으면 head도 비어 있다.
+func (p Publisher) FailedChecks(ctx context.Context, branch string) (head string, failed []core.Feedback, err error) {
+	var open []pull
+	q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + branch}}
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); err != nil || len(open) == 0 {
+		return "", nil, err
+	}
+	head = open[0].Head.SHA
+	var runs struct {
+		CheckRuns []checkRun `json:"check_runs"`
+	}
+	if err := p.Client.do(ctx, http.MethodGet, "/commits/"+head+"/check-runs?per_page="+strconv.Itoa(perPage), nil, &runs); err != nil {
+		return head, nil, err
+	}
+	for _, r := range runs.CheckRuns {
+		if r.Status != "completed" {
+			return head, nil, nil
+		}
+		if r.Conclusion == "failure" || r.Conclusion == "timed_out" {
+			body := []rune(strings.TrimSpace(r.Output.Title + "\n" + r.Output.Summary))
+			if len(body) > checkBodyMax {
+				body = body[:checkBodyMax]
+			}
+			failed = append(failed, core.Feedback{Author: "CI " + r.Name, Body: string(body)})
+		}
+	}
+	return head, failed, nil
+}
+
 // Open은 PR을 열고 주소를 돌려준다. 같은 브랜치의 열린 PR이 이미 있으면 그 PR을 쓴다.
 // 일감이 이 레포의 이슈면 본문에 "Closes #<이슈>"를 넣어 머지할 때 닫히게 하고, 일감의 마일스톤을 PR에도 건다.
 func (p Publisher) Open(ctx context.Context, cr core.ChangeRequest) (string, error) {
