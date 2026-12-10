@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -20,12 +21,14 @@ var (
 
 // SpecProblem은 일감 설명이 맡길 만한지 본다. 문제가 없으면 빈 문자열이다.
 // 완료 조건 절이 있고, 항목이 하나 이상이며, 미정 표시가 남아 있지 않아야 한다.
-func SpecProblem(body string) string {
-	var criteria []string
+// required는 대상 레포가 정한 절 제목이다. 제목 줄에 그 낱말이 들어 있으면 있는 것으로 본다(대소문자 무시, 부분 일치). 절 안의 항목 수는 보지 않는다.
+func SpecProblem(body string, required []string) string {
+	var criteria, titles []string
 	inSection, found := false, false
 	for _, line := range strings.Split(body, "\n") {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
+			titles = append(titles, title)
 			// llm-wiki의 tools/lint.py가 같은 절 제목을 쓴다(TASK_HEADINGS). 바꾸면 그쪽도 고친다.
 			inSection = strings.Contains(title, "완료 조건") || strings.Contains(title, "acceptance criteria")
 			found = found || inSection
@@ -46,6 +49,12 @@ func SpecProblem(body string) string {
 	for _, c := range criteria {
 		if undecided.MatchString(c) {
 			return "완료 조건에 미정 표시가 남아 있습니다: " + c
+		}
+	}
+	for _, r := range required {
+		want := strings.ToLower(r)
+		if !slices.ContainsFunc(titles, func(t string) bool { return strings.Contains(t, want) }) {
+			return "설명에 `## " + r + "` 절이 없습니다."
 		}
 	}
 	return ""

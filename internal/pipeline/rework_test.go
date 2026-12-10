@@ -220,8 +220,8 @@ func TestScout_FailedCheckBecomesOneDraftTask(t *testing.T) {
 		t.Fatalf("결과 = %+v", results)
 	}
 	task := f.tracker.tasks[failed.TaskID]
-	if task.Status != core.StatusDraft || task.Title != "[점검] 낡은 파일" || SpecProblem(task.Body) != "" {
-		t.Errorf("만든 일감 = %+v (완료 조건 문제: %q)", task, SpecProblem(task.Body))
+	if task.Status != core.StatusDraft || task.Title != "[점검] 낡은 파일" || SpecProblem(task.Body, nil) != "" {
+		t.Errorf("만든 일감 = %+v (완료 조건 문제: %q)", task, SpecProblem(task.Body, nil))
 	}
 	if len(f.notified) != 1 {
 		t.Errorf("알림 = %v", f.notified)

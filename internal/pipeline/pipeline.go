@@ -87,7 +87,7 @@ func Run(ctx context.Context, d Deps, taskID string) (Result, error) {
 		detail := fmt.Sprintf("작성자 %q가 허용 목록에 없습니다.", task.Author)
 		return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, headSkipped, detail), nil
 	}
-	if problem := SpecProblem(task.Body); problem != "" {
+	if problem := SpecProblem(task.Body, d.requiredSections(ctx, task)); problem != "" {
 		return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, headSkipped, problem), nil
 	}
 	waiting, err := d.unfinishedBlockers(ctx, task)
@@ -100,6 +100,17 @@ func Run(ctx context.Context, d Deps, taskID string) (Result, error) {
 	}
 
 	return d.start(ctx, task, "", true)
+}
+
+// requiredSections는 대상 레포 base의 .factory.yaml이 정한 필수 절이다.
+// 읽지 못하면 로그만 남기고 검사하지 않는다. 설정이 없거나 틀린 것은 작업 폴더를 만들 때 전처럼 사람에게 넘긴다.
+func (d Deps) requiredSections(ctx context.Context, task core.Task) []string {
+	required, err := workspace.RequiredSections(ctx, d.RepoURL, d.Base, d.WorkRoot)
+	if err != nil {
+		d.Logf("%s 필수 절 검사를 건너뜀 (base의 %s를 읽지 못함): %v", task.ID, workspace.ConfigPath, err)
+		return nil
+	}
+	return required
 }
 
 // visible은 일감에서 사람 눈에 안 보이는 글을 지운다. 관문과 지시가 사람이 본 것과 같은 글을 보게 한다.
