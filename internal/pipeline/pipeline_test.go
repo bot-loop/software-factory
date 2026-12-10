@@ -92,6 +92,7 @@ type fakes struct {
 	openErr  error // 있으면 다음 Open 한 번이 이 오류로 실패한다
 	feedback []core.Feedback
 	settled  map[string]string // 브랜치 → 검토 요청의 결말
+	heads    map[string]string // 브랜치 → 병합 시점 head SHA
 	asked    []time.Time       // ChangesRequested가 받은 since
 	dropped  []string          // Context가 상한 때문에 뺐다고 알릴 페이지
 }
@@ -445,8 +446,8 @@ func TestPoll_StopsWhenReviewQueueIsFull(t *testing.T) {
 	}
 }
 
-func (f *fakes) Settled(_ context.Context, branch string) (string, error) {
-	return f.settled[branch], nil
+func (f *fakes) Settled(_ context.Context, branch string) (string, string, error) {
+	return f.settled[branch], f.heads[branch], nil
 }
 
 // poll은 올린 검토 요청이 병합됐는지 닫혔는지 저널에 적는다. 아직 열려 있는 것은 그대로 둔다.

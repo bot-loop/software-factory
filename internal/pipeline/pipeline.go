@@ -358,12 +358,17 @@ func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, re
 	if rework {
 		subject += " (수정 요청 반영)"
 	}
-	if err := w.ws.CommitAndPush(ctx, fmt.Sprintf("%s\n\nTask: %s", subject, task.ID)); err != nil {
+	sha, err := w.ws.CommitAndPush(ctx, fmt.Sprintf("%s\n\nTask: %s", subject, task.ID))
+	if err != nil {
 		d.step(run, w.attempts, journal.StepPush, started, false, err.Error())
 		if ctx.Err() != nil {
 			return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
 		}
 		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error()), err
+	}
+	// SHA를 push 단계보다 먼저 적는다. push 단계가 성공으로 남은 실행은 이어 갈 때 다시 올리지 않기 때문이다.
+	if err := d.Journal.Pushed(run, sha); err != nil {
+		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
 	}
 	if err := d.Journal.Step(run, w.attempts, journal.StepPush, true, w.body, started, d.Now()); err != nil {
 		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
@@ -459,7 +464,7 @@ func Settle(ctx context.Context, d Deps) error {
 		return err
 	}
 	for _, id := range ids {
-		result, err := settler.Settled(ctx, workspace.BranchFor(id))
+		result, head, err := settler.Settled(ctx, workspace.BranchFor(id))
 		if err != nil {
 			d.Logf("%s 검토 요청의 결말을 확인하지 못했습니다: %v", id, err)
 			continue
@@ -467,7 +472,7 @@ func Settle(ctx context.Context, d Deps) error {
 		if result == "" {
 			continue
 		}
-		if err := d.Journal.Settle(id, result, d.Now()); err != nil {
+		if err := d.Journal.Settle(id, result, head, d.Now()); err != nil {
 			return err
 		}
 		d.Logf("%s 검토 요청: %s", id, result)

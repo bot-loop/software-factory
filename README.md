@@ -83,6 +83,8 @@ factory -C projects digest -since 7d   # 프로젝트들의 지난 7일을 메�
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
 
+GitHub PR이면 `stats`와 `digest`의 병합 수 옆에 `(손대지 않음 M)`이 붙는다. 팩토리가 올린 커밋의 SHA와 병합 시점 PR head의 SHA가 같은 병합의 수다. 사람이 커밋을 더하거나 rebase만 해도 손댄 것으로 센다. 병합 시점 head를 아는 병합이 없으면(로컬 기록, 이 기록이 생기기 전의 병합) 이 말은 붙지 않는다.
+
 ### Jira를 일감 창구로
 
 ```yaml

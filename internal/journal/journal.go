@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS runs (
 	settled     TEXT    NOT NULL DEFAULT '',
 	reminded_at INTEGER NOT NULL DEFAULT 0,
 	settled_at  INTEGER NOT NULL DEFAULT 0,
-	cost_micros INTEGER NOT NULL DEFAULT 0
+	cost_micros INTEGER NOT NULL DEFAULT 0,
+	pushed_sha  TEXT    NOT NULL DEFAULT '',
+	merged_head TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -89,6 +91,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "bug", "INTEGER NOT NULL DEFAULT 0"}, {"runs", "settled", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "reminded_at", "INTEGER NOT NULL DEFAULT 0"}, {"runs", "settled_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "cost_micros", "INTEGER NOT NULL DEFAULT 0"},
+		{"runs", "pushed_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "merged_head", "TEXT NOT NULL DEFAULT ''"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := addColumn(db, c.table, c.column, c.decl); err != nil {
@@ -237,11 +240,29 @@ func (j *Journal) Unsettled() ([]string, error) {
 	return out, rows.Err()
 }
 
+// Pushed는 실행이 올린 커밋의 SHA를 적는다.
+func (j *Journal) Pushed(run int64, sha string) error {
+	_, err := j.db.Exec(`UPDATE runs SET pushed_sha = ? WHERE id = ?`, sha, run)
+	return err
+}
+
+// 병합 시점 head와 올린 커밋의 비교(runs.merged_head). 모르면 빈 값이다.
+const (
+	MergedHeadSame    = "same"
+	MergedHeadChanged = "changed"
+)
+
 // Settle은 그 일감의 검토 요청이 어떻게 끝났는지와 그것을 확인한 때를 적는다.
 // 재작업으로 여러 번 올린 실행은 같은 검토 요청이라 함께 적는다.
-func (j *Journal) Settle(taskID, result string, at time.Time) error {
-	_, err := j.db.Exec(`UPDATE runs SET settled = ?, settled_at = ? WHERE task_id = ? AND outcome = ? AND settled = ''`,
-		result, at.UnixMilli(), taskID, core.OutcomePublished)
+// 병합됐고 병합 시점 head를 알면 마지막으로 올린 실행의 SHA와 견줘 merged_head에 same이나 changed를 적는다.
+// 앞서 올린 실행과 SHA를 모르는 실행은 빈 값으로 둔다.
+func (j *Journal) Settle(taskID, result, head string, at time.Time) error {
+	_, err := j.db.Exec(`UPDATE runs SET settled = ?1, settled_at = ?2,
+		merged_head = CASE
+			WHEN ?1 != ?5 OR ?6 = '' OR pushed_sha = '' OR id != (SELECT MAX(id) FROM runs WHERE task_id = ?3 AND outcome = ?4) THEN ''
+			WHEN pushed_sha = ?6 THEN ?7 ELSE ?8 END
+		WHERE task_id = ?3 AND outcome = ?4 AND settled = ''`,
+		result, at.UnixMilli(), taskID, core.OutcomePublished, core.ReviewMerged, head, MergedHeadSame, MergedHeadChanged)
 	return err
 }
 
@@ -252,6 +273,8 @@ type Entry struct {
 	Outcome string
 	URL     string
 	Ended   time.Time // 그 실행이 끝난 때
+	// MergedHead는 병합된 일감에서 병합 시점 head와 올린 커밋의 비교다(same, changed). 모르면 빈 값이다
+	MergedHead string
 }
 
 // Digest는 한 기간의 소식이다. 목록마다 일감은 한 번만 나온다.
@@ -285,14 +308,14 @@ func (j *Journal) Digest(since time.Time) (Digest, error) {
 		{&d.Merged, settledSince, []any{core.OutcomePublished, core.ReviewMerged, from}},
 		{&d.Closed, settledSince, []any{core.OutcomePublished, core.ReviewClosed, from}},
 	} {
-		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
+		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at, merged_head FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
 		if err != nil {
 			return d, err
 		}
 		for rows.Next() {
 			var e Entry
 			var ended int64
-			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended); err != nil {
+			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended, &e.MergedHead); err != nil {
 				return d, errors.Join(err, rows.Close())
 			}
 			e.Ended = time.UnixMilli(ended)
@@ -386,11 +409,13 @@ type Stats struct {
 	Bugs, Others        KindStat
 	// 검토 요청의 결말. 일감마다 마지막으로 올린 실행으로 센다.
 	Merged, ClosedUnmerged, InReview int
-	Unfinished                       int
-	VerifyPassed                     int
-	VerifyTotal                      int
-	ReviewApproved                   int
-	ReviewTotal                      int
+	// 병합 중 병합 시점 head를 아는 것(MergedKnown)과 그중 올린 커밋 그대로 병합된 것(MergedUntouched)
+	MergedKnown, MergedUntouched int
+	Unfinished                   int
+	VerifyPassed                 int
+	VerifyTotal                  int
+	ReviewApproved               int
+	ReviewTotal                  int
 }
 
 // Stats는 since나 그 뒤에 시작한 실행을 집계한다. since가 zero면 저널 전체다.
@@ -428,6 +453,11 @@ func (j *Journal) Stats(since time.Time) (Stats, error) {
 		if err != nil {
 			return s, err
 		}
+	}
+	if err := j.db.QueryRow(`SELECT COALESCE(SUM(merged_head != ''), 0), COALESCE(SUM(merged_head = ?4), 0) FROM runs r
+		WHERE outcome = ?1 AND settled = ?2 AND started_at >= ?3 AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`,
+		core.OutcomePublished, core.ReviewMerged, from, MergedHeadSame).Scan(&s.MergedKnown, &s.MergedUntouched); err != nil {
+		return s, err
 	}
 	for bug, kind := range map[bool]*KindStat{true: &s.Bugs, false: &s.Others} {
 		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ? AND started_at >= ?`,

@@ -79,7 +79,8 @@ const (
 // Settler는 검토 요청이 어떻게 끝났는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
 type Settler interface {
 	// Settled는 그 브랜치의 가장 최근 검토 요청의 결말이다. 아직 열려 있거나 검토 요청이 없으면 빈 값이다.
-	Settled(ctx context.Context, branch string) (string, error)
+	// head는 병합됐을 때 병합 시점 브랜치 머리의 커밋 SHA다. 모르면 빈 값이다.
+	Settled(ctx context.Context, branch string) (result, head string, err error)
 }
 
 // Notifier는 알림 창구다 (Slack, Discord, 로컬 로그).

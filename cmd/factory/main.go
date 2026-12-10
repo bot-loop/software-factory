@@ -384,8 +384,8 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n첫 시도에 올라감: %s",
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal), rate(s.FirstTry, s.Published))
 	if settles {
-		say(out, "검토 요청: 병합 %d, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
-			s.Merged, s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
+		say(out, "검토 요청: 병합 %d%s, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
+			s.Merged, untouched(s.MergedKnown, s.MergedUntouched), s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
 	}
 	if s.PublishedWithCost > 0 {
 		say(out, "올라간 실행당 평균 비용 $%.2f", float64(s.PublishedCostMicros)/float64(s.PublishedWithCost)/1e6)
@@ -394,6 +394,14 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 		say(out, "결함 일감이 올라감: %s\n그 밖의 일감이 올라감: %s",
 			rate(s.Bugs.Published, s.Bugs.Runs), rate(s.Others.Published, s.Others.Runs))
 	}
+}
+
+// untouched는 병합 수 옆에 붙일 "(손대지 않음 M)"이다. 병합 시점 head를 아는 병합이 없으면(로컬 창구, 이 기록이 생기기 전의 병합) 붙이지 않는다.
+func untouched(known, same int) string {
+	if known == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (손대지 않음 %d)", same)
 }
 
 // parseSince는 명령 뒤의 -since를 읽는다. "7d"는 now에서 7일 전이고 "2026-12-01"은 그날 0시(now의 시간대)다.

@@ -397,22 +397,25 @@ type pull struct {
 	HTMLURL  string     `json:"html_url"`
 	State    string     `json:"state"`
 	MergedAt *time.Time `json:"merged_at"`
+	Head     struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
 }
 
-// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다.
-func (p Publisher) Settled(ctx context.Context, branch string) (string, error) {
+// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다. 병합됐으면 병합 시점 head의 SHA(head.sha)를 함께 돌려준다.
+func (p Publisher) Settled(ctx context.Context, branch string) (result, head string, err error) {
 	var pulls []pull
 	q := url.Values{"state": {"all"}, "head": {p.Client.Owner + ":" + branch}, "sort": {"created"}, "direction": {"desc"}, "per_page": {"1"}}
 	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &pulls); err != nil || len(pulls) == 0 {
-		return "", err
+		return "", "", err
 	}
 	switch {
 	case pulls[0].MergedAt != nil:
-		return core.ReviewMerged, nil
+		return core.ReviewMerged, pulls[0].Head.SHA, nil
 	case pulls[0].State == "closed":
-		return core.ReviewClosed, nil
+		return core.ReviewClosed, "", nil
 	default:
-		return "", nil
+		return "", "", nil
 	}
 }
 

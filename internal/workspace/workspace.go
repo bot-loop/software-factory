@@ -663,11 +663,17 @@ func (w *Workspace) verifyWith(ctx context.Context, fill func(prefix string) err
 	return w.runAll(ctx, w.verifyDir, runner.PhaseVerify, w.Verify)
 }
 
-// CommitAndPush는 스테이징된 변경을 커밋해 원격에 작업 브랜치로 올린다.
-func (w *Workspace) CommitAndPush(ctx context.Context, message string) error {
+// CommitAndPush는 스테이징된 변경을 커밋해 원격에 작업 브랜치로 올리고 그 커밋의 SHA를 돌려준다.
+func (w *Workspace) CommitAndPush(ctx context.Context, message string) (string, error) {
 	if _, err := gitx.Run(ctx, w.Clean, "commit", "--quiet", "-m", message); err != nil {
-		return err
+		return "", err
 	}
-	_, err := gitx.Run(ctx, w.Clean, "push", "--quiet", "origin", w.Branch)
-	return err
+	sha, err := gitx.Run(ctx, w.Clean, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	if _, err := gitx.Run(ctx, w.Clean, "push", "--quiet", "origin", w.Branch); err != nil {
+		return "", err
+	}
+	return sha, nil
 }

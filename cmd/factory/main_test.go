@@ -292,6 +292,25 @@ func TestPrintStats_AverageCost(t *testing.T) {
 	}
 }
 
+// 병합 시점 head를 아는 병합이 있으면 병합 수 옆에 손대지 않은 수를 보인다.
+func TestPrintStats_UntouchedMerges(t *testing.T) {
+	var out strings.Builder
+	printStats(&out, journal.Stats{Published: 4, Merged: 3, MergedKnown: 2, MergedUntouched: 1, ClosedUnmerged: 1}, true)
+	if !strings.Contains(out.String(), "검토 요청: 병합 3 (손대지 않음 1), 병합 없이 닫힘 1, 검토 중 0\n병합률: 3/4 (75%)") {
+		t.Errorf("출력:\n%s", out.String())
+	}
+}
+
+func TestMergedNote(t *testing.T) {
+	merged := []journal.Entry{{MergedHead: journal.MergedHeadSame}, {MergedHead: journal.MergedHeadChanged}, {}}
+	if got := mergedNote(merged); got != " (손대지 않음 1)" {
+		t.Errorf("병합 옆 = %q", got)
+	}
+	if got := mergedNote([]journal.Entry{{}}); got != "" {
+		t.Errorf("head를 모르는 병합만 있는데 = %q", got)
+	}
+}
+
 func TestParseSince(t *testing.T) {
 	now := time.Date(2026, 12, 9, 15, 30, 0, 0, time.FixedZone("KST", 9*60*60))
 	cases := []struct {
@@ -504,7 +523,7 @@ func TestDigest(t *testing.T) {
 		published(j, "T-0", now.AddDate(0, 0, -15))
 		published(j, "T-1", now.AddDate(0, 0, -20))
 		published(j, "T-2", now.AddDate(0, 0, -1))
-		if err := errors.Join(j.Settle("T-0", "closed", now.AddDate(0, 0, -1)), j.Settle("T-1", "merged", now.AddDate(0, 0, -2))); err != nil {
+		if err := errors.Join(j.Settle("T-0", "closed", "", now.AddDate(0, 0, -1)), j.Settle("T-1", "merged", "", now.AddDate(0, 0, -2))); err != nil {
 			t.Fatal(err)
 		}
 	})

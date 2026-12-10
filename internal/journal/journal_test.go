@@ -111,7 +111,7 @@ func TestOpen_AddsColumnsToOlderJournal(t *testing.T) {
 	if p, ok, err := j.PendingReview("T-1"); err != nil || !ok || !p.Reminded.IsZero() {
 		t.Errorf("옛 실행의 검토 대기 = %+v %v, 오류 = %v", p, ok, err)
 	}
-	if err := j.Settle("T-1", "merged", time.UnixMilli(3)); err != nil {
+	if err := j.Settle("T-1", "merged", "", time.UnixMilli(3)); err != nil {
 		t.Fatal(err)
 	}
 	if d, err := j.Digest(time.UnixMilli(0)); err != nil || len(d.Merged) != 1 {
@@ -157,7 +157,7 @@ func TestPendingReview_RemembersReminderAcrossOpen(t *testing.T) {
 	if p, ok, err := j.PendingReview("T-1"); err != nil || !ok || !p.Reminded.Equal(reminded) {
 		t.Fatalf("다시 연 뒤 = %+v %v %v", p, ok, err)
 	}
-	if err := j.Settle("T-1", "merged", t0); err != nil {
+	if err := j.Settle("T-1", "merged", "", t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := j.PendingReview("T-1"); err != nil || ok {
@@ -201,7 +201,7 @@ func TestStats_Since(t *testing.T) {
 		}
 	}
 	for _, task := range []string{"T-1", "T-3"} {
-		if err := j.Settle(task, "merged", since); err != nil {
+		if err := j.Settle(task, "merged", "", since); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -252,7 +252,7 @@ func TestDigest(t *testing.T) {
 	}
 	settle := func(task, result string, at time.Time) {
 		t.Helper()
-		if err := j.Settle(task, result, at); err != nil {
+		if err := j.Settle(task, result, "", at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -396,5 +396,89 @@ func TestOpen_AddsContextPagesToOldJournal(t *testing.T) {
 	var n int
 	if err := j.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('context_pages', 'context_pages_run')`).Scan(&n); err != nil || n != 2 {
 		t.Errorf("표와 색인 %d개, 오류 = %v", n, err)
+	}
+}
+
+// 손대지 않은 병합은 일감마다 마지막으로 올린 실행으로 센다. 재작업 전에 올린 실행의 SHA는 병합 시점 head와 견주지 않는다.
+func TestStats_CountsUntouchedMerges(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	at := time.UnixMilli(1000)
+	publish := func(task, sha string) {
+		t.Helper()
+		run, err := j.Start(task, "x", false, at)
+		if err == nil {
+			err = j.Pushed(run, sha)
+		}
+		if err == nil {
+			err = j.Finish(run, core.OutcomePublished, 1, "", "", at)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish("T-1", "a1")
+	publish("T-1", "a2") // 재작업
+	publish("T-2", "b1")
+	publish("T-3", "c1")
+	publish("T-4", "") // 이 열이 생기기 전에 올린 실행
+	for task, head := range map[string]string{"T-1": "a2", "T-2": "b9", "T-3": "", "T-4": "d1"} {
+		if err := j.Settle(task, core.ReviewMerged, head, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := j.db.Query(`SELECT task_id, merged_head FROM runs ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var task, head string
+		if err := rows.Scan(&task, &head); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, task+"="+head)
+	}
+	_ = rows.Close()
+	if want := []string{"T-1=", "T-1=same", "T-2=changed", "T-3=", "T-4="}; !reflect.DeepEqual(got, want) {
+		t.Errorf("merged_head = %q, 기대 %q", got, want)
+	}
+	st, err := j.Stats(time.Time{})
+	if err != nil || st.Merged != 4 || st.MergedKnown != 2 || st.MergedUntouched != 1 {
+		t.Errorf("집계 = %+v, 오류 = %v", st, err)
+	}
+	d, err := j.Digest(time.Time{})
+	if err != nil || len(d.Merged) != 4 || d.Merged[0].MergedHead != "same" || d.Merged[1].MergedHead != "changed" {
+		t.Errorf("요약의 병합 = %+v, 오류 = %v", d.Merged, err)
+	}
+}
+
+func TestOpen_AddsMergedHeadColumnsToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"pushed_sha", "merged_head"} {
+		if _, err := j.db.Exec(`ALTER TABLE runs DROP COLUMN ` + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if j, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(1))
+	if err == nil {
+		err = j.Pushed(run, "a1")
+	}
+	if err != nil {
+		t.Errorf("옛 저널에 SHA를 적지 못함: %v", err)
 	}
 }
