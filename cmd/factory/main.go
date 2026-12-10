@@ -66,6 +66,8 @@ type config struct {
 		Dir  string `yaml:"dir"`
 		// github: 수정 요청을 낼 수 있는 GitHub 계정. 일감 창구도 github면 비워 두면 allowed_authors를 쓴다
 		Reviewers []string `yaml:"reviewers"`
+		// github: 참이면 poll이 검토 요청이 base와 충돌할 때 알린다
+		NotifyConflicts bool `yaml:"notify_conflicts"`
 	} `yaml:"publisher"`
 	Notifier notifierConfig `yaml:"notifier"`
 	Sandbox  struct {
@@ -269,6 +271,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("limits.max_ci_reworks는 0 이상이어야 합니다 (0이면 check를 보지 않음)")
 	}
 	d.MaxCIReworks = cfg.Limits.MaxCIReworks
+	d.NotifyConflicts = cfg.Publisher.NotifyConflicts
 	if cfg.Record.PromptMaxBytes < 0 {
 		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
 	}

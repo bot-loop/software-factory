@@ -59,6 +59,9 @@ type Deps struct {
 	// PromptMaxBytes가 0보다 크면 에이전트 단계마다 지시 글을 PromptDir에 이 바이트까지 남긴다
 	PromptDir      string
 	PromptMaxBytes int
+
+	// NotifyConflicts가 참이면 poll이 검토 요청의 base 충돌을 head 커밋마다 한 번 알린다
+	NotifyConflicts bool
 }
 
 // Result는 실행 한 번의 결과다.
@@ -840,6 +843,50 @@ func (d Deps) dailyLimitReached(what string) (bool, error) {
 	return true, nil
 }
 
+// 충돌 알림의 머리와 Reported 열쇠의 앞부분. 열쇠는 일감 ID 앞에 붙여 관문 사유 알림과 섞이지 않게 한다.
+const (
+	headConflict = "base와 충돌"
+	conflictKey  = "충돌:"
+)
+
+// Conflicts는 NotifyConflicts가 켜져 있고 결과물 창구가 충돌을 알 수 있으면 검토를 기다리는 일감마다 검토 요청이 base와 충돌하는지 묻는다.
+// 충돌이면 head 커밋마다 한 번 알린다. 한 일감을 묻지 못해도 나머지는 계속한다.
+func Conflicts(ctx context.Context, d Deps) error {
+	checker, ok := d.Publisher.(core.ConflictChecker)
+	if !d.NotifyConflicts || !ok {
+		return nil
+	}
+	tasks, err := d.Tracker.ListReview(ctx)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		pending, ok, err := d.Journal.PendingReview(task.ID)
+		if err != nil {
+			return fmt.Errorf("저널: %w", err)
+		}
+		if !ok {
+			continue
+		}
+		conflicted, head, err := checker.Conflicted(ctx, workspace.BranchFor(task.ID))
+		if err != nil {
+			d.Logf("%s 충돌 확인 실패: %v", task.ID, err)
+			continue
+		}
+		if !conflicted {
+			continue
+		}
+		first, err := d.Reported.FirstTime(conflictKey+task.ID, head)
+		if err != nil {
+			d.Logf("%s 알림 기록 실패: %v", task.ID, err)
+		}
+		if first {
+			d.notify(ctx, fmt.Sprintf("[%s] %s %s\n검토 요청이 base와 충돌해 병합할 수 없습니다: %s", headConflict, task.ID, task.Title, pending.URL))
+		}
+	}
+	return nil
+}
+
 // Remind는 올린 뒤 ReviewReminder를 넘겨 검토를 기다리는 일감을 알린다. 같은 일감은 ReviewReminder마다 한 번만 알린다.
 // 기다린 시간은 마지막으로 올린 때부터 센다. 재작업으로 다시 올리면 처음부터 다시 센다.
 // 알렸다는 기억은 저널에 둔다. poll은 매번 새 프로세스로 뜨기 때문이다.
@@ -1056,6 +1103,9 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		}
 	}
 	if err := Remind(ctx, d); err != nil {
+		return results, err
+	}
+	if err := Conflicts(ctx, d); err != nil {
 		return results, err
 	}
 	if limited {

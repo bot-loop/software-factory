@@ -393,11 +393,12 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 }
 
 type pull struct {
-	Number   int        `json:"number"`
-	HTMLURL  string     `json:"html_url"`
-	State    string     `json:"state"`
-	MergedAt *time.Time `json:"merged_at"`
-	Head     struct {
+	Number    int        `json:"number"`
+	Mergeable *bool      `json:"mergeable"` // 목록 API에는 없고 PR 하나를 읽을 때만 있다. 계산 중이면 null
+	HTMLURL   string     `json:"html_url"`
+	State     string     `json:"state"`
+	MergedAt  *time.Time `json:"merged_at"`
+	Head      struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
 }
@@ -460,6 +461,20 @@ func (p Publisher) FailedChecks(ctx context.Context, branch string) (head string
 		}
 	}
 	return head, failed, nil
+}
+
+// Conflicted는 그 브랜치의 열린 PR을 읽어 mergeable이 false인지다. null(계산 중)이거나 열린 PR이 없으면 거짓이다.
+func (p Publisher) Conflicted(ctx context.Context, branch string) (conflicted bool, head string, err error) {
+	var open []pull
+	q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + branch}}
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); err != nil || len(open) == 0 {
+		return false, "", err
+	}
+	var pr pull
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls/"+strconv.Itoa(open[0].Number), nil, &pr); err != nil {
+		return false, "", err
+	}
+	return pr.Mergeable != nil && !*pr.Mergeable, pr.Head.SHA, nil
 }
 
 // Open은 PR을 열고 주소를 돌려준다. 같은 브랜치의 열린 PR이 이미 있으면 그 PR을 쓴다.

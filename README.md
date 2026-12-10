@@ -213,6 +213,8 @@ app-web: 읽지 못함 (github를 쓰려면 환경변수 GITHUB_TOKEN가 필요�
 
 GitHub에서 PR에 "Request changes" 리뷰를 내면 다음 `poll`이 같은 브랜치에서 고쳐 커밋을 하나 더 올린다. `allowed_authors`(일감 창구가 GitHub가 아니면 `publisher.reviewers`)에 있는 사람의 수정 요청만 받는다. 의견만 남긴 리뷰는 무시한다.
 
+`publisher.notify_conflicts: true`면 `poll`이 검토 대기 알림 다음에 검토를 기다리는 PR마다 `mergeable`을 읽어 `false`(base와 충돌)면 `[base와 충돌] <ID> <제목>` 알림을 보낸다. 같은 head 커밋에서는 한 번만 알리고 rebase나 재작업으로 head가 바뀌면 다시 알린다. 고치는 것은 사람 몫이다. 켜면 검토 중인 PR마다 `poll`마다 API를 두 번 더 부른다. 적지 않으면 묻지 않는다.
+
 ### 점검으로 일감 만들기
 
 대상 레포의 `.factory.yaml`에 `checks`를 적으면 `scout`가 실패한 점검을 일감으로 만든다. 만든 일감은 `draft`라서 접수 레이블을 붙이기 전에는 돌지 않는다.

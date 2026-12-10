@@ -83,6 +83,13 @@ type CheckReader interface {
 	FailedChecks(ctx context.Context, branch string) (head string, failed []Feedback, err error)
 }
 
+// ConflictChecker는 검토 요청이 base와 충돌하는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
+type ConflictChecker interface {
+	// Conflicted는 그 브랜치의 열린 검토 요청이 base와 충돌해 병합할 수 없는지와 그 head 커밋이다.
+	// 열린 검토 요청이 없거나 아직 계산되지 않았으면 거짓이다.
+	Conflicted(ctx context.Context, branch string) (conflicted bool, head string, err error)
+}
+
 // Settler는 검토 요청이 어떻게 끝났는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
 type Settler interface {
 	// Settled는 그 브랜치의 가장 최근 검토 요청의 결말이다. 아직 열려 있거나 검토 요청이 없으면 빈 값이다.
