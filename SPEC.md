@@ -113,6 +113,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 비용과 턴 수는 에이전트를 부른 단계(`agent`, `review`)에만 적힌다. 에이전트 출력 전체가 JSON 객체 하나이고 `result`가 글자일 때 `total_cost_usd`를 정수 마이크로달러(`cost_micros`, 미국 달러 × 1,000,000)로, `num_turns`를 `turns`로 적는다. 멈춤 표시와 리뷰 판정은 `result` 안에서 읽는다. `result`가 없어도 `"is_error": true`인 오류 결과면 두 값을 읽는다(상한에 닿아 끝난 실행에도 든 비용이 있다). 그 밖의 출력이면 두 값은 0이다. `runs.cost_micros`는 실행을 닫을 때 그 단계들의 합이다. ontology 레포가 이 열 이름을 읽는다.
 - 재현 정보: 에이전트 단계(`agent`, `review`)마다 `steps.model`(JSON 출력 `modelUsage`의 모델 이름을 이름순으로 쉼표로 이음, 모르면 빈 값)과 `steps.prompt_sha`(지시 글의 SHA-256 16진수 64자)를 적는다. 에이전트 명령이 실패한 단계도 적는다. 작업 폴더를 만든 뒤 `origin/<base>` 커밋을 `runs.base_sha`에 적는다. `record.prompt_max_bytes`를 적으면 지시 글을 비밀값을 가려 `<상태 폴더>/prompts/<실행>-<시도>-<단계>.txt`에 그 바이트까지(UTF-8 글자 경계, 넘으면 끝에 `\n…(잘림)`) 남긴다. ontology 레포가 세 열 이름을 읽는다.
 - CI 재작업(§2-1) 실행은 그 check가 돈 head 커밋을 `runs.ci_sha`에 적는다. 사람의 수정 요청으로 연 재작업과 새 일감은 빈 값이다. ontology 레포가 이 열 이름을 읽는다.
+- 병합 뒤 되돌림: `limits.revert_watch_days`를 적고 창구가 알 수 있으면(GitHub) 결말 확인이 `merged`를 적을 때 그 일감을 마지막으로 올린 실행의 `runs.merge_sha`에 PR의 `merge_commit_sha`를 적는다. 그 뒤 `poll`마다 병합을 확인한 때(`settled_at`)부터 그 날수 안이고 `runs.reverted_at`이 0인 실행에 대해 base의 그때 뒤 커밋(첫 100개) 메시지에서 `This reverts commit <merge_sha>`(git 기본 문구, 전체 SHA)를 찾는다. 있으면 `reverted_at`에 확인한 때(밀리초)를 적고 `[되돌림]` 알림을 한 번 보낸다. `stats`는 `merge_sha`를 아는 병합이 있으면 `병합 뒤 되돌림: R/M`을 보인다(일감마다 마지막으로 올린 실행). ontology 레포가 두 열 이름을 읽는다.
 - 표 `context_pages`(`id`, `run_id`, `page`, `dropped`, `started_at`)에 실행마다 구현 지시의 문맥에 넣은 페이지(`dropped = 0`)와 `memory.max_bytes` 때문에 뺀 페이지(`dropped = 1`)를 한 줄씩 적는다. `page`는 문맥 폴더 기준 상대 경로로, 문맥의 `## ` 머리와 같은 값이다. 재작업 실행도 적고, 문맥이 없거나 `memory`가 없으면 줄이 없다. 적지 못하면 실행을 멈추지 않고 진행 로그에 알린다. `started_at`은 그 실행의 `runs.started_at`(밀리초)이라 실행 표를 거치지 않고 기간으로 거를 수 있다. `id`는 행마다 다른 key다. 이 두 열이 생기기 전에 만든 저널은 열 때 `started_at`이 0으로 더해지고 `id`는 없다. llm-wiki가 지시에 들어가지 않는 규범을 찾고 ontology가 페이지별로 셀 때 이 표를 읽는다.
 - 올린 뒤 그 커밋의 SHA를 `runs.pushed_sha`에 적는다(`push` 단계보다 먼저). 재작업으로 다시 올리면 새 실행의 행에 새 SHA가 들어간다. 결말이 `merged`이고 창구가 병합 시점 head SHA를 알려 주면(GitHub PR의 `head.sha`) 그 일감을 마지막으로 올린 실행의 `pushed_sha`와 견줘 `runs.merged_head`에 `same`이나 `changed`를 적는다. 모르거나 앞서 올린 실행이면 빈 값이다. `stats`와 `digest`는 병합 수 옆에 `same`인 수를 `(손대지 않음 M)`으로 보이고, `merged_head`가 빈 병합만 있으면 그 말을 붙이지 않는다. ontology 레포가 두 열 이름을 읽는다.
 
@@ -149,7 +150,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - 기간 안에 결말이 난 것은 `digest`의 병합과 닫힘이 싣는다(§2-3).
   - 주의 수 `Nw`는 지금부터 N×7일 전이 든 주의 월요일 0시다(0 이상의 정수, 이 컴퓨터의 시간대). 주는 월요일에 시작한다. `4w`는 온 주 넷과 이번 주의 지금까지이고 `0w`는 이번 주 월요일 0시다. 주의 어느 날에 돌려도 같은 월요일이다. 서머타임이 바뀌는 주에도 시각을 세지 않고 달력의 월요일 0시로 정한다. `digest -since`도 같다. ontology 레포의 시각 조건이 같은 표기를 같은 때로 읽는다.
 - `max_tasks_per_poll`은 결과가 난 실행만 센다. 이어 가다 끝내지 못한 실행은 세지 않아서 새 일감을 막지 않는다.
-- `poll`의 순서: 닫히지 않은 실행 이어 가기 → 검토 요청의 결말 확인 → 재작업 → 검토 대기 알림 → base 충돌 알림(`publisher.notify_conflicts`, GitHub) → 새 일감. 사용량 한도로 멈춘 `poll`도 base 충돌 알림까지는 돈다.
+- `poll`의 순서: 닫히지 않은 실행 이어 가기 → 검토 요청의 결말 확인 → 병합 뒤 되돌림 확인(`limits.revert_watch_days`, GitHub) → 재작업 → 검토 대기 알림 → base 충돌 알림(`publisher.notify_conflicts`, GitHub) → 새 일감. 사용량 한도로 멈춘 `poll`도 base 충돌 알림까지는 돈다.
   - `push`가 성공한 실행: 저널에 성공으로 남은 단계는 건너뛰고 남은 단계만 한다. 검토 요청 본문은 `push` 단계의 내용에서 읽는다.
   - `push` 전의 실행: `interrupted`로 닫고, 일감이 아직 `in_progress`면 새 실행으로 처음부터 한다.
 - `push` 뒤 단계의 성공을 저널에 적지 못하면 오류다. 적지 못한 단계는 다음에 또 실행되기 때문이다.

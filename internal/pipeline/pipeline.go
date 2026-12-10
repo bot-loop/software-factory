@@ -62,6 +62,8 @@ type Deps struct {
 
 	// NotifyConflicts가 참이면 poll이 검토 요청의 base 충돌을 head 커밋마다 한 번 알린다
 	NotifyConflicts bool
+	// RevertWatch가 있으면 병합을 확인한 뒤 이만큼 동안 poll이 병합 커밋이 base에서 되돌려졌는지 본다
+	RevertWatch time.Duration
 }
 
 // Result는 실행 한 번의 결과다.
@@ -680,9 +682,57 @@ func Settle(ctx context.Context, d Deps) error {
 			return err
 		}
 		d.Logf("%s 검토 요청: %s", id, result)
+		if watcher, ok := d.Publisher.(core.RevertWatcher); ok && d.RevertWatch > 0 && result == core.ReviewMerged {
+			sha, err := watcher.MergeCommit(ctx, workspace.BranchFor(id))
+			if err != nil {
+				d.Logf("%s 병합 커밋을 확인하지 못했습니다: %v", id, err)
+				continue
+			}
+			if sha != "" {
+				if err := d.Journal.MergeSHA(id, sha); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }
+
+// Reverts는 RevertWatch가 있고 결과물 창구가 되돌림을 알 수 있으면 RevertWatch 안에 병합을 확인한 실행마다
+// 그 병합 커밋이 base에서 되돌려졌는지 묻는다. 되돌려졌으면 저널에 적고 알린다. 적은 실행은 다시 묻지 않는다.
+// 한 실행을 묻지 못해도 나머지는 계속한다.
+func Reverts(ctx context.Context, d Deps) error {
+	watcher, ok := d.Publisher.(core.RevertWatcher)
+	if d.RevertWatch <= 0 || !ok {
+		return nil
+	}
+	watched, err := d.Journal.Watched(d.Now().Add(-d.RevertWatch))
+	if err != nil {
+		return fmt.Errorf("저널: %w", err)
+	}
+	for _, w := range watched {
+		reverted, err := watcher.Reverted(ctx, d.Base, w.MergeSHA, w.Settled)
+		if err != nil {
+			d.Logf("%s 되돌림 확인 실패: %v", w.TaskID, err)
+			continue
+		}
+		if !reverted {
+			continue
+		}
+		if err := d.Journal.Reverted(w.Run, d.Now()); err != nil {
+			return fmt.Errorf("저널: %w", err)
+		}
+		short := w.MergeSHA
+		if len(short) > 12 {
+			short = short[:12]
+		}
+		d.notify(ctx, fmt.Sprintf("[%s] %s %s\n병합 커밋 %s이 base에서 되돌려졌습니다: %s", headReverted, w.TaskID, w.Title, short, w.URL))
+	}
+	return nil
+}
+
+// 되돌림 알림의 머리.
+const headReverted = "되돌림"
 
 // Resume은 닫히지 않은 실행을 이어 간다. 브랜치를 올린 실행은 남은 단계만 하고,
 // 올리기 전에 멈춘 실행은 닫은 뒤 일감이 아직 진행 중이면 처음부터 다시 한다.
@@ -1090,6 +1140,9 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		return nil, err
 	}
 	if err := Settle(ctx, d); err != nil {
+		return results, err
+	}
+	if err := Reverts(ctx, d); err != nil {
 		return results, err
 	}
 	if !limited {

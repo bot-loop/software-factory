@@ -49,7 +49,9 @@ CREATE TABLE IF NOT EXISTS runs (
 	merged_head TEXT    NOT NULL DEFAULT '',
 	cause       TEXT    NOT NULL DEFAULT '',
 	base_sha    TEXT    NOT NULL DEFAULT '',
-	ci_sha      TEXT    NOT NULL DEFAULT ''
+	ci_sha      TEXT    NOT NULL DEFAULT '',
+	merge_sha   TEXT    NOT NULL DEFAULT '',
+	reverted_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -103,6 +105,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "pushed_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "merged_head", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "cause", "TEXT NOT NULL DEFAULT ''"}, {"runs", "base_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "ci_sha", "TEXT NOT NULL DEFAULT ''"},
+		{"runs", "merge_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "reverted_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 		{"steps", "model", "TEXT NOT NULL DEFAULT ''"}, {"steps", "prompt_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
@@ -310,6 +313,47 @@ func (j *Journal) CIReworks(taskID, sha string) (handled bool, total int, err er
 	return handled, total, err
 }
 
+// MergeSHA는 그 일감을 마지막으로 올린 실행에 병합 커밋의 SHA를 적는다(runs.merge_sha).
+func (j *Journal) MergeSHA(taskID, sha string) error {
+	_, err := j.db.Exec(`UPDATE runs SET merge_sha = ?1
+		WHERE id = (SELECT MAX(id) FROM runs WHERE task_id = ?2 AND outcome = ?3)`, sha, taskID, core.OutcomePublished)
+	return err
+}
+
+// Watch는 병합 뒤 되돌려졌는지 지켜보는 실행이다. Settled는 병합을 확인한 때다.
+type Watch struct {
+	Run                          int64
+	TaskID, Title, URL, MergeSHA string
+	Settled                      time.Time
+}
+
+// Watched는 병합 커밋을 알고 아직 되돌려지지 않았고 since나 그 뒤에 병합을 확인한 실행이다.
+func (j *Journal) Watched(since time.Time) ([]Watch, error) {
+	rows, err := j.db.Query(`SELECT id, task_id, title, url, merge_sha, settled_at FROM runs
+		WHERE merge_sha != '' AND reverted_at = 0 AND settled_at >= ? ORDER BY id`, since.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Watch
+	for rows.Next() {
+		var w Watch
+		var settled int64
+		if err := rows.Scan(&w.Run, &w.TaskID, &w.Title, &w.URL, &w.MergeSHA, &settled); err != nil {
+			return nil, err
+		}
+		w.Settled = time.UnixMilli(settled)
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// Reverted는 실행의 병합 커밋이 base에서 되돌려진 것을 확인한 때를 적는다(runs.reverted_at).
+func (j *Journal) Reverted(run int64, at time.Time) error {
+	_, err := j.db.Exec(`UPDATE runs SET reverted_at = ? WHERE id = ?`, at.UnixMilli(), run)
+	return err
+}
+
 // Pushed는 실행이 올린 커밋의 SHA를 적는다.
 func (j *Journal) Pushed(run int64, sha string) error {
 	_, err := j.db.Exec(`UPDATE runs SET pushed_sha = ? WHERE id = ?`, sha, run)
@@ -494,6 +538,9 @@ type Stats struct {
 	VerifyTotal                  int
 	ReviewApproved               int
 	ReviewTotal                  int
+
+	// 병합 중 병합 커밋을 아는 것(MergeKnown)과 그중 base에서 되돌려진 것(Reverted)
+	MergeKnown, Reverted int
 }
 
 // Stats는 since나 그 뒤에 시작한 실행을 집계한다. since가 zero면 저널 전체다.
@@ -535,9 +582,10 @@ func (j *Journal) Stats(since time.Time) (Stats, error) {
 			return s, err
 		}
 	}
-	if err := j.db.QueryRow(`SELECT COALESCE(SUM(merged_head != ''), 0), COALESCE(SUM(merged_head = ?4), 0) FROM runs r
+	if err := j.db.QueryRow(`SELECT COALESCE(SUM(merged_head != ''), 0), COALESCE(SUM(merged_head = ?4), 0),
+		COALESCE(SUM(merge_sha != ''), 0), COALESCE(SUM(merge_sha != '' AND reverted_at > 0), 0) FROM runs r
 		WHERE outcome = ?1 AND settled = ?2 AND started_at >= ?3 AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`,
-		core.OutcomePublished, core.ReviewMerged, from, MergedHeadSame).Scan(&s.MergedKnown, &s.MergedUntouched); err != nil {
+		core.OutcomePublished, core.ReviewMerged, from, MergedHeadSame).Scan(&s.MergedKnown, &s.MergedUntouched, &s.MergeKnown, &s.Reverted); err != nil {
 		return s, err
 	}
 	for bug, kind := range map[bool]*KindStat{true: &s.Bugs, false: &s.Others} {

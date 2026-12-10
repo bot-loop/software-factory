@@ -398,22 +398,64 @@ type pull struct {
 	HTMLURL   string     `json:"html_url"`
 	State     string     `json:"state"`
 	MergedAt  *time.Time `json:"merged_at"`
-	Head      struct {
+	// 병합 커밋(squash, rebase 병합이면 base에 생긴 마지막 커밋). 병합되지 않았으면 의미가 없다
+	MergeCommitSHA string `json:"merge_commit_sha"`
+	Head           struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
 }
 
-// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다. 병합됐으면 병합 시점 head의 SHA(head.sha)를 함께 돌려준다.
-func (p Publisher) Settled(ctx context.Context, branch string) (result, head string, err error) {
+// latestPull은 그 브랜치로 연 가장 최근 PR이다. 없으면 ok가 false다.
+func (p Publisher) latestPull(ctx context.Context, branch string) (pr pull, ok bool, err error) {
 	var pulls []pull
 	q := url.Values{"state": {"all"}, "head": {p.Client.Owner + ":" + branch}, "sort": {"created"}, "direction": {"desc"}, "per_page": {"1"}}
 	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &pulls); err != nil || len(pulls) == 0 {
+		return pull{}, false, err
+	}
+	return pulls[0], true, nil
+}
+
+// MergeCommit은 그 브랜치로 연 가장 최근 PR이 병합됐으면 merge_commit_sha다. 아니면 빈 값이다.
+func (p Publisher) MergeCommit(ctx context.Context, branch string) (string, error) {
+	pr, ok, err := p.latestPull(ctx, branch)
+	if err != nil || !ok || pr.MergedAt == nil {
+		return "", err
+	}
+	return pr.MergeCommitSHA, nil
+}
+
+// revertNote는 git revert가 커밋 메시지에 넣는 기본 문구다. 뒤에 되돌린 커밋의 전체 SHA가 온다.
+const revertNote = "This reverts commit "
+
+// Reverted는 base 브랜치에서 since 뒤의 커밋 첫 쪽(perPage개) 중 메시지에 mergeSHA를 되돌린다는 git 기본 문구가 든 것이 있는지다.
+func (p Publisher) Reverted(ctx context.Context, base, mergeSHA string, since time.Time) (bool, error) {
+	var commits []struct {
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	}
+	q := url.Values{"sha": {base}, "since": {since.UTC().Format(time.RFC3339)}, "per_page": {strconv.Itoa(perPage)}}
+	if err := p.Client.do(ctx, http.MethodGet, "/commits?"+q.Encode(), nil, &commits); err != nil {
+		return false, err
+	}
+	for _, c := range commits {
+		if strings.Contains(c.Commit.Message, revertNote+mergeSHA) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다. 병합됐으면 병합 시점 head의 SHA(head.sha)를 함께 돌려준다.
+func (p Publisher) Settled(ctx context.Context, branch string) (result, head string, err error) {
+	pr, ok, err := p.latestPull(ctx, branch)
+	if err != nil || !ok {
 		return "", "", err
 	}
 	switch {
-	case pulls[0].MergedAt != nil:
-		return core.ReviewMerged, pulls[0].Head.SHA, nil
-	case pulls[0].State == "closed":
+	case pr.MergedAt != nil:
+		return core.ReviewMerged, pr.Head.SHA, nil
+	case pr.State == "closed":
 		return core.ReviewClosed, "", nil
 	default:
 		return "", "", nil

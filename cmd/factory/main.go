@@ -107,6 +107,8 @@ type config struct {
 		MaxCostUSD float64 `yaml:"max_cost_usd"`
 		// 일감 하나에서 실패한 check로 여는 재작업의 상한. 0이면 check를 보지 않는다
 		MaxCIReworks int `yaml:"max_ci_reworks"`
+		// 병합을 확인한 뒤 이 날수 동안 병합 커밋이 base에서 되돌려졌는지 본다. 0이면 보지 않는다
+		RevertWatchDays int `yaml:"revert_watch_days"`
 		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
 		ReviewReminderDays int `yaml:"review_reminder_days"`
 	} `yaml:"limits"`
@@ -272,6 +274,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	}
 	d.MaxCIReworks = cfg.Limits.MaxCIReworks
 	d.NotifyConflicts = cfg.Publisher.NotifyConflicts
+	if cfg.Limits.RevertWatchDays < 0 {
+		return d, errors.New("limits.revert_watch_days는 0 이상이어야 합니다 (0이면 되돌림을 보지 않음)")
+	}
+	d.RevertWatch = time.Duration(cfg.Limits.RevertWatchDays) * 24 * time.Hour
 	if cfg.Record.PromptMaxBytes < 0 {
 		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
 	}
@@ -483,6 +489,9 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 	if settles {
 		say(out, "검토 요청: 병합 %d%s, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
 			s.Merged, untouched(s.MergedKnown, s.MergedUntouched), s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
+	}
+	if s.MergeKnown > 0 {
+		say(out, "병합 뒤 되돌림: %d/%d", s.Reverted, s.MergeKnown)
 	}
 	if s.PublishedWithCost > 0 {
 		say(out, "올라간 실행당 평균 비용 $%.2f", float64(s.PublishedCostMicros)/float64(s.PublishedWithCost)/1e6)
