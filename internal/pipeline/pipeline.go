@@ -3,6 +3,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -185,12 +186,13 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 		w.notes = append([]string{runNote(noteHuman, human)}, w.notes...)
 	}
 	switch {
+	case ctx.Err() != nil:
+		// 멈춘 뒤에 나온 결과는 멈춤 때문일 수 있다(설정 읽기가 끊긴 것 등). 닫지 않고 다음 실행이 이어 가게 둔다.
+		return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", cmp.Or(err, ctx.Err()))
 	case err == nil && w.outcome == "":
 		return d.publish(ctx, task, run, w, human != "")
 	case err == nil:
 		return d.stop(ctx, task, run, w.attempts, w.outcome, w.cause, w.headline, w.detail, w.notes...), nil
-	case ctx.Err() != nil:
-		return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
 	case errors.Is(err, agent.ErrUsageLimit):
 		return d.usageLimited(ctx, task, run, human == "", err), err
 	case errors.Is(err, agent.ErrBudget):

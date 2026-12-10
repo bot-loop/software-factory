@@ -170,11 +170,19 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 }
 
 // readConfig는 clone의 rev 커밋에서 대상 레포 설정을 읽고 확인한다.
+// 멈춤이나 시간 상한으로 git이 끝나면 ctx의 오류를 그대로 돌려준다. 설정 오류(ErrConfig)는 파일이 정말 없을 때뿐이다.
 func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	var cfg repoConfig
 	raw, err := gitx.Run(ctx, clone, "show", rev+":"+ConfigPath)
 	if err != nil {
-		return cfg, fmt.Errorf("%w: %s에 %s 파일이 없습니다", ErrConfig, rev, ConfigPath)
+		if cerr := ctx.Err(); cerr != nil {
+			return cfg, cerr
+		}
+		listed, lerr := gitx.Run(ctx, clone, "ls-tree", "--name-only", rev, "--", ConfigPath)
+		if lerr == nil && listed == "" {
+			return cfg, fmt.Errorf("%w: %s에 %s 파일이 없습니다", ErrConfig, rev, ConfigPath)
+		}
+		return cfg, err
 	}
 	dec := yaml.NewDecoder(strings.NewReader(raw))
 	dec.KnownFields(true)

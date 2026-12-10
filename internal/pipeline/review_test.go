@@ -77,14 +77,25 @@ func TestRun_RenamingProtectedFileAwayEscalates(t *testing.T) {
 // 준비 명령 도중에 멈추면 "준비 명령 실패"로 닫지 않고 실행을 열어 둔다.
 func TestRun_StoppedDuringSetupStaysOpen(t *testing.T) {
 	d, f := setup(t, ready("T-1"))
-	cfg := "setup:\n  - sleep 5\nverify:\n  - test -f hello.txt\n"
+	// 시간 상한 대신 준비 명령이 시작했다는 표시를 보고 멈춘다. 부하로 clone이 느려도 멈추는 자리는 준비 명령 도중이다.
+	marker := filepath.Join(t.TempDir(), "setup-started")
+	cfg := "setup:\n  - touch " + marker + " && sleep 5\nverify:\n  - test -f hello.txt\n"
 	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git(t, f.origin, "commit", "--quiet", "-am", "setup")
 	d.Agent = writer(f, "ok\n")
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(marker); err == nil {
+				cancel()
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
 
 	res, err := Run(ctx, d, "T-1")
 	if err == nil || res.Outcome != "" {
@@ -96,6 +107,29 @@ func TestRun_StoppedDuringSetupStaysOpen(t *testing.T) {
 	}
 	if len(f.tracker.comments["T-1"]) != 0 {
 		t.Errorf("멈춘 실행에 코멘트를 남김: %v", f.tracker.comments["T-1"])
+	}
+}
+
+// 멈춘 뒤에 구현 단계가 멈춤 결과(여기서는 요구사항 확인)를 돌려줘도 실행을 닫지 않고 열어 둔다.
+// 설정 읽기 도중 멈춤이 설정 오류로 바뀌어 닫히던 것과 같은 자리다.
+func TestRun_StoppedBeforeHaltStaysOpen(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {
+		cancel()
+		return BlockedMarker + " 사양이 모호함", nil
+	})
+
+	res, err := Run(ctx, d, "T-1")
+	if err == nil || res.Outcome != "" {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if open, jerr := d.Journal.Unfinished(); jerr != nil || len(open) != 1 {
+		t.Errorf("열린 실행 = %v, 오류 = %v", open, jerr)
+	}
+	if len(f.tracker.comments["T-1"]) != 0 || len(f.notified) != 0 {
+		t.Errorf("멈춘 실행에 코멘트·알림을 남김: %v %v", f.tracker.comments["T-1"], f.notified)
 	}
 }
 
