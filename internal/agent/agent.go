@@ -24,7 +24,8 @@ type Command struct {
 	Runner runner.Runner
 	// LimitPatterns 중 하나가 실패한 명령의 출력 한 줄에 맞으면 사용량 한도로 끝난 것으로 본다. 비어 있으면 보지 않는다
 	LimitPatterns []*regexp.Regexp
-	// 실패한 명령의 출력 한 줄이 TransientPatterns 중 하나에 맞으면 일시 오류로 보고 RetryDelay 뒤 같은 지시로 다시 부른다.
+	// 실패한 명령의 출력이 TransientPatterns 중 하나에 맞으면 일시 오류로 보고 RetryDelay 뒤 같은 지시로 다시 부른다.
+	// JSON 출력은 오류 결과의 subtype과 errors만 보고 답 글(result)은 보지 않는다(transientLine)
 	// 다시 부르는 것은 Retries번까지다. 0이면 다시 부르지 않는다
 	Retries           int
 	RetryDelay        time.Duration
@@ -86,7 +87,7 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 		if r := Parse(out); r.Subtype == SubtypeMaxBudget || r.Subtype == SubtypeMaxTurns {
 			return out, &BudgetError{Subtype: r.Subtype}
 		}
-		line := firstMatch(out, c.TransientPatterns)
+		line := transientLine(out, c.TransientPatterns)
 		if line == "" || retried >= c.Retries {
 			msg := strings.TrimSpace(out)
 			if len(msg) > errTail {
@@ -122,6 +123,52 @@ func (c Command) wait(ctx context.Context) error {
 	}
 }
 
+// transientLine은 실패한 명령의 출력에서 일시 오류 패턴에 맞는 첫 글이다. 없으면 빈 값이다.
+// JSON 객체(출력 전체나 한 줄)는 "is_error": true일 때 subtype과 errors의 글에만 맞춘다. 답 글(result)은 에이전트가 쓴 글이라 보지 않는다.
+// JSON이 아닌 줄(표준 오류 등)은 줄 전체에 맞춘다.
+func transientLine(out string, patterns []*regexp.Regexp) string {
+	if fields, ok := jsonObject(out); ok {
+		return firstMatch(errorText(fields), patterns)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if fields, ok := jsonObject(line); ok {
+			line = errorText(fields)
+		}
+		if m := firstMatch(line, patterns); m != "" {
+			return m
+		}
+	}
+	return ""
+}
+
+// errorText는 오류 결과("is_error": true)의 subtype과 errors 글을 줄로 이은 것이다. 오류 결과가 아니면 빈 값이다.
+func errorText(fields map[string]json.RawMessage) string {
+	var isError bool
+	if json.Unmarshal(fields["is_error"], &isError) != nil || !isError {
+		return ""
+	}
+	var subtype string
+	_ = json.Unmarshal(fields["subtype"], &subtype) // 형이 맞지 않으면 빈 값
+	var errs []string
+	if json.Unmarshal(fields["errors"], &errs) != nil {
+		var one string
+		if json.Unmarshal(fields["errors"], &one) == nil {
+			errs = []string{one}
+		}
+	}
+	return strings.Join(append([]string{subtype}, errs...), "\n")
+}
+
+// jsonObject는 s 전체가 JSON 객체 하나이면 그 필드다.
+func jsonObject(s string) (map[string]json.RawMessage, bool) {
+	dec := json.NewDecoder(strings.NewReader(s))
+	var fields map[string]json.RawMessage
+	if err := dec.Decode(&fields); err != nil || fields == nil || dec.Decode(&struct{}{}) != io.EOF {
+		return nil, false
+	}
+	return fields, true
+}
+
 // firstMatch는 출력에서 패턴 중 하나에 맞는 첫 줄이다. 없으면 빈 값이다.
 func firstMatch(out string, patterns []*regexp.Regexp) string {
 	for _, line := range strings.Split(out, "\n") {
@@ -151,9 +198,8 @@ type Result struct {
 // 그 밖의 출력은 그대로 답이고 비용과 턴 수는 0이다. JSON으로 읽지 못하는 것을 오류로 보지 않는다.
 func Parse(out string) Result {
 	plain := Result{Text: out}
-	dec := json.NewDecoder(strings.NewReader(out))
-	var fields map[string]json.RawMessage
-	if err := dec.Decode(&fields); err != nil || dec.Decode(&struct{}{}) != io.EOF {
+	fields, ok := jsonObject(out)
+	if !ok {
 		return plain
 	}
 	var r Result
