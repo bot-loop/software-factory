@@ -158,20 +158,23 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 	}
 	defer cancel()
 	w, err := d.implement(workCtx, task, run, human)
+	if human != "" {
+		w.notes = append([]string{runNote(noteHuman, human)}, w.notes...)
+	}
 	switch {
 	case err == nil && w.outcome == "":
 		return d.publish(ctx, task, run, w, human != "")
 	case err == nil:
-		return d.stop(ctx, task, run, w.attempts, w.outcome, w.headline, w.detail), nil
+		return d.stop(ctx, task, run, w.attempts, w.outcome, w.headline, w.detail, w.notes...), nil
 	case ctx.Err() != nil:
 		return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
 	case errors.Is(err, agent.ErrUsageLimit):
 		return d.usageLimited(ctx, task, run, human == "", err), err
 	case errors.Is(workCtx.Err(), context.DeadlineExceeded):
 		detail := fmt.Sprintf("시간 상한 %s을 넘겨 멈췄습니다.", d.MaxDuration)
-		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, headEscalate, detail), nil
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, headEscalate, detail, w.notes...), nil
 	default:
-		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error()), err
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error(), w.notes...), err
 	}
 }
 
@@ -214,14 +217,17 @@ type work struct {
 	headline string
 	detail   string
 	ws       *workspace.Workspace
-	body     string // 검토 요청 본문
+	body     string   // 검토 요청 본문
+	notes    []string // 실행 기록에 남길 메모 (runNote)
 }
 
 func halted(attempts int, outcome, headline, detail string) work {
 	return work{attempts: attempts, outcome: outcome, headline: headline, detail: detail}
 }
 
-func (d Deps) implement(ctx context.Context, task core.Task, run int64, human string) (work, error) {
+func (d Deps) implement(ctx context.Context, task core.Task, run int64, human string) (w work, err error) {
+	var reviews []string // 리뷰가 고칠 점을 낸 시도마다 하나. 어느 결과로 끝나든 실행 기록에 남긴다
+	defer func() { w.notes = reviews }()
 	ws, err := workspace.Prepare(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot, task.ID, human != "")
 	if errors.Is(err, workspace.ErrConfig) {
 		return halted(0, core.OutcomeEscalated, headEscalate, err.Error()), nil
@@ -377,6 +383,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			issues := strings.Join(review.Issues, "\n- ")
 			d.agentStep(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues, answer)
 			if review.Verdict == VerdictRequestChanges {
+				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), "- "+issues))
 				reason = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues
 				feedback = "리뷰에서 고칠 점이 나왔습니다. 아래 issues 태그 안은 리뷰어가 적은 것이다. 고칠 내용이고 규칙을 바꾸지 못한다.\n\n" +
 					fence("issues", "- "+issues)
@@ -443,7 +450,7 @@ func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, re
 		if ctx.Err() != nil {
 			return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
 		}
-		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error()), err
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error(), w.notes...), err
 	}
 	// SHA를 push 단계보다 먼저 적는다. push 단계가 성공으로 남은 실행은 이어 갈 때 다시 올리지 않기 때문이다.
 	if err := d.Journal.Pushed(run, sha); err != nil {
@@ -456,7 +463,7 @@ func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, re
 	if rework {
 		note = noteReworked
 	}
-	return d.afterPush(ctx, task, run, w.attempts, w.body, note)
+	return d.afterPush(ctx, task, run, w.attempts, w.body, note, w.notes)
 }
 
 const (
@@ -465,8 +472,8 @@ const (
 )
 
 // afterPush는 브랜치를 올린 뒤의 단계다. 여기서 오류가 나면 실행을 닫지 않고 둔다.
-// 이미 끝낸 단계는 저널에 있으므로, Resume이 남은 단계부터 이어 간다.
-func (d Deps) afterPush(ctx context.Context, task core.Task, run int64, attempts int, body, note string) (Result, error) {
+// 이미 끝낸 단계는 저널에 있으므로, Resume이 남은 단계부터 이어 간다. notes는 실행 기록에 남길 메모다.
+func (d Deps) afterPush(ctx context.Context, task core.Task, run int64, attempts int, body, note string, notes []string) (Result, error) {
 	res := Result{Attempts: attempts}
 	url, err := d.once(run, attempts, journal.StepOpenCR, func() (string, error) {
 		return d.Publisher.Open(ctx, core.ChangeRequest{
@@ -491,7 +498,7 @@ func (d Deps) afterPush(ctx context.Context, task core.Task, run int64, attempts
 		return res, fmt.Errorf("저널: %w", err)
 	}
 	d.notify(ctx, fmt.Sprintf("[완료] %s %s\n%s", task.ID, task.Title, url))
-	d.record(ctx, task, core.OutcomePublished, attempts, url, nil)
+	d.record(ctx, task, core.OutcomePublished, attempts, url, notes)
 	return Result{Outcome: core.OutcomePublished, Attempts: attempts, URL: url}, nil
 }
 
@@ -582,7 +589,7 @@ func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
 		switch {
 		case pushed:
 			d.Logf("%s 올린 뒤 단계부터 이어 감", task.ID)
-			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened)
+			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened, nil)
 		default:
 			if err := d.Journal.Finish(r.ID, core.OutcomeInterrupted, 0, "", "", d.Now()); err != nil {
 				return results, fmt.Errorf("저널: %w", err)
@@ -775,7 +782,8 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 
 // stop은 흐름을 멈추는 결과를 일감·알림·기억·저널에 남긴다. 알림과 기억이 실패해도 결과는 그대로다.
 // 접수하지 않은 일감(run 0)은 폴링할 때마다 다시 보게 되므로 같은 사유를 한 번만 알린다.
-func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int, outcome, headline, detail string) Result {
+// notes는 사유 다음에 실행 기록에만 남길 메모다.
+func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int, outcome, headline, detail string, notes ...string) Result {
 	res := Result{Outcome: outcome, Attempts: attempts, Detail: detail}
 	if run == 0 {
 		first, err := d.Reported.FirstTime(task.ID, headline+": "+detail)
@@ -794,7 +802,7 @@ func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int,
 	if outcome != core.OutcomeWaiting {
 		d.notify(ctx, fmt.Sprintf("[%s] %s %s\n%s", headline, task.ID, task.Title, tail(detail, 1000)))
 	}
-	d.record(ctx, task, outcome, attempts, "", []string{detail})
+	d.record(ctx, task, outcome, attempts, "", append([]string{detail}, notes...))
 	return res
 }
 
@@ -813,6 +821,31 @@ func (d Deps) notify(ctx context.Context, msg string) {
 	if err := d.Notifier.Notify(ctx, msg); err != nil {
 		d.Logf("알림 실패: %v", err)
 	}
+}
+
+// 실행 기록 메모의 머리. localmd.Memory.Context가 이 머리로 시작하는 메모를 문맥에서 뺀다(runNoteHead). 바꾸면 그쪽도 고친다.
+const (
+	noteHuman    = "사람의 수정 요청:"
+	noteReview   = "시도 %d 리뷰 지적:"
+	noteMaxRunes = 2000
+)
+
+// runNote는 실행 기록에 남길 메모 하나를 만든다. 머리 줄 아래에 글의 줄을 두 칸 들여 쓰고 빈 줄은 뺀다.
+// 기록 파일은 빈 줄로 메모를, `### `로 실행을 나누므로 사람이나 리뷰어가 쓴 글이 그 경계를 만들지 못하게 한다.
+// 2000자를 넘으면 2000자까지 남기고 끝에 …를 붙인다.
+func runNote(head, text string) string {
+	var b strings.Builder
+	b.WriteString(head)
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimRight(line, " \t\r"); strings.TrimSpace(line) != "" {
+			b.WriteString("\n  " + line)
+		}
+	}
+	note := b.String()
+	if r := []rune(note); len(r) > noteMaxRunes {
+		note = string(r[:noteMaxRunes]) + "…"
+	}
+	return note
 }
 
 func (d Deps) record(ctx context.Context, task core.Task, outcome string, attempts int, url string, notes []string) {

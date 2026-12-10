@@ -195,6 +195,44 @@ func TestMemory_ProjectsDoNotShareRunRecords(t *testing.T) {
 	}
 }
 
+// 기록 폴더의 파일과 다른 일감의 기록은 제목 일치로 문맥에 들어가지 않는다.
+// 같은 일감의 기록은 들어가되, 사람의 수정 요청과 시도별 리뷰 지적 메모는 뺀다. 그 글은 피드백 경로로만 지시에 들어간다.
+func TestMemory_ContextSkipsRunRecords(t *testing.T) {
+	dir := t.TempDir()
+	m := Memory{Dir: dir}
+	ctx := context.Background()
+	writeFile(t, filepath.Join(dir, "runs", "토픽.md"), "기록 폴더에 둔 글")
+	other := core.RunRecord{TaskID: "T-2", Title: "토픽 추가", Outcome: core.OutcomePublished, Attempts: 1, Notes: []string{"다른 일감의 메모"}, At: fixedNow()}
+	own := core.RunRecord{TaskID: "T-1", Title: "토픽 추가", Outcome: core.OutcomeEscalated, Attempts: 2, At: fixedNow(), Notes: []string{
+		"3번 구현했지만 통과하지 못했습니다.",
+		"사람의 수정 요청:\n  - me (a.go:1): 사람이 쓴 지적",
+		"시도 1 리뷰 지적:\n  - 리뷰어가 쓴 첫 지적\n  - 리뷰어가 쓴 둘째 지적",
+		"시도 12 리뷰 지적:\n  - 열두 번째 시도의 지적",
+	}}
+	for _, r := range []core.RunRecord{other, own} {
+		if err := m.Record(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "runs", "T-1.md"))
+	if err != nil || !strings.Contains(string(raw), "사람이 쓴 지적") || !strings.Contains(string(raw), "리뷰어가 쓴 둘째 지적") {
+		t.Fatalf("기록 파일에 메모가 없음: %q, %v", raw, err)
+	}
+
+	got, _, _, err := m.Context(ctx, core.Task{ID: "T-1", Title: "토픽 추가"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "### 2026-") || !strings.Contains(got, "- 시도: 2회") || !strings.Contains(got, "3번 구현했지만 통과하지 못했습니다.") {
+		t.Errorf("같은 일감의 기록이 문맥에 없음: %q", got)
+	}
+	for _, hidden := range []string{"기록 폴더에 둔 글", "다른 일감의 메모", "사람의 수정 요청", "사람이 쓴 지적", "리뷰 지적", "리뷰어가 쓴", "열두 번째"} {
+		if strings.Contains(got, hidden) {
+			t.Errorf("문맥에 %q가 들어감: %q", hidden, got)
+		}
+	}
+}
+
 // 다른 페이지가 대신하게 된 페이지는 일감에 제목이 나와도 문맥으로 주지 않는다.
 func TestMemory_SkipsSupersededPages(t *testing.T) {
 	dir := t.TempDir()

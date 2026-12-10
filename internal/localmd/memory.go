@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -17,7 +18,8 @@ import (
 )
 
 // Memory는 폴더의 md 페이지를 기억으로 쓴다.
-// 문맥: 페이지 제목(파일 이름)이 일감 글에 나오면 그 페이지를 넣는다. 지난 실행 기록이 있으면 그것도 넣는다.
+// 문맥: 페이지 제목(파일 이름)이 일감 글에 나오면 그 페이지를 넣는다. 그 일감의 지난 실행 기록이 있으면 그것도 넣는다.
+// 실행 기록 중 사람의 수정 요청과 시도별 리뷰 지적 메모는 넣지 않는다.
 // 기록: 실행 결과를 runs/<프로젝트>--<일감 ID>.md 에 덧붙인다.
 type Memory struct {
 	Dir      string
@@ -32,6 +34,23 @@ const (
 	// llm-wiki의 tools/lint.py가 같은 값을 쓴다(MIN_NORM_TITLE). 바꾸면 그쪽도 고친다.
 	minTitleRunes = 2
 )
+
+// runNoteHead는 파이프라인이 실행 기록에 남기는 사람의 수정 요청과 시도별 리뷰 지적 메모의 머리 줄이다(pipeline.runNote). 바꾸면 그쪽도 고친다.
+// 그 글은 다음 실행의 지시에 피드백(태그로 감싼 자료)으로만 들어가야 해서 문맥에서는 뺀다.
+var runNoteHead = regexp.MustCompile(`^(사람의 수정 요청:|시도 [0-9]+ 리뷰 지적:)$`)
+
+// withoutRunNotes는 실행 기록에서 runNoteHead로 시작하는 메모를 뺀다. 메모는 빈 줄로 나뉜다.
+func withoutRunNotes(record string) string {
+	blocks := strings.Split(record, "\n\n")
+	kept := blocks[:0]
+	for _, b := range blocks {
+		head, _, _ := strings.Cut(b, "\n")
+		if !runNoteHead.MatchString(head) {
+			kept = append(kept, b)
+		}
+	}
+	return strings.Join(kept, "\n\n")
+}
 
 func (m Memory) runPath(taskID string) (string, error) {
 	if taskID == "" || taskID != filepath.Base(taskID) {
@@ -88,7 +107,8 @@ func (m Memory) Context(_ context.Context, t core.Task) (memo string, used, drop
 		}
 	}
 	sort.Strings(paths)
-	if runPath, err := m.runPath(t.ID); err == nil {
+	runPath, err := m.runPath(t.ID)
+	if err == nil {
 		if _, statErr := os.Stat(runPath); statErr == nil {
 			paths = append(paths, runPath)
 		}
@@ -106,7 +126,11 @@ func (m Memory) Context(_ context.Context, t core.Task) (memo string, used, drop
 		} else if old {
 			continue
 		}
-		section := fmt.Sprintf("## %s\n\n%s\n\n", rel, strings.TrimSpace(string(raw)))
+		text := string(raw)
+		if path == runPath {
+			text = withoutRunNotes(text)
+		}
+		section := fmt.Sprintf("## %s\n\n%s\n\n", rel, strings.TrimSpace(text))
 		if m.MaxBytes > 0 && b.Len()+len(section) > m.MaxBytes {
 			dropped = append(dropped, rel)
 			continue
