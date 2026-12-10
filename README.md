@@ -256,6 +256,7 @@ docker build -t factory-agent-python --build-arg PYTHON=3 images/agent          
 - `PYTHON=3`은 Debian의 `python3` 패키지를 넣는다.
 
 일감 본문에는 `## 완료 조건` 절과 목록 항목이 있어야 한다. 없으면 접수하지 않고 사유를 코멘트로 남긴다.
+이 저장소의 GitHub 이슈는 「에이전트 일감」 양식(`.github/ISSUE_TEMPLATE/agent-task.md`)으로 쓴다. 구현 세션이 이슈만 보고 일할 수 있게 목적, 배경과 사실, 완료 조건, 범위, 검증, 멈춤 조건 같은 절을 미리 둔다. 채우지 않은 양식도 접수 조건은 통과하므로 `ready`를 붙이기 전에 사람이 채웠는지 본다.
 
 ### 로컬 md 일감
 
