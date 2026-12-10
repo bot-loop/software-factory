@@ -11,6 +11,7 @@ import (
 	"math"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,9 +73,12 @@ func (e *BudgetError) Is(target error) bool { return target == ErrBudget }
 
 const errTail = 2000
 
+// Run은 명령을 부른다. 일시 오류로 다시 불렀으면 앞 호출들의 비용과 턴 수를 돌려줄 출력에 더한다(withEarlier).
 func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
+	var earlier Result // 다시 부르기 전 호출들의 비용과 턴 수 합
 	for retried := 0; ; retried++ {
-		out, exit, err := c.Runner.Run(ctx, dir, runner.PhaseAgent, c.Argv, prompt)
+		raw, exit, err := c.Runner.Run(ctx, dir, runner.PhaseAgent, c.Argv, prompt)
+		out := withEarlier(raw, earlier)
 		if err != nil {
 			return out, err
 		}
@@ -99,6 +103,9 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 			}
 			return out, fmt.Errorf("에이전트 명령이 코드 %d로 끝났습니다%s: %s", exit, note, msg)
 		}
+		r := Parse(raw)
+		earlier.CostMicros += r.CostMicros
+		earlier.Turns += r.Turns
 		if c.Logf != nil {
 			c.Logf("에이전트 명령이 일시 오류로 끝나 %s 뒤 다시 부릅니다 (%d/%d): %s", c.RetryDelay, retried+1, c.Retries, line)
 		}
@@ -106,6 +113,28 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 			return out, err
 		}
 	}
+}
+
+// withEarlier는 출력이 JSON 객체이면 total_cost_usd와 num_turns에 earlier의 비용과 턴 수를 더한 출력이다.
+// earlier가 0이거나 출력이 JSON 객체가 아니면 그대로 돌려준다. 그때 앞 호출의 몫은 저널에 남지 않는다.
+func withEarlier(out string, earlier Result) string {
+	if earlier.CostMicros == 0 && earlier.Turns == 0 {
+		return out
+	}
+	fields, ok := jsonObject(out)
+	if !ok {
+		return out
+	}
+	now := Parse(out)
+	fields["total_cost_usd"] = json.RawMessage(strconv.FormatFloat(float64(now.CostMicros+earlier.CostMicros)/1e6, 'f', -1, 64))
+	fields["num_turns"] = json.RawMessage(strconv.Itoa(now.Turns + earlier.Turns))
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(fields); err != nil {
+		return out
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // wait는 다시 부르기 전에 RetryDelay만큼 기다린다. 기다리는 동안 ctx가 끊기면 그 오류를 돌려준다.
