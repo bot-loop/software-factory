@@ -66,6 +66,8 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review:
 # review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
 ```
 
+에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
+
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 
 ```sh

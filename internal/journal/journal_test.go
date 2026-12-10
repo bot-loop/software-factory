@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"software-factory/internal/core"
 )
 
 func TestJournal_ResumePointAndStats(t *testing.T) {
@@ -303,5 +305,72 @@ func TestDigest(t *testing.T) {
 	}
 	if w := d.Waiting[0]; w.Title != "전에 올리고 아직 대기 제목" || w.URL != "cr://전에 올리고 아직 대기" || !w.Ended.Equal(before.Add(time.Minute)) {
 		t.Errorf("검토 대기 항목 = %+v", w)
+	}
+}
+
+// 올라간 실행당 평균 비용은 비용이 적힌(0이 아닌) 올라간 실행으로 낸다. 실행의 비용은 닫을 때 그 단계들의 합이다.
+func TestStats_AverageCostOfPublishedRuns(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	at := time.UnixMilli(1000)
+	for _, r := range []struct {
+		outcome string
+		costs   []int64
+	}{
+		{core.OutcomePublished, []int64{100000, 50000}},
+		{core.OutcomePublished, []int64{250000}},
+		{core.OutcomePublished, []int64{0}}, // 글자 출력이라 비용을 모름
+		{core.OutcomeEscalated, []int64{900000}},
+	} {
+		run, err := j.Start("T-1", "x", false, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, c := range r.costs {
+			if err := j.StepUsage(run, i+1, StepAgent, true, "", at, at, c, 3); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := j.Finish(run, r.outcome, 1, "", "", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := j.Stats(time.Time{})
+	if err != nil || st.PublishedWithCost != 2 || st.PublishedCostMicros != 400000 {
+		t.Errorf("집계 = %+v, 오류 = %v", st, err)
+	}
+}
+
+func TestOpen_AddsCostColumnsToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, drop := range []string{"steps DROP COLUMN cost_micros", "steps DROP COLUMN turns", "runs DROP COLUMN cost_micros"} {
+		if _, err := j.db.Exec(`ALTER TABLE ` + drop); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(1))
+	if err == nil {
+		err = j.StepUsage(run, 1, StepAgent, true, "", time.UnixMilli(1), time.UnixMilli(2), 5, 1)
+	}
+	if err == nil {
+		err = j.Finish(run, core.OutcomePublished, 1, "", "", time.UnixMilli(3))
+	}
+	if st, serr := j.Stats(time.Time{}); err != nil || serr != nil || st.PublishedCostMicros != 5 {
+		t.Errorf("집계 = %+v, 오류 = %v %v", st, err, serr)
 	}
 }
