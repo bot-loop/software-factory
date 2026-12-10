@@ -296,6 +296,14 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			return work{}, err
 		}
 		d.step(run, 0, journal.StepBaseline, started, ok, failed)
+		if !ok && ws.Rerun {
+			// 검증 단계와 같게 한 번 더 돌려 플래키한 실패로는 멈추지 않는다.
+			started = d.Now()
+			if ok, failed, output, err = ws.RunVerifyOnBase(ctx, nil); err != nil {
+				return work{}, err
+			}
+			d.step(run, 0, journal.StepVerifyRerun, started, ok, failed)
+		}
 		if !ok {
 			detail := fmt.Sprintf("base에서 검증 명령 `%s`이 이미 실패해 에이전트를 부르지 않았습니다.\n```\n%s\n```", failed, tail(output, outputTail))
 			return halted(0, core.OutcomeEscalated, core.CauseBaseBroken, headEscalate, detail), nil

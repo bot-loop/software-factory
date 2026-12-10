@@ -60,3 +60,43 @@ func TestRun_BaselineOffByDefault(t *testing.T) {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
 }
+
+// countedBaseline은 countedVerify에 verify_rerun과 verify_baseline을 켠 레포 설정을 쓴다.
+func countedBaseline(t *testing.T, f *fakes, passFrom int) {
+	t.Helper()
+	countedVerify(t, f, passFrom, true)
+	cfg, err := os.ReadFile(filepath.Join(f.origin, ".factory.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), append(cfg, "verify_baseline: true\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, f.origin, "commit", "--quiet", "-am", "기준선 켬")
+}
+
+// verify_rerun을 켜면 기준선 검증이 실패해도 한 번 다시 돌린다. 다시 돌려 통과하면 플래키로 보고 에이전트를 부른다.
+func TestRun_BaselineRerunsFlakyVerify(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	countedBaseline(t, f, 2)
+	d.Agent = writer(f, "ok\n")
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished || len(f.prompts) != 1 {
+		t.Fatalf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", res, err, len(f.prompts))
+	}
+}
+
+// 다시 돌려도 실패하면 지금처럼 base_broken으로 멈춘다.
+func TestRun_BaselineRerunStillFailing(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	countedBaseline(t, f, 99)
+	d.Agent = writer(f, "ok\n")
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated || len(f.prompts) != 0 {
+		t.Fatalf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", res, err, len(f.prompts))
+	}
+	if st, err := d.Journal.Stats(time.Time{}); err != nil || len(st.Causes) != 1 || st.Causes[0].Cause != core.CauseBaseBroken {
+		t.Errorf("원인 = %+v, 오류 = %v", st.Causes, err)
+	}
+}
