@@ -11,8 +11,8 @@ const redacted = "***"
 // leakedSecrets는 diff의 추가 줄에 글자 그대로 든 비밀값의 이름을 이름순으로 돌려준다.
 func leakedSecrets(diff string, secrets map[string]string) []string {
 	found := map[string]bool{}
-	for _, line := range strings.Split(diff, "\n") {
-		if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
+	for kind, line := range diffLines(diff) {
+		if kind != diffAdded {
 			continue
 		}
 		for name, value := range secrets {

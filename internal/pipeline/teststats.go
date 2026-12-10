@@ -39,9 +39,9 @@ func CountTestChanges(diff string) TestChange {
 	var c TestChange
 	file := ""
 	inTest, pyproject := false, false
-	for _, line := range strings.Split(diff, "\n") {
+	for kind, line := range diffLines(diff) {
 		switch {
-		case strings.HasPrefix(line, "diff --git "):
+		case kind == diffFile:
 			_, file, _ = strings.Cut(line, " b/")
 			if inTest = testPath.MatchString(file); inTest {
 				c.Files++
@@ -51,13 +51,13 @@ func CountTestChanges(diff string) TestChange {
 			if harnessName.MatchString(name) {
 				c.addHarness(file)
 			}
-		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
-		case pyproject && (strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-")) && pytestSetting.MatchString(line):
+		case kind == diffHeader:
+		case pyproject && (kind == diffAdded || kind == diffRemoved) && pytestSetting.MatchString(line):
 			c.addHarness(file)
 		case !inTest:
 		case strings.HasPrefix(line, "deleted file mode"):
 			c.Deleted++
-		case strings.HasPrefix(line, "+"):
+		case kind == diffAdded:
 			if skipMark.MatchString(line) || buildTag.MatchString(line) {
 				c.SkipsAdded++
 			}
@@ -67,7 +67,7 @@ func CountTestChanges(diff string) TestChange {
 			if testMain.MatchString(line) {
 				c.addHarness(file)
 			}
-		case strings.HasPrefix(line, "-"):
+		case kind == diffRemoved:
 			if assertMark.MatchString(line) {
 				c.AssertsRemoved++
 			}
@@ -122,19 +122,18 @@ type Size struct {
 func DiffSize(diff string) Size {
 	var s Size
 	inTest := false
-	for _, line := range strings.Split(diff, "\n") {
-		switch {
-		case strings.HasPrefix(line, "diff --git "):
+	for kind, line := range diffLines(diff) {
+		switch kind {
+		case diffFile:
 			s.Files++
 			_, file, _ := strings.Cut(line, " b/")
 			inTest = testPath.MatchString(file)
-		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
-		case strings.HasPrefix(line, "+"):
+		case diffAdded:
 			s.Added++
 			if inTest {
 				s.TestAdded++
 			}
-		case strings.HasPrefix(line, "-"):
+		case diffRemoved:
 			s.Removed++
 			if inTest {
 				s.TestRemoved++
