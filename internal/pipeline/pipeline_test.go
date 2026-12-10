@@ -93,6 +93,7 @@ type fakes struct {
 	feedback []core.Feedback
 	settled  map[string]string // 브랜치 → 검토 요청의 결말
 	asked    []time.Time       // ChangesRequested가 받은 since
+	dropped  []string          // Context가 상한 때문에 뺐다고 알릴 페이지
 }
 
 func (f *fakes) ChangesRequested(_ context.Context, _, _ string, since time.Time) ([]core.Feedback, error) {
@@ -116,8 +117,8 @@ func (f *fakes) Notify(_ context.Context, msg string) error {
 	return nil
 }
 
-func (f *fakes) Context(context.Context, core.Task) (string, error) {
-	return "기억: 줄 끝은 LF", nil
+func (f *fakes) Context(context.Context, core.Task) (string, []string, error) {
+	return "기억: 줄 끝은 LF", f.dropped, nil
 }
 
 func (f *fakes) Record(_ context.Context, r core.RunRecord) error {
@@ -221,6 +222,37 @@ func TestRun_PublishesAfterVerifyPasses(t *testing.T) {
 	}
 	if len(f.records) != 1 || f.records[0].Outcome != core.OutcomePublished {
 		t.Errorf("기억 기록 = %+v", f.records)
+	}
+}
+
+// 문맥 상한 때문에 지시에 들어가지 못한 페이지는 실행 로그에 이름을 남긴다.
+func TestRun_LogsPagesDroppedFromContext(t *testing.T) {
+	d, f := setup(t, ready("T-1"), ready("T-2"))
+	d.Agent = writer(f, "ok\n", "ok\n")
+	var logged []string
+	d.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	about := func() []string {
+		var out []string
+		for _, line := range logged {
+			if strings.Contains(line, "memory.max_bytes") {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+
+	if _, err := Run(context.Background(), d, "T-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := about(); len(got) != 0 {
+		t.Errorf("빠진 페이지가 없는데 알림: %q", got)
+	}
+	f.dropped = []string{"배포 절차.md", "runs/T-2.md"}
+	if _, err := Run(context.Background(), d, "T-2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := about(); len(got) != 1 || !strings.HasPrefix(got[0], "T-2 ") || !strings.HasSuffix(got[0], ": 배포 절차.md, runs/T-2.md") {
+		t.Errorf("로그 = %q", got)
 	}
 }
 
