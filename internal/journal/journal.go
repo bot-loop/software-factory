@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	base_sha    TEXT    NOT NULL DEFAULT '',
 	ci_sha      TEXT    NOT NULL DEFAULT '',
 	merge_sha   TEXT    NOT NULL DEFAULT '',
-	reverted_at INTEGER NOT NULL DEFAULT 0
+	reverted_at INTEGER NOT NULL DEFAULT 0,
+	merged_at   INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -106,6 +107,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "cause", "TEXT NOT NULL DEFAULT ''"}, {"runs", "base_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "ci_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "merge_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "reverted_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"runs", "merged_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 		{"steps", "model", "TEXT NOT NULL DEFAULT ''"}, {"steps", "prompt_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
@@ -313,24 +315,41 @@ func (j *Journal) CIReworks(taskID, sha string) (handled bool, total int, err er
 	return handled, total, err
 }
 
-// MergeSHA는 그 일감을 마지막으로 올린 실행에 병합 커밋의 SHA를 적는다(runs.merge_sha).
-func (j *Journal) MergeSHA(taskID, sha string) error {
-	_, err := j.db.Exec(`UPDATE runs SET merge_sha = ?1
-		WHERE id = (SELECT MAX(id) FROM runs WHERE task_id = ?2 AND outcome = ?3)`, sha, taskID, core.OutcomePublished)
+// MergeSHA는 그 일감을 마지막으로 올린 실행에 병합 커밋의 SHA와 병합한 때를 적는다(runs.merge_sha, runs.merged_at).
+// 병합한 때를 모르면 0으로 적는다.
+func (j *Journal) MergeSHA(taskID, sha string, mergedAt time.Time) error {
+	at := int64(0)
+	if !mergedAt.IsZero() {
+		at = mergedAt.UnixMilli()
+	}
+	_, err := j.db.Exec(`UPDATE runs SET merge_sha = ?1, merged_at = ?4
+		WHERE id = (SELECT MAX(id) FROM runs WHERE task_id = ?2 AND outcome = ?3)`, sha, taskID, core.OutcomePublished, at)
 	return err
 }
 
-// Watch는 병합 뒤 되돌려졌는지 지켜보는 실행이다. Settled는 병합을 확인한 때다.
+// Watch는 병합 뒤 되돌려졌는지 지켜보는 실행이다. Settled는 병합을 확인한 때, MergedAt은 병합한 때다(모르면 영값).
 type Watch struct {
 	Run                          int64
 	TaskID, Title, URL, MergeSHA string
-	Settled                      time.Time
+	Settled, MergedAt            time.Time
 }
 
 // Watched는 병합 커밋을 알고 아직 되돌려지지 않았고 since나 그 뒤에 병합을 확인한 실행이다.
 func (j *Journal) Watched(since time.Time) ([]Watch, error) {
-	rows, err := j.db.Query(`SELECT id, task_id, title, url, merge_sha, settled_at FROM runs
-		WHERE merge_sha != '' AND reverted_at = 0 AND settled_at >= ? ORDER BY id`, since.UnixMilli())
+	return j.watches(`merge_sha != '' AND reverted_at = 0 AND settled_at >= ?`, since.UnixMilli())
+}
+
+// MergeUnknown은 since나 그 뒤에 병합을 확인했는데 병합 커밋을 모르는 일감별 마지막으로 올린 실행이다.
+// 병합 커밋을 묻다가 실패한 실행을 다음에 다시 묻는 데 쓴다.
+func (j *Journal) MergeUnknown(since time.Time) ([]Watch, error) {
+	return j.watches(`merge_sha = '' AND settled = ? AND settled_at >= ?
+		AND id = (SELECT MAX(id) FROM runs r WHERE r.task_id = runs.task_id AND r.outcome = ?)`,
+		core.ReviewMerged, since.UnixMilli(), core.OutcomePublished)
+}
+
+func (j *Journal) watches(where string, args ...any) ([]Watch, error) {
+	rows, err := j.db.Query(`SELECT id, task_id, title, url, merge_sha, settled_at, merged_at FROM runs
+		WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -338,11 +357,14 @@ func (j *Journal) Watched(since time.Time) ([]Watch, error) {
 	var out []Watch
 	for rows.Next() {
 		var w Watch
-		var settled int64
-		if err := rows.Scan(&w.Run, &w.TaskID, &w.Title, &w.URL, &w.MergeSHA, &settled); err != nil {
+		var settled, merged int64
+		if err := rows.Scan(&w.Run, &w.TaskID, &w.Title, &w.URL, &w.MergeSHA, &settled, &merged); err != nil {
 			return nil, err
 		}
 		w.Settled = time.UnixMilli(settled)
+		if merged > 0 {
+			w.MergedAt = time.UnixMilli(merged)
+		}
 		out = append(out, w)
 	}
 	return out, rows.Err()

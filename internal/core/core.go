@@ -93,8 +93,8 @@ type ConflictChecker interface {
 // RevertWatcher는 병합된 검토 요청의 병합 커밋과 그 커밋이 base에서 되돌려졌는지 알 수 있는 결과물 창구다.
 // Settler의 시그니처를 두고 따로 둔다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
 type RevertWatcher interface {
-	// MergeCommit은 그 브랜치의 가장 최근 검토 요청이 병합됐으면 그 병합 커밋의 SHA다. 아니면 빈 값이다.
-	MergeCommit(ctx context.Context, branch string) (string, error)
+	// MergeCommit은 그 브랜치의 가장 최근 검토 요청이 병합됐으면 그 병합 커밋의 SHA와 병합한 때다. 아니면 빈 값이다.
+	MergeCommit(ctx context.Context, branch string) (sha string, mergedAt time.Time, err error)
 	// Reverted는 since 뒤로 base에 mergeSHA를 되돌린 커밋이 있는지다.
 	Reverted(ctx context.Context, base, mergeSHA string, since time.Time) (bool, error)
 }

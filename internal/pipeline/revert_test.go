@@ -17,9 +17,19 @@ type revertFakes struct {
 	reverted bool
 	err      error
 	asked    []time.Time // Reverted에 넘긴 since
+	mergeErr error       // 있으면 MergeCommit 한 번이 이 오류로 실패한다
+	merges   int         // MergeCommit을 부른 수
+	mergedAt time.Time   // MergeCommit이 알릴 병합한 때. 영값이면 모름
 }
 
-func (r *revertFakes) MergeCommit(context.Context, string) (string, error) { return r.merge, nil }
+func (r *revertFakes) MergeCommit(context.Context, string) (string, time.Time, error) {
+	r.merges++
+	if err := r.mergeErr; err != nil {
+		r.mergeErr = nil
+		return "", time.Time{}, err
+	}
+	return r.merge, r.mergedAt, nil
+}
 
 func (r *revertFakes) Reverted(_ context.Context, base, sha string, since time.Time) (bool, error) {
 	if base != "main" || sha != r.merge {
@@ -105,5 +115,38 @@ func TestPoll_RevertWatchOffByDefault(t *testing.T) {
 	}
 	if st, err := d.Journal.Stats(time.Time{}); err != nil || st.Merged != 1 || st.MergeKnown != 0 {
 		t.Errorf("집계 = %+v, 오류 = %v", st, err)
+	}
+}
+
+// 병합 커밋을 묻다가 실패하면 다음 poll에서 다시 묻고, 알게 되면 되돌림을 본다.
+func TestPoll_AsksMergeCommitAgain(t *testing.T) {
+	d, r, _ := revertSetup(t, 14)
+	r.mergeErr = errors.New("서버 오류")
+	r.reverted = true
+	for i := 0; i < 2; i++ {
+		if _, err := Poll(context.Background(), d, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := revertAlerts(r.fakes); len(got) != 1 || r.merges != 2 {
+		t.Errorf("알림 = %q, 병합 커밋을 물은 수 %d", got, r.merges)
+	}
+}
+
+// 병합 없이 닫힌 검토 요청은 병합 커밋을 묻지 않는다.
+func TestPoll_ClosedDoesNotAskMergeCommit(t *testing.T) {
+	d, r, _ := revertSetup(t, 14)
+	r.settled = map[string]string{"factory/T-1": core.ReviewClosed}
+	if _, err := Poll(context.Background(), d, 0); err != nil || r.merges != 0 || len(r.asked) != 0 {
+		t.Errorf("병합 커밋 %d회, 되돌림 %d회 물음, 오류 %v", r.merges, len(r.asked), err)
+	}
+}
+
+// 되돌림은 병합한 때 뒤의 커밋에서 찾는다. 병합을 확인하기 전에 되돌린 커밋도 보인다.
+func TestPoll_RevertSinceMergedAt(t *testing.T) {
+	d, r, _ := revertSetup(t, 14)
+	r.mergedAt = d.Now().Add(-30 * time.Minute)
+	if _, err := Poll(context.Background(), d, 0); err != nil || len(r.asked) != 1 || !r.asked[0].Equal(r.mergedAt) {
+		t.Errorf("물은 since = %v, 기대 %v, 오류 = %v", r.asked, r.mergedAt, err)
 	}
 }

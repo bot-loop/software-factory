@@ -694,36 +694,48 @@ func Settle(ctx context.Context, d Deps) error {
 			return err
 		}
 		d.Logf("%s 검토 요청: %s", id, result)
-		if watcher, ok := d.Publisher.(core.RevertWatcher); ok && d.RevertWatch > 0 && result == core.ReviewMerged {
-			sha, err := watcher.MergeCommit(ctx, workspace.BranchFor(id))
-			if err != nil {
-				d.Logf("%s 병합 커밋을 확인하지 못했습니다: %v", id, err)
-				continue
-			}
-			if sha != "" {
-				if err := d.Journal.MergeSHA(id, sha); err != nil {
-					return err
-				}
-			}
-		}
 	}
 	return nil
 }
 
 // Reverts는 RevertWatch가 있고 결과물 창구가 되돌림을 알 수 있으면 RevertWatch 안에 병합을 확인한 실행마다
 // 그 병합 커밋이 base에서 되돌려졌는지 묻는다. 되돌려졌으면 저널에 적고 알린다. 적은 실행은 다시 묻지 않는다.
+// 병합 커밋을 아직 모르는 실행은 먼저 그것을 묻는다. 묻지 못하면 다음 poll에서 다시 묻는다.
+// 되돌림은 병합한 때 뒤의 커밋에서 찾는다. 병합을 확인하기 전에 되돌린 커밋도 보기 위해서다. 병합한 때를 모르면 확인한 때부터 본다.
 // 한 실행을 묻지 못해도 나머지는 계속한다.
 func Reverts(ctx context.Context, d Deps) error {
 	watcher, ok := d.Publisher.(core.RevertWatcher)
 	if d.RevertWatch <= 0 || !ok {
 		return nil
 	}
-	watched, err := d.Journal.Watched(d.Now().Add(-d.RevertWatch))
+	since := d.Now().Add(-d.RevertWatch)
+	unknown, err := d.Journal.MergeUnknown(since)
+	if err != nil {
+		return fmt.Errorf("저널: %w", err)
+	}
+	for _, w := range unknown {
+		sha, mergedAt, err := watcher.MergeCommit(ctx, workspace.BranchFor(w.TaskID))
+		if err != nil {
+			d.Logf("%s 병합 커밋을 확인하지 못했습니다: %v", w.TaskID, err)
+			continue
+		}
+		if sha == "" {
+			continue
+		}
+		if err := d.Journal.MergeSHA(w.TaskID, sha, mergedAt); err != nil {
+			return fmt.Errorf("저널: %w", err)
+		}
+	}
+	watched, err := d.Journal.Watched(since)
 	if err != nil {
 		return fmt.Errorf("저널: %w", err)
 	}
 	for _, w := range watched {
-		reverted, err := watcher.Reverted(ctx, d.Base, w.MergeSHA, w.Settled)
+		from := w.MergedAt
+		if from.IsZero() {
+			from = w.Settled
+		}
+		reverted, err := watcher.Reverted(ctx, d.Base, w.MergeSHA, from)
 		if err != nil {
 			d.Logf("%s 되돌림 확인 실패: %v", w.TaskID, err)
 			continue

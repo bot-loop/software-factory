@@ -415,13 +415,13 @@ func (p Publisher) latestPull(ctx context.Context, branch string) (pr pull, ok b
 	return pulls[0], true, nil
 }
 
-// MergeCommit은 그 브랜치로 연 가장 최근 PR이 병합됐으면 merge_commit_sha다. 아니면 빈 값이다.
-func (p Publisher) MergeCommit(ctx context.Context, branch string) (string, error) {
+// MergeCommit은 그 브랜치로 연 가장 최근 PR이 병합됐으면 merge_commit_sha와 merged_at이다. 아니면 빈 값이다.
+func (p Publisher) MergeCommit(ctx context.Context, branch string) (string, time.Time, error) {
 	pr, ok, err := p.latestPull(ctx, branch)
 	if err != nil || !ok || pr.MergedAt == nil {
-		return "", err
+		return "", time.Time{}, err
 	}
-	return pr.MergeCommitSHA, nil
+	return pr.MergeCommitSHA, *pr.MergedAt, nil
 }
 
 // revertNote는 git revert가 커밋 메시지에 넣는 기본 문구다. 뒤에 되돌린 커밋의 전체 SHA가 온다.

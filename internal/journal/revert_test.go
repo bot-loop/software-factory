@@ -37,7 +37,7 @@ func TestStats_CountsReverts(t *testing.T) {
 		}
 	}
 	for task, sha := range map[string]string{"T-1": "m1", "T-2": "m2"} {
-		if err := j.MergeSHA(task, sha); err != nil {
+		if err := j.MergeSHA(task, sha, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,7 +67,7 @@ func TestOpen_AddsRevertColumnsToOlderJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE runs DROP COLUMN merge_sha`, `ALTER TABLE runs DROP COLUMN reverted_at`} {
+	for _, q := range []string{`ALTER TABLE runs DROP COLUMN merge_sha`, `ALTER TABLE runs DROP COLUMN reverted_at`, `ALTER TABLE runs DROP COLUMN merged_at`} {
 		if _, err := j.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +84,7 @@ func TestOpen_AddsRevertColumnsToOlderJournal(t *testing.T) {
 		err = j.Finish(run, core.OutcomePublished, 1, "", "", time.UnixMilli(2))
 	}
 	if err == nil {
-		err = j.MergeSHA("T-1", "m1")
+		err = j.MergeSHA("T-1", "m1", time.UnixMilli(2))
 	}
 	if err == nil {
 		err = j.Reverted(run, time.UnixMilli(3))
@@ -97,5 +97,48 @@ func TestOpen_AddsRevertColumnsToOlderJournal(t *testing.T) {
 	}
 	if err != nil {
 		t.Errorf("옛 저널에 적지 못함: %v", err)
+	}
+}
+
+// 병합 커밋을 모르는 병합은 일감마다 마지막으로 올린 실행 하나로 다시 묻는다. 적은 병합한 때는 Watched가 돌려준다.
+func TestMergeUnknown(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	at := time.UnixMilli(1000)
+	var last int64
+	for _, task := range []string{"T-1", "T-1", "T-2", "T-3"} {
+		run, err := j.Start(task, "제목", false, at)
+		if err == nil {
+			err = j.Finish(run, core.OutcomePublished, 1, "", "", at)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task == "T-1" {
+			last = run
+		}
+	}
+	for task, result := range map[string]string{"T-1": core.ReviewMerged, "T-2": core.ReviewClosed, "T-3": core.ReviewMerged} {
+		if err := j.Settle(task, result, "", at.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	merged := at.Add(30 * time.Minute)
+	if err := j.MergeSHA("T-3", "m3", merged); err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := j.MergeUnknown(at)
+	if err != nil || len(unknown) != 1 || unknown[0].Run != last {
+		t.Errorf("병합 커밋을 모르는 실행 = %+v, 오류 = %v", unknown, err)
+	}
+	if later, err := j.MergeUnknown(at.Add(2 * time.Hour)); err != nil || len(later) != 0 {
+		t.Errorf("기간 밖 = %+v, 오류 = %v", later, err)
+	}
+	watched, err := j.Watched(at)
+	if err != nil || len(watched) != 1 || !watched[0].MergedAt.Equal(merged) {
+		t.Errorf("지켜볼 실행 = %+v, 오류 = %v", watched, err)
 	}
 }

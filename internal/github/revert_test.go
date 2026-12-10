@@ -9,15 +9,16 @@ import (
 )
 
 func TestPublisher_MergeCommit(t *testing.T) {
+	merged := time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)
 	for body, want := range map[string]string{
 		`[{"number":5,"state":"closed","merged_at":"2026-12-09T01:00:00Z","merge_commit_sha":"m123"}]`: "m123",
 		`[{"number":5,"state":"closed","merged_at":null,"merge_commit_sha":"m123"}]`:                   "",
 		`[]`: "",
 	} {
 		f := &fakeAPI{t: t, responses: map[string]string{"GET /pulls": body}}
-		got, err := Publisher{Client: f.client()}.MergeCommit(context.Background(), "factory/7")
-		if err != nil || got != want {
-			t.Errorf("%s: 병합 커밋 = %q, 오류 = %v", body, got, err)
+		got, at, err := Publisher{Client: f.client()}.MergeCommit(context.Background(), "factory/7")
+		if err != nil || got != want || (want != "") != at.Equal(merged) {
+			t.Errorf("%s: 병합 커밋 = %q, 병합한 때 = %v, 오류 = %v", body, got, at, err)
 		}
 		if !f.called("GET /pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all") {
 			t.Errorf("호출 = %v", f.calls)
