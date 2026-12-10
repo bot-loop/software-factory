@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -106,7 +107,7 @@ func digestMessage(since, now time.Time, projects []projectDigest) (msg string, 
 		url := func(e journal.Entry) string { return e.URL }
 		sections := []section{
 			{"올라감", p.digest.Published, url, ""},
-			{"사람에게 넘어감", p.digest.Handed, func(e journal.Entry) string { return "(" + e.Outcome + ")" }, ""},
+			{"사람에게 넘어감", p.digest.Handed, handedLine, causeNote(p.digest.Handed)},
 		}
 		if p.settles {
 			sections = append(sections,
@@ -154,4 +155,41 @@ func mergedNote(merged []journal.Entry) string {
 		}
 	}
 	return untouched(known, same)
+}
+
+// handedLine은 사람에게 넘어간 일감 줄 끝에 붙일 결과와 원인이다. 원인을 모르면 결과만 적는다.
+func handedLine(e journal.Entry) string {
+	if e.Cause == "" {
+		return "(" + e.Outcome + ")"
+	}
+	return "(" + e.Outcome + ", " + e.Cause + ")"
+}
+
+// causeNote는 사람에게 넘어간 수 옆에 붙일 원인별 수다. 많은 순, 같으면 이름순이다. 원인을 아는 일감이 없으면 빈 값이다.
+func causeNote(entries []journal.Entry) string {
+	counts := map[string]int{}
+	var causes []string
+	for _, e := range entries {
+		if e.Cause == "" {
+			continue
+		}
+		if counts[e.Cause] == 0 {
+			causes = append(causes, e.Cause)
+		}
+		counts[e.Cause]++
+	}
+	if len(causes) == 0 {
+		return ""
+	}
+	sort.Slice(causes, func(i, j int) bool {
+		if counts[causes[i]] != counts[causes[j]] {
+			return counts[causes[i]] > counts[causes[j]]
+		}
+		return causes[i] < causes[j]
+	})
+	parts := make([]string, len(causes))
+	for i, c := range causes {
+		parts[i] = fmt.Sprintf("%s %d", c, counts[c])
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }

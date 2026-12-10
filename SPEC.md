@@ -109,6 +109,26 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 표 `context_pages`(`id`, `run_id`, `page`, `dropped`, `started_at`)에 실행마다 구현 지시의 문맥에 넣은 페이지(`dropped = 0`)와 `memory.max_bytes` 때문에 뺀 페이지(`dropped = 1`)를 한 줄씩 적는다. `page`는 문맥 폴더 기준 상대 경로로, 문맥의 `## ` 머리와 같은 값이다. 재작업 실행도 적고, 문맥이 없거나 `memory`가 없으면 줄이 없다. 적지 못하면 실행을 멈추지 않고 진행 로그에 알린다. `started_at`은 그 실행의 `runs.started_at`(밀리초)이라 실행 표를 거치지 않고 기간으로 거를 수 있다. `id`는 행마다 다른 key다. 이 두 열이 생기기 전에 만든 저널은 열 때 `started_at`이 0으로 더해지고 `id`는 없다. llm-wiki가 지시에 들어가지 않는 규범을 찾고 ontology가 페이지별로 셀 때 이 표를 읽는다.
 - 올린 뒤 그 커밋의 SHA를 `runs.pushed_sha`에 적는다(`push` 단계보다 먼저). 재작업으로 다시 올리면 새 실행의 행에 새 SHA가 들어간다. 결말이 `merged`이고 창구가 병합 시점 head SHA를 알려 주면(GitHub PR의 `head.sha`) 그 일감을 마지막으로 올린 실행의 `pushed_sha`와 견줘 `runs.merged_head`에 `same`이나 `changed`를 적는다. 모르거나 앞서 올린 실행이면 빈 값이다. `stats`와 `digest`는 병합 수 옆에 `same`인 수를 `(손대지 않음 M)`으로 보이고, `merged_head`가 빈 병합만 있으면 그 말을 붙이지 않는다. ontology 레포가 두 열 이름을 읽는다.
 
+- 실행을 닫을 때 멈춘 원인을 `runs.cause`(TEXT)에 적는다. 코드가 갈라지는 자리마다 정해 둔 낱말이고 사유 글에서 읽어 내지 않는다. 올라간 실행과 이어 가기가 닫은 `interrupted`는 빈 값이고, 이 열이 생기기 전의 실행도 빈 값이다. 시도를 다 쓴 실행은 마지막 시도가 진 단계로 정한다. `stats`는 결과 표 뒤에 원인이 적힌 닫힌 실행을 원인별로 세고(많은 순), `digest`는 사람에게 넘어간 일감 줄에 `(escalated, verify_exhausted)`처럼 원인을 붙이고 건수 뒤에 원인별 수를 적는다. ontology 레포가 이 열 이름을 읽는다.
+
+| 원인 | 결과 | 자리 |
+|---|---|---|
+| `config_invalid` | `escalated` | 대상 레포 설정이 없거나 잘못됨 |
+| `setup_failed` | `escalated` | 처음 준비 명령 실패 |
+| `blocked` | `blocked` | 멈춤 표시 |
+| `no_change` | `no_change` | 변경 없음 |
+| `protected_path` | `escalated` | 보호 경로 |
+| `out_of_scope` | `escalated` | 일감이 정한 범위 밖 |
+| `verify_exhausted` | `escalated` | 시도 소진, 마지막 시도가 검증에서 짐 |
+| `review_exhausted` | `escalated` | 시도 소진, 마지막 시도가 리뷰에서 짐 |
+| `repro_exhausted` | `escalated` | 시도 소진, 마지막 시도가 결함 재현 확인에서 짐 |
+| `refresh_exhausted` | `escalated` | 시도 소진, 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐 |
+| `timeout` | `escalated` | 시간 상한 |
+| `agent_error` | `failed` | 구현·리뷰 에이전트 명령 실패 |
+| `review_unreadable` | `failed` | 리뷰 판정을 읽지 못함 |
+| `usage_limit` | `interrupted` | 사용량 한도 |
+| `error` | `failed` | 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기) |
+
 단계 이름: `accept`, `setup`, `agent`, `verify`, `review`, `push`, `open_cr`, `comment`, `set_review`.
 
 - 접수할 때 저널에 실행을 먼저 열고 일감을 `in_progress`로 바꾼다.

@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	settled_at  INTEGER NOT NULL DEFAULT 0,
 	cost_micros INTEGER NOT NULL DEFAULT 0,
 	pushed_sha  TEXT    NOT NULL DEFAULT '',
-	merged_head TEXT    NOT NULL DEFAULT ''
+	merged_head TEXT    NOT NULL DEFAULT '',
+	cause       TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -94,6 +95,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "reminded_at", "INTEGER NOT NULL DEFAULT 0"}, {"runs", "settled_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "cost_micros", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "pushed_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "merged_head", "TEXT NOT NULL DEFAULT ''"},
+		{"runs", "cause", "TEXT NOT NULL DEFAULT ''"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
 	} {
@@ -150,11 +152,16 @@ func (j *Journal) StepUsage(run int64, attempt int, name string, ok bool, detail
 	return err
 }
 
-// Finish는 실행을 닫는다. 실행의 비용은 그 단계들의 비용 합이다.
+// Finish는 원인 없이 실행을 닫는다 (올라간 실행, 이어 가기가 닫은 실행).
 func (j *Journal) Finish(run int64, outcome string, attempts int, url, detail string, at time.Time) error {
-	_, err := j.db.Exec(`UPDATE runs SET ended_at = ?, outcome = ?, attempts = ?, url = ?, detail = ?,
-		cost_micros = (SELECT COALESCE(SUM(cost_micros), 0) FROM steps WHERE run_id = ?6) WHERE id = ?6`,
-		at.UnixMilli(), outcome, attempts, url, detail, run)
+	return j.FinishCause(run, outcome, "", attempts, url, detail, at)
+}
+
+// FinishCause는 실행을 닫고 멈춘 원인(core.Cause…)을 적는다. 실행의 비용은 그 단계들의 비용 합이다.
+func (j *Journal) FinishCause(run int64, outcome, cause string, attempts int, url, detail string, at time.Time) error {
+	_, err := j.db.Exec(`UPDATE runs SET ended_at = ?, outcome = ?, cause = ?, attempts = ?, url = ?, detail = ?,
+		cost_micros = (SELECT COALESCE(SUM(cost_micros), 0) FROM steps WHERE run_id = ?7) WHERE id = ?7`,
+		at.UnixMilli(), outcome, cause, attempts, url, detail, run)
 	return err
 }
 
@@ -288,6 +295,7 @@ type Entry struct {
 	Ended   time.Time // 그 실행이 끝난 때
 	// MergedHead는 병합된 일감에서 병합 시점 head와 올린 커밋의 비교다(same, changed). 모르면 빈 값이다
 	MergedHead string
+	Cause      string // 그 실행이 멈춘 원인. 올라간 실행과 이 열이 생기기 전의 실행은 빈 값이다
 }
 
 // Digest는 한 기간의 소식이다. 목록마다 일감은 한 번만 나온다.
@@ -321,14 +329,14 @@ func (j *Journal) Digest(since time.Time) (Digest, error) {
 		{&d.Merged, settledSince, []any{core.OutcomePublished, core.ReviewMerged, from}},
 		{&d.Closed, settledSince, []any{core.OutcomePublished, core.ReviewClosed, from}},
 	} {
-		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at, merged_head FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
+		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at, merged_head, cause FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
 		if err != nil {
 			return d, err
 		}
 		for rows.Next() {
 			var e Entry
 			var ended int64
-			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended, &e.MergedHead); err != nil {
+			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended, &e.MergedHead, &e.Cause); err != nil {
 				return d, errors.Join(err, rows.Close())
 			}
 			e.Ended = time.UnixMilli(ended)
@@ -405,6 +413,12 @@ type OutcomeStat struct {
 	AvgSeconds  float64
 }
 
+// CauseStat은 원인 하나의 닫힌 실행 수다.
+type CauseStat struct {
+	Cause string
+	Runs  int
+}
+
 // KindStat은 일감 유형 하나의 닫힌 실행 수와 그중 올라간 수다.
 type KindStat struct {
 	Runs      int
@@ -414,8 +428,9 @@ type KindStat struct {
 // Stats는 닫힌 실행의 집계다.
 type Stats struct {
 	Outcomes  []OutcomeStat
-	Published int // 올라간 실행
-	FirstTry  int // 그중 첫 시도에 올라간 것
+	Causes    []CauseStat // 원인이 적힌 닫힌 실행. 많은 순, 같으면 이름순
+	Published int         // 올라간 실행
+	FirstTry  int         // 그중 첫 시도에 올라간 것
 	// 올라간 실행 중 비용이 적힌 것의 수와 비용 합(미국 달러 × 1,000,000). 글자로 답하는 에이전트의 실행은 비용이 0이라 빠진다
 	PublishedWithCost   int
 	PublishedCostMicros int64
@@ -452,6 +467,9 @@ func (j *Journal) Stats(since time.Time) (Stats, error) {
 	if err := rows.Err(); err != nil {
 		return s, err
 	}
+	if s.Causes, err = j.causes(from); err != nil {
+		return s, err
+	}
 	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL AND started_at >= ?`, from).Scan(&s.Unfinished); err != nil {
 		return s, err
 	}
@@ -486,4 +504,23 @@ func (j *Journal) Stats(since time.Time) (Stats, error) {
 		return s, err
 	}
 	return s, count(StepReview, &s.ReviewApproved, &s.ReviewTotal)
+}
+
+// causes는 from(밀리초)이나 그 뒤에 시작해 원인이 적힌 채 닫힌 실행을 원인별로 센다.
+func (j *Journal) causes(from int64) ([]CauseStat, error) {
+	rows, err := j.db.Query(`SELECT cause, COUNT(*) FROM runs WHERE ended_at IS NOT NULL AND cause != '' AND started_at >= ?
+		GROUP BY cause ORDER BY COUNT(*) DESC, cause`, from)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []CauseStat
+	for rows.Next() {
+		var c CauseStat
+		if err := rows.Scan(&c.Cause, &c.Runs); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }

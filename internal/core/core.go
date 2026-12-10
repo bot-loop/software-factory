@@ -112,6 +112,26 @@ const (
 	OutcomeInterrupted = "interrupted" // 도중에 멈춘 실행. 올린 것이 없어 처음부터 다시 한다
 )
 
+// 실행이 멈춘 원인. 코드가 갈라지는 자리마다 하나로 정해 저널(runs.cause)에 적는다.
+// 올라간 실행과 이어 가기가 닫은 실행은 원인이 빈 값이다.
+const (
+	CauseConfig           = "config_invalid"    // 대상 레포 설정이 없거나 잘못됨
+	CauseSetup            = "setup_failed"      // 처음 준비 명령 실패
+	CauseBlocked          = "blocked"           // 에이전트의 멈춤 표시
+	CauseNoChange         = "no_change"         // 에이전트가 파일을 바꾸지 않음
+	CauseProtected        = "protected_path"    // 보호 경로를 바꿈
+	CauseOutOfScope       = "out_of_scope"      // 일감이 정한 범위 밖을 바꿈
+	CauseVerifyExhausted  = "verify_exhausted"  // 시도 소진. 마지막 시도가 검증에서 짐
+	CauseReviewExhausted  = "review_exhausted"  // 시도 소진. 마지막 시도가 리뷰에서 짐
+	CauseReproExhausted   = "repro_exhausted"   // 시도 소진. 마지막 시도가 결함 재현 확인에서 짐
+	CauseRefreshExhausted = "refresh_exhausted" // 시도 소진. 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐
+	CauseTimeout          = "timeout"           // 시간 상한
+	CauseAgentError       = "agent_error"       // 구현·리뷰 에이전트 명령 실패
+	CauseReviewUnreadable = "review_unreadable" // 리뷰 판정을 읽지 못함
+	CauseUsageLimit       = "usage_limit"       // 에이전트 사용량 한도
+	CauseError            = "error"             // 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기)
+)
+
 // RunRecord는 실행 한 번의 결과다. 기억(Memory)에 원본으로 쌓인다.
 type RunRecord struct {
 	TaskID   string

@@ -396,6 +396,12 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 	for _, o := range s.Outcomes {
 		say(out, "%s\t%d\t%.1f\t%s", o.Outcome, o.Runs, o.AvgAttempts, time.Duration(o.AvgSeconds*float64(time.Second)).Round(time.Second))
 	}
+	if len(s.Causes) > 0 {
+		say(out, "원인\t실행")
+		for _, c := range s.Causes {
+			say(out, "%s\t%d", c.Cause, c.Runs)
+		}
+	}
 	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n첫 시도에 올라감: %s",
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal), rate(s.FirstTry, s.Published))
 	if settles {
