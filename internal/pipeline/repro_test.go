@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,5 +97,108 @@ func TestRun_OrdinaryTaskSkipsReproduction(t *testing.T) {
 	res, err := Run(context.Background(), d, "T-1")
 	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 1 {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}
+
+// reproSteps는 저널의 repro 단계를 ok 값으로 돌려준다.
+func reproSteps(t *testing.T, db interface {
+	Query(string, ...any) (*sql.Rows, error)
+}) []bool {
+	t.Helper()
+	rows, err := db.Query(`SELECT ok FROM steps WHERE name = ? ORDER BY id`, journal.StepRepro)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []bool
+	for rows.Next() {
+		var ok bool
+		if err := rows.Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, ok)
+	}
+	return out
+}
+
+// 결함 일감이 아니어도 테스트와 코드를 함께 바꾸면 바뀐 테스트를 고치기 전 코드에 얹어 돌리고 결과를 남긴다.
+func TestRun_ChecksNewTestsAgainstBaseForAllTasks(t *testing.T) {
+	d, f := bugRepo(t)
+	db := costJournal(t, &d)
+	f.tracker.tasks["T-1"].Bug = false
+	d.Agent = fixer(f, "grep -q good value.txt\n")
+	var reviewPrompt string
+	d.Reviewer = core.AgentFunc(func(_ context.Context, _, prompt string) (string, error) {
+		reviewPrompt = prompt
+		return `{"verdict":"approve","issues":[]}`, nil
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 1 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if got := reproSteps(t, db); len(got) != 1 || !got[0] {
+		t.Errorf("repro 단계 = %v", got)
+	}
+	const line = "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다."
+	if !strings.Contains(f.opened[0].Body, line) {
+		t.Errorf("검토 요청 본문:\n%s", f.opened[0].Body)
+	}
+	if !strings.Contains(reviewPrompt, line) {
+		t.Errorf("리뷰 지시에 변경 전 확인이 없음:\n%s", reviewPrompt)
+	}
+}
+
+// 문서만이나 테스트만 바꾼 변경은 고치기 전 코드에 얹어 보지 않는다.
+func TestRun_SkipsBaseCheckForDocsOnly(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"문서만":  {"README.md": "설명\n"},
+		"테스트만": {"tests/check.sh": "true\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, f := bugRepo(t)
+			db := costJournal(t, &d)
+			f.tracker.tasks["T-1"].Bug = false
+			d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+				for p, content := range files {
+					if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755); err != nil {
+						return "", err
+					}
+					if err := os.WriteFile(filepath.Join(dir, p), []byte(content), 0o644); err != nil {
+						return "", err
+					}
+				}
+				return "", nil
+			})
+			res, err := Run(context.Background(), d, "T-1")
+			if err != nil || res.Outcome != core.OutcomePublished {
+				t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+			}
+			if got := reproSteps(t, db); len(got) != 0 {
+				t.Errorf("repro 단계 = %v", got)
+			}
+			if strings.Contains(f.opened[0].Body, "변경 전 확인") {
+				t.Errorf("검토 요청 본문:\n%s", f.opened[0].Body)
+			}
+		})
+	}
+}
+
+// 결함 일감이 아니면 새 테스트가 고치기 전 코드에서도 통과해도 다시 시키지 않고 올린다. 검토 요청에 그 사실을 적는다.
+func TestRun_BaseCheckDoesNotRetry(t *testing.T) {
+	d, f := bugRepo(t)
+	db := costJournal(t, &d)
+	f.tracker.tasks["T-1"].Bug = false
+	d.Agent = fixer(f, "true\n")
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 1 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if got := reproSteps(t, db); len(got) != 1 || got[0] {
+		t.Errorf("repro 단계 = %v", got)
+	}
+	if !strings.Contains(f.opened[0].Body, "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹어도 검증 명령이 통과했습니다. 새 테스트가 이번 변경을 확인하는지 봐 주세요.") {
+		t.Errorf("검토 요청 본문:\n%s", f.opened[0].Body)
 	}
 }

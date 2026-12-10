@@ -297,6 +297,22 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			testNote += "\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패함 (파이프라인이 직접 실행). " +
 				"컴파일 실패도 실패로 센 것이므로, 테스트가 일감의 증상을 실제로 확인하는지는 따로 본다."
 		}
+		baseNote := ""
+		if !task.Bug && testsWithCode(files) {
+			// 결함 일감이 아니어도 바뀐 테스트가 이번 변경을 확인하는지 사람과 리뷰어가 보게 한다. 결과로 막거나 다시 시키지 않는다.
+			// 기존 동작을 고정하는 테스트는 고치기 전 코드에서도 통과하는 것이 맞기 때문이다.
+			started = d.Now()
+			failsOnBase, err := d.reproduces(ctx, ws, files)
+			if err != nil {
+				return work{attempts: attempt}, err
+			}
+			d.step(run, attempt, journal.StepRepro, started, failsOnBase, "")
+			baseNote = baseCheckPassed
+			if failsOnBase {
+				baseNote = baseCheckFailed
+			}
+			testNote += "\n" + baseNote
+		}
 		if d.Reviewer != nil {
 			started = d.Now()
 			raw, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), testNote))
@@ -320,6 +336,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			}
 		}
 		body := d.changeBody(task, attempt, tests)
+		if baseNote != "" {
+			body += "\n\n" + baseNote
+		}
 		if task.Bug {
 			body += "\n\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다. " +
 				"그 테스트가 일감의 증상을 실제로 확인하는지 먼저 봐 주세요."
@@ -328,6 +347,18 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, headEscalate, detail), nil
+}
+
+// 결함 일감이 아닌 변경에서 바뀐 테스트 파일만 base 코드에 얹어 본 결과. 검토 요청 본문과 리뷰 지시에 같은 줄로 넣는다.
+const (
+	baseCheckFailed = "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다."
+	baseCheckPassed = "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹어도 검증 명령이 통과했습니다. 새 테스트가 이번 변경을 확인하는지 봐 주세요."
+)
+
+// testsWithCode는 바뀐 파일에 테스트 파일과 테스트 아닌 파일이 둘 다 있는지다. 문서만, 테스트만 바꾼 변경은 base에 얹어 볼 것이 없다.
+func testsWithCode(files []string) bool {
+	n := len(TestFiles(files))
+	return n > 0 && n < len(files)
 }
 
 // reproduces는 바뀐 테스트 파일만 base 코드에 얹었을 때 검증이 실패하는지다.
