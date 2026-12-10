@@ -27,12 +27,12 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
    - 본문에 완료 조건 절이 없거나, 항목이 없거나, 항목에 미정 표시가 있으면 `skipped`.
    - 선행 일감 중 `done`이 아닌 것이 있으면 `waiting` (알림 없음).
 2. **접수**: 상태를 `in_progress`로 바꾸고 저널에 실행을 연다.
-3. **작업 폴더 준비** (§4): 대상 레포의 base 커밋에서 설정을 읽는다. 설정이 없거나 잘못되면 `escalated`. 원격에 `factory/<일감 ID>` 브랜치가 이미 있으면(올린 직후 죽었거나 사람이 일감을 `ready`로 되돌림) base가 아니라 그 브랜치 위에서 이어 간다.
+3. **작업 폴더 준비** (§4): 대상 레포의 base 커밋에서 설정을 읽는다. 설정이 없거나 잘못되면 `escalated`. 읽는 도중 사람이 멈추거나 시간 상한에 닿으면 설정 오류로 보지 않는다(6). 원격에 `factory/<일감 ID>` 브랜치가 이미 있으면(올린 직후 죽었거나 사람이 일감을 `ready`로 되돌림) base가 아니라 그 브랜치 위에서 이어 간다.
 4. **준비 명령** 실행. 작업 폴더가 아니라 base의 파일만 꺼낸 폴더에서 돈다(§4). 실패하면 `escalated`.
-   - 대상 레포 설정의 `verify_baseline`이 참이면 base 그대로 검증 명령을 한 번 돌린다(단계 `baseline`). 실패하면 에이전트를 부르지 않고 `escalated`(원인 `base_broken`, 시도 0회). 재작업과 제목이 `[점검] `으로 시작하는 일감은 건너뛴다.
+   - 대상 레포 설정의 `verify_baseline`이 참이면 base 그대로 검증 명령을 한 번 돌린다(단계 `baseline`). `verify_rerun`도 참이면 실패했을 때 한 번 더 돌린다(시도 0의 단계 `verify_rerun`). 그래도 실패하면 에이전트를 부르지 않고 `escalated`(원인 `base_broken`, 시도 0회). 재작업과 제목이 `[점검] `으로 시작하는 일감은 건너뛴다.
 5. **시도 반복** (최대 `max_attempts`회)
    1. `max_cost_usd`를 적었으면 이 실행의 에이전트 비용 합(`steps.cost_micros`)을 본다. 상한 이상이면 다음 시도를 하지 않고 `escalated`(원인 `budget`).
-   2. 구현 에이전트 실행. 명령이 실패하면 `failed`. `agent.retries`를 적었으면 출력이 일시 오류 패턴에 맞는 실패는 그만큼 같은 지시로 다시 부른 뒤에 판단한다(리뷰 에이전트도 같다). 에이전트가 자기 상한(JSON 출력의 `subtype`이 `error_max_budget_usd`나 `error_max_turns`)에 닿아 0이 아닌 코드로 끝났으면 `escalated`(원인 `budget`). 리뷰 에이전트도 같다.
+   2. 구현 에이전트 실행. 명령이 실패하면 `failed`. `agent.retries`를 적었으면 출력이 일시 오류 패턴에 맞는 실패는 그만큼 같은 지시로 다시 부른 뒤에 판단한다(리뷰 에이전트도 같다). 패턴은 JSON이 아닌 줄(표준 오류 등)과 JSON 오류 결과(`"is_error": true`)의 `subtype`·`errors`에만 맞추고 답 글(`result`)에는 맞추지 않는다. 다시 부른 앞 호출들의 비용과 턴 수는 마지막 출력에 더해 그 단계에 적는다. 에이전트가 자기 상한(JSON 출력의 `subtype`이 `error_max_budget_usd`나 `error_max_turns`)에 닿아 0이 아닌 코드로 끝났으면 `escalated`(원인 `budget`). 리뷰 에이전트도 같다.
    3. 답에 멈춤 표시(§6)가 있으면 `blocked`. 파일 변경은 버린다.
    4. 변경을 모은다. 변경이 없으면 `no_change`.
    5. 바뀐 파일이 보호 경로(§4)에 해당하면 `escalated`.
@@ -40,13 +40,13 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
       - 쓰는 법: 제목에 `범위`나 `scope`가 든 절(대소문자 무시) 안에 `고쳐도 되는 경로` 또는 `allowed paths`로 시작하는 목록 항목을 두고, 그 줄에 패턴을 백틱으로 감싸 적는다. 예: ``- 고쳐도 되는 경로: `docs/`, `README.md` ``. 백틱 밖의 글은 읽지 않는다.
       - 고쳐도 되는 경로의 패턴은 보호 경로(§4)와 같은 규칙이다. glob도 받는다.
       - 절이나 항목이 없으면 범위를 검사하지 않는다. 패턴이 있으면 구현 지시의 규칙에 `- 일감이 정한 고쳐도 되는 경로 밖은 바꾸지 않는다: <패턴>` 한 줄이 들어간다.
-      그다음에 diff의 추가 줄에서 팩토리가 아는 비밀값(§4)을 글자 그대로 찾는다. 있으면 `escalated`(원인 `secret_leak`)이고 사유에는 환경변수 이름만 적는다. 다시 시키지 않는다.
+      그다음에 diff의 추가 줄에서 팩토리가 아는 비밀값(§4)을 글자 그대로 찾는다. 파일 머리는 `diff --git` 뒤 첫 `@@` 전의 `---`, `+++` 줄뿐이고 hunk 안의 줄은 첫 글자로 판정한다(변경 크기, 테스트 변경 셈도 같다). 의존성 갱신으로 올릴 내용이 바뀌면 바뀐 diff로 한 번 더 찾는다. 있으면 `escalated`(원인 `secret_leak`)이고 사유에는 환경변수 이름만 적는다. 다시 시키지 않는다.
    6. 검증 명령을 차례로 실행한다. 통과 여부는 파이프라인이 받은 종료 코드로만 정한다. 실패하면 실패한 명령과 출력 끝부분을 다음 시도의 지시에 넣고 다음 시도로.
       대상 레포 설정의 `verify_rerun`이 참이면 실패한 검증을 새 폴더에서 한 번 더 돌린다(단계 `verify_rerun`). 통과하면 이 시도를 이어 가고 검토 요청 본문에 첫 실행에서 실패한 명령을 적는다. 다시 실패하면 두 번째 실행의 명령과 출력으로 다음 시도로.
    7. 결함 일감이면 재현 확인. 바뀐 테스트 파일만 base의 코드에 얹은 폴더에서 검증 명령을 다시 돌린다. 여기서 검증이 실패해야 통과다(고치기 전에는 실패하고 고친 뒤에는 통과하는 테스트가 있다는 뜻). 바뀐 테스트 파일이 없거나 검증이 통과하면 그 사실을 다음 시도의 지시에 넣고 다음 시도로. 결함 일감은 로컬 md의 `kind: bug`, GitHub의 `bug` 레이블, Jira의 이슈 유형 Bug다. 테스트 파일은 경로로 고른다(`tests/`, `_test.go`, `.test.ts`, `Test.java` 등). 컴파일 실패도 실패로 세므로 테스트가 일감의 증상을 확인하는지는 리뷰어와 사람이 본다.
    8. 리뷰어가 설정돼 있으면 리뷰 (§6). 판정을 읽지 못하면 `failed` (통과로 보지 않는다). 수정 요청이면 지적을 다음 시도의 지시에 넣고 다음 시도로.
    9. 통과하면 반복을 끝낸다.
-6. 시도를 다 쓰면 `escalated`. 시간 상한(`max_minutes`, 적지 않으면 60분)을 넘겨도 `escalated`. 사람이 멈춰서(Ctrl-C, SIGTERM, SIGHUP) 죽은 명령은 실패로 보지 않고 실행을 열어 둔다(§3).
+6. 시도를 다 쓰면 `escalated`. 시간 상한(`max_minutes`, 적지 않으면 60분)을 넘겨도 `escalated`. 사람이 멈춰서(Ctrl-C, SIGTERM, SIGHUP) 죽은 명령은 실패로 보지 않고 실행을 열어 둔다(§3). 멈춘 뒤에는 구현 단계가 어떤 결과를 내도 실행을 열어 둔다.
 7. **올리기**: 3단계에서 모은 변경(검증·리뷰한 바로 그 내용)을 커밋해 `factory/<일감 ID>` 브랜치로 push → 검토 요청 열기 → 일감에 주소 코멘트 → 상태 `review` → 알림·기록 → `published`.
 
 접수 뒤 멈춘 결과(`blocked`, `no_change`, `escalated`, `failed`)에서 일감 상태는 `in_progress`로 남는다. 사람이 사유를 보고 `ready`로 되돌려야 다시 시작한다.
@@ -113,7 +113,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 비용과 턴 수는 에이전트를 부른 단계(`agent`, `review`)에만 적힌다. 에이전트 출력 전체가 JSON 객체 하나이고 `result`가 글자일 때 `total_cost_usd`를 정수 마이크로달러(`cost_micros`, 미국 달러 × 1,000,000)로, `num_turns`를 `turns`로 적는다. 멈춤 표시와 리뷰 판정은 `result` 안에서 읽는다. `result`가 없어도 `"is_error": true`인 오류 결과면 두 값을 읽는다(상한에 닿아 끝난 실행에도 든 비용이 있다). 그 밖의 출력이면 두 값은 0이다. `runs.cost_micros`는 실행을 닫을 때 그 단계들의 합이다. ontology 레포가 이 열 이름을 읽는다.
 - 재현 정보: 에이전트 단계(`agent`, `review`)마다 `steps.model`(JSON 출력 `modelUsage`의 모델 이름을 이름순으로 쉼표로 이음, 모르면 빈 값)과 `steps.prompt_sha`(지시 글의 SHA-256 16진수 64자)를 적는다. 에이전트 명령이 실패한 단계도 적는다. 작업 폴더를 만든 뒤 `origin/<base>` 커밋을 `runs.base_sha`에 적는다. `record.prompt_max_bytes`를 적으면 지시 글을 비밀값을 가려 `<상태 폴더>/prompts/<실행>-<시도>-<단계>.txt`에 그 바이트까지(UTF-8 글자 경계, 넘으면 끝에 `\n…(잘림)`) 남긴다. ontology 레포가 세 열 이름을 읽는다.
 - CI 재작업(§2-1) 실행은 그 check가 돈 head 커밋을 `runs.ci_sha`에 적는다. 사람의 수정 요청으로 연 재작업과 새 일감은 빈 값이다. ontology 레포가 이 열 이름을 읽는다.
-- 병합 뒤 되돌림: `limits.revert_watch_days`를 적고 창구가 알 수 있으면(GitHub) 결말 확인이 `merged`를 적을 때 그 일감을 마지막으로 올린 실행의 `runs.merge_sha`에 PR의 `merge_commit_sha`를 적는다. 그 뒤 `poll`마다 병합을 확인한 때(`settled_at`)부터 그 날수 안이고 `runs.reverted_at`이 0인 실행에 대해 base의 그때 뒤 커밋(첫 100개) 메시지에서 `This reverts commit <merge_sha>`(git 기본 문구, 전체 SHA)를 찾는다. 있으면 `reverted_at`에 확인한 때(밀리초)를 적고 `[되돌림]` 알림을 한 번 보낸다. `stats`는 `merge_sha`를 아는 병합이 있으면 `병합 뒤 되돌림: R/M`을 보인다(일감마다 마지막으로 올린 실행). ontology 레포가 두 열 이름을 읽는다.
+- 병합 뒤 되돌림: `limits.revert_watch_days`를 적고 창구가 알 수 있으면(GitHub) `poll`이 병합을 확인한 때(`settled_at`)부터 그 날수 안에 그 일감을 마지막으로 올린 실행의 `runs.merge_sha`에 PR의 `merge_commit_sha`를, `runs.merged_at`에 PR의 `merged_at`(밀리초)을 적는다. 묻다가 실패하면 다음 `poll`에서 다시 묻는다. `merge_sha`를 알고 `runs.reverted_at`이 0인 실행에 대해 base의 병합한 때(모르면 병합을 확인한 때) 뒤 커밋(첫 100개) 메시지에서 `This reverts commit <merge_sha>`(git 기본 문구, 전체 SHA)를 찾는다. 있으면 `reverted_at`에 확인한 때(밀리초)를 적고 `[되돌림]` 알림을 한 번 보낸다. `stats`는 `merge_sha`를 아는 병합이 있으면 `병합 뒤 되돌림: R/M`을 보인다(일감마다 마지막으로 올린 실행). ontology 레포가 세 열 이름을 읽는다.
 - 표 `context_pages`(`id`, `run_id`, `page`, `dropped`, `started_at`)에 실행마다 구현 지시의 문맥에 넣은 페이지(`dropped = 0`)와 `memory.max_bytes` 때문에 뺀 페이지(`dropped = 1`)를 한 줄씩 적는다. `page`는 문맥 폴더 기준 상대 경로로, 문맥의 `## ` 머리와 같은 값이다. 재작업 실행도 적고, 문맥이 없거나 `memory`가 없으면 줄이 없다. 적지 못하면 실행을 멈추지 않고 진행 로그에 알린다. `started_at`은 그 실행의 `runs.started_at`(밀리초)이라 실행 표를 거치지 않고 기간으로 거를 수 있다. `id`는 행마다 다른 key다. 이 두 열이 생기기 전에 만든 저널은 열 때 `started_at`이 0으로 더해지고 `id`는 없다. llm-wiki가 지시에 들어가지 않는 규범을 찾고 ontology가 페이지별로 셀 때 이 표를 읽는다.
 - 올린 뒤 그 커밋의 SHA를 `runs.pushed_sha`에 적는다(`push` 단계보다 먼저). 재작업으로 다시 올리면 새 실행의 행에 새 SHA가 들어간다. 결말이 `merged`이고 창구가 병합 시점 head SHA를 알려 주면(GitHub PR의 `head.sha`) 그 일감을 마지막으로 올린 실행의 `pushed_sha`와 견줘 `runs.merged_head`에 `same`이나 `changed`를 적는다. 모르거나 앞서 올린 실행이면 빈 값이다. `stats`와 `digest`는 병합 수 옆에 `same`인 수를 `(손대지 않음 M)`으로 보이고, `merged_head`가 빈 병합만 있으면 그 말을 붙이지 않는다. ontology 레포가 두 열 이름을 읽는다.
 
@@ -208,7 +208,7 @@ Docker Runner는 명령마다 새 컨테이너를 쓴다.
 
 공통: 호스트 사용자 ID로 실행(루트 아님), `--cap-drop ALL`, `no-new-privileges`, 프로세스 수 상한(메모리·CPU 상한은 `memory`·`cpus`를 적었을 때만), 작업 폴더와 컨테이너용 홈 폴더만 마운트. 호스트의 Docker 소켓은 넘기지 않는다. push와 검토 요청에 쓰는 토큰은 컨테이너에 들어가지 않는다(`agent_env`에 `GITHUB_TOKEN`을 적으면 설정 오류다). `agent_env`에 `ANTHROPIC_API_KEY`와 `CLAUDE_CODE_OAUTH_TOKEN`을 함께 적는 것도 설정 오류다(`claude -p`는 API 키가 있으면 구독 토큰을 쓰지 않는다). `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. 멈출 때는 컨테이너를 직접 끝내고 지운다.
 
-팩토리가 아는 비밀값은 `agent_env`에 적은 이름, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`에 적은 이름의 값 중 8바이트 이상인 것이다. 올릴 내용에 이 값이 들어 있으면 멈추고(§2), 멈춘 사유(저널, 코멘트, 알림, 실행 기록)와 알림 글에서는 `***`로 가린다. 진행 로그(표준 오류)와 이진 파일 내용은 보지 않는다.
+팩토리가 아는 비밀값은 `agent_env`에 적은 이름, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`에 적은 이름의 값 중 8바이트 이상인 것이다. 올릴 내용에 이 값이 들어 있으면 멈추고(§2), 저널(실행과 단계의 사유), 코멘트, 알림, 실행 기록, 진행 로그(표준 오류)에서는 `***`로 가린다. 이진 파일 내용은 보지 않는다.
 
 호스트 Runner(격리 없음)는 이 프로세스의 환경변수를 모든 단계에 그대로 넘긴다. 에이전트나 리뷰어 명령이 `claude`인데 `ANTHROPIC_API_KEY`가 있으면 `doctor`가 `알림` 줄로 알린다(`claude -p`는 API 키가 있으면 이 컴퓨터에 로그인된 구독을 쓰지 않는다). 키로 돌리는 것도 정상 쓰임이고 로그인된 구독이 있는지는 팩토리가 알 수 없어서, 이 알림은 `doctor`의 실패로 세지 않는다. 환경변수는 있는지만 보고 값은 출력하지 않는다. `run`과 `poll`은 알리지 않는다.
 
