@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 
 	"software-factory/internal/core"
@@ -70,10 +71,12 @@ func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text := strings.ToLower(t.Title + "\n" + t.Body)
+	// macOS의 Finder로 만든 파일은 이름의 자모가 풀려 있다(NFD). 양쪽을 조합형(NFC)으로 맞춰 견준다.
+	text := strings.ToLower(norm.NFC.String(t.Title + "\n" + t.Body))
 	var paths []string
 	for _, e := range entries {
-		title, isPage := strings.CutSuffix(e.Name(), ".md")
+		name, isPage := strings.CutSuffix(e.Name(), ".md")
+		title := norm.NFC.String(name)
 		if e.IsDir() || !isPage || len([]rune(title)) < minTitleRunes {
 			continue
 		}

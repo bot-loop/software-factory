@@ -220,3 +220,37 @@ func TestMemory_UnreadableFrontmatterIsAnError(t *testing.T) {
 		t.Errorf("관련 없는 일감에서 오류 = %v", err)
 	}
 }
+
+// macOS의 Finder로 만든 파일은 이름의 한글 자모가 풀려 있다(NFD). 일감 글은 조합형(NFC)이라 글자 그대로 견주면 맞지 않는다.
+func TestMemory_MatchesDecomposedFileNames(t *testing.T) {
+	const (
+		composed   = "배포 규칙"      // NFC
+		decomposed = "배포 규칙" // 같은 글의 NFD
+	)
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, decomposed+".md"), "금요일에는 배포하지 않는다\n")
+	writeFile(t, filepath.Join(dir, "롤백.md"), "되돌릴 때는 이전 태그로\n")
+	// 자모가 풀린 한 글자 이름은 룬이 둘이지만 한 글자다. 짧은 제목으로 보고 뺀다.
+	writeFile(t, filepath.Join(dir, "배.md"), "한 글자 제목\n")
+	names, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := false
+	for _, e := range names {
+		kept = kept || e.Name() == decomposed+".md"
+	}
+	if !kept {
+		t.Skip("이 파일 시스템은 자모가 풀린 이름을 그대로 두지 않습니다")
+	}
+
+	got, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: composed + " 고치기", Body: "배 한 척"})
+	if err != nil || !strings.Contains(got, "금요일에는 배포하지 않는다") || strings.Contains(got, "한 글자 제목") {
+		t.Errorf("조합형 일감 글과 풀린 파일 이름: 문맥 = %q, 오류 = %v", got, err)
+	}
+	// 반대로 일감 글의 자모가 풀려 있어도(풀린 이름을 붙여 넣은 글) 조합형 이름의 페이지를 찾는다.
+	got, err = Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "2", Title: "롤백 절차"})
+	if err != nil || !strings.Contains(got, "되돌릴 때는 이전 태그로") {
+		t.Errorf("풀린 일감 글과 조합형 파일 이름: 문맥 = %q, 오류 = %v", got, err)
+	}
+}
