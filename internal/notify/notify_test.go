@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,5 +149,63 @@ func TestWebhook_DiscordSplitsLongMessages(t *testing.T) {
 	err := hook.Notify(t.Context(), digest+"\n\n"+block("app-d", 30))
 	if err == nil || len(got) != 2 || !strings.Contains(err.Error(), "2/") {
 		t.Errorf("보낸 메시지 %d개, 오류 = %v", len(got), err)
+	}
+}
+
+// Discord는 wait=true가 없으면 저장 실패를 204 뒤에 숨기고, allowed_mentions가 없으면 본문의 멘션을 부른다.
+// 웹훅 주소에 이미 있는 질의(thread_id)는 그대로 두고 wait=true를 덧붙인다.
+func TestWebhook_DiscordWaitsAndSuppressesMentions(t *testing.T) {
+	var query url.Values
+	var body map[string]json.RawMessage
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query()
+		body = nil
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		_, _ = io.WriteString(w, `{"id":"1"}`)
+	}))
+	defer srv.Close()
+
+	for _, hookURL := range []string{srv.URL, srv.URL + "/?thread_id=42"} {
+		if err := (Webhook{URL: hookURL, Format: FormatDiscord}).Notify(t.Context(), "@everyone 실패 <b>&"); err != nil {
+			t.Fatal(err)
+		}
+		if query.Get("wait") != "true" {
+			t.Errorf("%s: 질의 = %q", hookURL, query.Encode())
+		}
+		if strings.Contains(hookURL, "thread_id") && query.Get("thread_id") != "42" {
+			t.Errorf("%s: thread_id가 사라짐, 질의 = %q", hookURL, query.Encode())
+		}
+		if got := string(body["allowed_mentions"]); got != `{"parse":[]}` {
+			t.Errorf("allowed_mentions = %s", got)
+		}
+		var content string
+		if err := json.Unmarshal(body["content"], &content); err != nil || content != "@everyone 실패 <b>&" {
+			t.Errorf("content = %q, 오류 = %v", content, err)
+		}
+	}
+}
+
+// Slack mrkdwn은 &, <, >를 제어 문자로 읽는다. 세 글자를 엔터티로 바꿔 글자 그대로 보이게 한다.
+func TestWebhook_SlackEscapesControlCharacters(t *testing.T) {
+	var text string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		text = body.Text
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+
+	if err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(t.Context(), "a <b> & c <!channel> &amp;"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "a &lt;b&gt; &amp; c &lt;!channel&gt; &amp;amp;"; text != want {
+		t.Errorf("text = %q, 바람 %q", text, want)
 	}
 }

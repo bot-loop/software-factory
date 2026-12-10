@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,11 +87,15 @@ type Webhook struct {
 func (w Webhook) Notify(ctx context.Context, msg string) error {
 	switch w.Format {
 	case FormatSlack:
-		return w.post(ctx, map[string]string{"text": msg})
+		return w.post(ctx, w.URL, slackPayload{Text: slackEscaper.Replace(msg)})
 	case FormatDiscord:
+		target, err := discordURL(w.URL)
+		if err != nil {
+			return err
+		}
 		parts := split(msg, discordLimit, discordMaxMessages)
 		for i, part := range parts {
-			if err := w.post(ctx, map[string]string{"content": part}); err != nil {
+			if err := w.post(ctx, target, discordPayload{Content: part, AllowedMentions: allowedMentions{Parse: []string{}}}); err != nil {
 				if len(parts) > 1 {
 					return fmt.Errorf("메시지 %d/%d에서 멈춤: %w", i+1, len(parts), err)
 				}
@@ -103,12 +108,45 @@ func (w Webhook) Notify(ctx context.Context, msg string) error {
 	}
 }
 
-func (w Webhook) post(ctx context.Context, payload map[string]string) error {
+// slackPayload는 Slack incoming webhook 본문이다. Text는 slackEscaper를 거친 글이다.
+type slackPayload struct {
+	Text string `json:"text"`
+}
+
+// slackEscaper는 Slack mrkdwn이 제어 문자로 읽는 세 글자를 엔터티로 바꾼다.
+// strings.Replacer는 한 번 훑으며 바꾸므로 바꿔 넣은 &lt;의 &가 다시 바뀌지 않는다.
+var slackEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// discordPayload는 Discord webhook 본문이다. AllowedMentions의 빈 Parse(nil이면 null이 되어 안 됨)는 본문의 멘션(@everyone, 사용자, 역할)을 아무도 부르지 않게 한다.
+type discordPayload struct {
+	Content         string          `json:"content"`
+	AllowedMentions allowedMentions `json:"allowed_mentions"`
+}
+
+type allowedMentions struct {
+	Parse []string `json:"parse"`
+}
+
+// discordURL은 웹훅 주소에 wait=true를 덧붙인다. 있으면 Discord가 저장을 마친 뒤 200으로 답하고, 없으면 저장 실패를 204 뒤에 숨긴다.
+// 주소에 이미 있는 질의(thread_id 등)는 그대로 둔다.
+func discordURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("웹훅 주소를 읽지 못함") // 오류 글에 웹훅 주소(비밀값)가 들어가지 않게 한다
+	}
+	q := u.Query()
+	q.Set("wait", "true")
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+// post는 본문을 JSON으로 보낸다. 2xx면 응답 본문(Discord의 메시지 JSON, Slack의 ok)은 쓰지 않는다.
+func (w Webhook) post(ctx context.Context, target string, payload any) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.URL, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
