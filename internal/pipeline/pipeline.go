@@ -209,12 +209,15 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	memo := ""
 	if d.Memory != nil {
-		var dropped []string
-		if memo, dropped, err = d.Memory.Context(ctx, task); err != nil {
+		var used, dropped []string
+		if memo, used, dropped, err = d.Memory.Context(ctx, task); err != nil {
 			return work{}, fmt.Errorf("문맥 읽기: %w", err)
 		}
 		if len(dropped) > 0 {
 			d.Logf("%s 문맥 상한(memory.max_bytes)을 넘어 지시에 넣지 못한 페이지: %s", task.ID, strings.Join(dropped, ", "))
+		}
+		if err := d.Journal.ContextPages(run, used, dropped); err != nil {
+			d.Logf("%s 저널에 문맥 페이지를 적지 못함: %v", task.ID, err)
 		}
 	}
 

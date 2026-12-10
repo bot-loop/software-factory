@@ -374,3 +374,27 @@ func TestOpen_AddsCostColumnsToOlderJournal(t *testing.T) {
 		t.Errorf("집계 = %+v, 오류 = %v %v", st, err, serr)
 	}
 }
+
+// context_pages 표가 생기기 전에 만든 저널을 열면 표가 생긴다.
+func TestOpen_AddsContextPagesToOldJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.db.Exec(`DROP TABLE IF EXISTS context_pages`); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	var n int
+	if err := j.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('context_pages', 'context_pages_run')`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("표와 색인 %d개, 오류 = %v", n, err)
+	}
+}

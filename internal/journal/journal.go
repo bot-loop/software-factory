@@ -57,6 +57,12 @@ CREATE TABLE IF NOT EXISTS steps (
 	turns       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id, name);
+CREATE TABLE IF NOT EXISTS context_pages (
+	run_id  INTEGER NOT NULL REFERENCES runs(id),
+	page    TEXT    NOT NULL,
+	dropped INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS context_pages_run ON context_pages(run_id);
 CREATE TABLE IF NOT EXISTS checks (
 	name       TEXT    PRIMARY KEY,
 	task_id    TEXT    NOT NULL,
@@ -151,6 +157,31 @@ func (j *Journal) StartedSince(since time.Time) (int, error) {
 	var n int
 	err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE started_at >= ?`, since.UnixMilli()).Scan(&n)
 	return n, err
+}
+
+// ContextPages는 실행의 구현 지시에 넣은 문맥 페이지(used)와 상한 때문에 뺀 페이지(dropped)를 한 줄씩 적는다.
+// 이름은 문맥 폴더 기준 상대 경로다. 위키가 쓰이지 않는 규범을 찾고 ontology가 페이지별로 셀 때 읽는다.
+func (j *Journal) ContextPages(run int64, used, dropped []string) (err error) {
+	if len(used)+len(dropped) == 0 {
+		return nil
+	}
+	tx, err := j.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	for flag, pages := range map[bool][]string{false: used, true: dropped} {
+		for _, page := range pages {
+			if _, err := tx.Exec(`INSERT INTO context_pages (run_id, page, dropped) VALUES (?, ?, ?)`, run, page, flag); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // RecordCheck는 점검이 실패해 일감을 만들었음을 적는다. 같은 점검의 앞선 기록은 덮어쓴다.

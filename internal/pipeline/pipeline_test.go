@@ -117,8 +117,8 @@ func (f *fakes) Notify(_ context.Context, msg string) error {
 	return nil
 }
 
-func (f *fakes) Context(context.Context, core.Task) (string, []string, error) {
-	return "기억: 줄 끝은 LF", f.dropped, nil
+func (f *fakes) Context(context.Context, core.Task) (string, []string, []string, error) {
+	return "기억: 줄 끝은 LF", nil, f.dropped, nil
 }
 
 func (f *fakes) Record(_ context.Context, r core.RunRecord) error {
