@@ -241,7 +241,15 @@ docker build -t factory-proxy images/proxy
 docker build -t factory-agent images/agent                              # Claude Code + git
 docker build -t factory-agent --build-arg JAVA=17 images/agent          # + JDK 17
 docker build -t factory-agent --build-arg GO_VERSION=1.24.4 images/agent
+docker build -t factory-agent-go --build-arg GO_VERSION=1.27.4 --build-arg GOLANGCI_LINT_VERSION=2.15.0 images/agent   # + golangci-lint
+docker build -t factory-agent-python --build-arg PYTHON=3 images/agent                                                # + python3
 ```
+
+빌드 인자는 함께 줄 수 있다. 대상 레포의 검증 명령이 부르는 도구가 이미지에 있어야 한다. `doctor`는 에이전트와 리뷰어 명령만 확인하고 검증 명령은 확인하지 않는다.
+
+- `GO_VERSION`은 대상 레포 `go.mod`의 `go` 줄 이상으로 준다. 낮으면 Go가 그 버전의 도구 모음을 내려받으려 한다.
+- `GOLANGCI_LINT_VERSION`은 릴리스 파일을 받아 SHA-256을 확인한 뒤 넣는다. Dockerfile에 든 체크섬은 2.15.0(CI와 같은 버전)의 것이다. 다른 버전은 그 릴리스의 `checksums.txt`에서 `GOLANGCI_LINT_SHA256_AMD64`와 `GOLANGCI_LINT_SHA256_ARM64`를 함께 준다. 값이 맞지 않으면 빌드가 멈춘다.
+- `PYTHON=3`은 Debian의 `python3` 패키지를 넣는다.
 
 일감 본문에는 `## 완료 조건` 절과 목록 항목이 있어야 한다. 없으면 접수하지 않고 사유를 코멘트로 남긴다.
 
@@ -331,4 +339,5 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.
 - 다른 사람이 낸 "Request changes" 리뷰로 하는 재작업(계정이 하나라 시험하지 못함. 가짜 서버로만 시험).
 - 실제 코딩 에이전트를 Docker 안에서 돌리는 것. API 키나 구독 토큰이 필요하다. `claude -p`가 환경변수의 키나 토큰과 프록시 환경변수로 동작하는지, 구독 토큰일 때 `agent_allow`에 필요한 최소 호스트가 무엇인지도 이때 확인해야 한다.
+- 에이전트 이미지의 `GOLANGCI_LINT_VERSION`, `PYTHON` 빌드 인자로 이미지를 만드는 것. golangci-lint를 받아 체크섬을 확인하고 푸는 단계는 이 컴퓨터의 sh로 돌려 봤다(아키텍처 둘 통과, 틀린 체크섬·모르는 아키텍처·없는 버전은 0이 아닌 코드). `docker build`는 돌리지 않았다.
 - Spring·Rust·프런트 레포를 대상으로 한 실행.
