@@ -15,17 +15,18 @@ import (
 
 // 단계 이름.
 const (
-	StepAccept    = "accept"
-	StepSetup     = "setup"
-	StepBaseline  = "baseline" // 에이전트를 부르기 전 base 그대로 돌린 검증. ok면 통과
-	StepAgent     = "agent"
-	StepVerify    = "verify"
-	StepReview    = "review"
-	StepRepro     = "repro" // 결함 일감에서 바뀐 테스트가 고치기 전 코드에서 실패하는지. ok면 실패함(재현됨)
-	StepPush      = "push"  // Detail은 검토 요청 본문
-	StepOpenCR    = "open_cr"
-	StepComment   = "comment"
-	StepSetReview = "set_review"
+	StepAccept      = "accept"
+	StepSetup       = "setup"
+	StepBaseline    = "baseline" // 에이전트를 부르기 전 base 그대로 돌린 검증. ok면 통과
+	StepAgent       = "agent"
+	StepVerify      = "verify"
+	StepVerifyRerun = "verify_rerun" // 검증이 실패해 같은 시도에서 한 번 더 돌린 것. ok면 다시 돌려 통과
+	StepReview      = "review"
+	StepRepro       = "repro" // 결함 일감에서 바뀐 테스트가 고치기 전 코드에서 실패하는지. ok면 실패함(재현됨)
+	StepPush        = "push"  // Detail은 검토 요청 본문
+	StepOpenCR      = "open_cr"
+	StepComment     = "comment"
+	StepSetReview   = "set_review"
 )
 
 const schema = `

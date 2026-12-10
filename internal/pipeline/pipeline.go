@@ -371,6 +371,18 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			return work{attempts: attempt}, err
 		}
 		d.step(run, attempt, journal.StepVerify, started, ok, failed)
+		flaky := "" // 첫 실행에서 실패했다가 다시 돌려 통과한 검증 명령
+		if !ok && ws.Rerun {
+			first := failed
+			started = d.Now()
+			if ok, failed, output, err = ws.RunVerify(ctx); err != nil {
+				return work{attempts: attempt}, err
+			}
+			d.step(run, attempt, journal.StepVerifyRerun, started, ok, failed)
+			if ok {
+				flaky = first
+			}
+		}
 		if !ok {
 			out := tail(output, outputTail)
 			exhausted = core.CauseVerifyExhausted
@@ -445,6 +457,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		if baseNote != "" {
 			body += "\n\n" + baseNote
 		}
+		if flaky != "" {
+			body += "\n\n" + fmt.Sprintf(flakyNote, flaky)
+		}
 		if task.Bug {
 			body += "\n\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다. " +
 				"그 테스트가 일감의 증상을 실제로 확인하는지 먼저 봐 주세요."
@@ -454,6 +469,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, exhausted, headEscalate, detail), nil
 }
+
+// flakyNote는 검증이 첫 실행에서 실패했다가 다시 돌려 통과했을 때 검토 요청 본문에 넣는 줄이다.
+const flakyNote = "검증 명령 `%s`이 첫 실행에서 실패했고 다시 돌려 통과했습니다."
 
 // 결함 일감이 아닌 변경에서 바뀐 테스트 파일만 base 코드에 얹어 본 결과. 검토 요청 본문과 리뷰 지시에 같은 줄로 넣는다.
 const (
