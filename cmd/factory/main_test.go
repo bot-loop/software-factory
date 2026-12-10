@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"software-factory/internal/agent"
+	"software-factory/internal/core"
 	"software-factory/internal/github"
 	"software-factory/internal/journal"
 )
@@ -308,6 +310,46 @@ func TestMergedNote(t *testing.T) {
 	}
 	if got := mergedNote([]journal.Entry{{}}); got != "" {
 		t.Errorf("head를 모르는 병합만 있는데 = %q", got)
+	}
+}
+
+// agent.limit_patterns를 적지 않으면 기본 패턴을 쓴다. 적으면 그것을 구현과 리뷰 명령 모두에 쓰고, 정규식이 틀리면 설정 오류다.
+func TestBuild_LimitPatterns(t *testing.T) {
+	withAgent := func(agentConf string) string {
+		return "sandbox:\n  kind: host\nreviewer: {command: [sh]}\n" + strings.Replace(validRest, "agent:\n  command: [\"true\"]\n", agentConf, 1)
+	}
+	patterns := func(a core.Agent) []string {
+		var out []string
+		for _, re := range a.(agent.Command).LimitPatterns {
+			out = append(out, re.String())
+		}
+		return out
+	}
+	for agentConf, want := range map[string]string{
+		"agent: {command: [sh]}\n":                                       agent.DefaultLimitPatterns[0],
+		"agent: {command: [sh], limit_patterns: ['(?i)rate limited']}\n": "(?i)rate limited",
+	} {
+		cfg, root, err := loadConfig(writeConfig(t, withAgent(agentConf)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps, err := build(cfg, root, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := patterns(deps.Agent); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: 구현 패턴 = %q", agentConf, got)
+		}
+		if got := patterns(deps.Reviewer); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: 리뷰 패턴 = %q", agentConf, got)
+		}
+	}
+	cfg, root, err := loadConfig(writeConfig(t, withAgent("agent: {command: [sh], limit_patterns: ['(']}\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(cfg, root, nil, ""); err == nil || !strings.Contains(err.Error(), "agent.limit_patterns") {
+		t.Errorf("오류 = %v", err)
 	}
 }
 

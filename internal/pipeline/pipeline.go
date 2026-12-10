@@ -165,6 +165,8 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 		return d.stop(ctx, task, run, w.attempts, w.outcome, w.headline, w.detail), nil
 	case ctx.Err() != nil:
 		return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
+	case errors.Is(err, agent.ErrUsageLimit):
+		return d.usageLimited(ctx, task, run, human == "", err), err
 	case errors.Is(workCtx.Err(), context.DeadlineExceeded):
 		detail := fmt.Sprintf("시간 상한 %s을 넘겨 멈췄습니다.", d.MaxDuration)
 		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, headEscalate, detail), nil
@@ -172,6 +174,38 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 		return d.stop(ctx, task, run, w.attempts, core.OutcomeFailed, headFailed, err.Error()), err
 	}
 }
+
+// usageLimited는 에이전트가 사용량 한도로 끝난 실행을 닫는다. 일감의 문제가 아니라서 시도 수를 세지 않고 interrupted로 닫는다.
+// requeue면(새 일감과 처음부터 다시 하는 실행) 일감을 ready로 되돌려 사람이 손대지 않아도 다음 poll이 다시 시작하게 한다.
+// 재작업은 review 그대로 둔다. interrupted 실행은 수정 요청을 처리한 것으로 세지 않으므로 다음 poll이 같은 요청을 다시 반영한다.
+// 알림은 하루 한 번이다. 한도는 프로젝트 전체의 일이라 일감마다 알리지 않는다.
+func (d Deps) usageLimited(ctx context.Context, task core.Task, run int64, requeue bool, err error) Result {
+	if ferr := d.Journal.Finish(run, core.OutcomeInterrupted, 0, "", err.Error(), d.Now()); ferr != nil {
+		d.Logf("%s 저널 닫기 실패: %v", task.ID, ferr)
+	}
+	if requeue {
+		if serr := d.Tracker.SetStatus(ctx, task.ID, core.StatusReady); serr != nil {
+			d.Logf("%s 상태를 ready로 되돌리지 못함: %v", task.ID, serr)
+		}
+	}
+	line := err.Error()
+	var le *agent.LimitError
+	if errors.As(err, &le) {
+		line = le.Line
+	}
+	d.Logf("사용량 한도로 멈춤: %s", line)
+	first, rerr := d.Reported.FirstTime(usageLimitKey, d.Now().Format(time.DateOnly))
+	if rerr != nil {
+		d.Logf("알림 기록 실패: %v", rerr)
+	}
+	if first {
+		d.notify(ctx, fmt.Sprintf("[사용량 한도] %s %s에서 멈췄습니다. 남은 일감은 다음 poll에 시작합니다.\n%s", task.ID, task.Title, line))
+	}
+	return Result{Outcome: core.OutcomeInterrupted, Detail: err.Error()}
+}
+
+// usageLimitKey는 사용량 한도 알림을 하루 한 번만 보내려고 Reported에 쓰는 열쇠다. 일감 ID 자리에 둔다.
+const usageLimitKey = "사용량 한도"
 
 // work는 구현 단계의 결과다. outcome이 비어 있으면 올릴 변경이 Clean에 스테이징돼 있다.
 type work struct {
@@ -545,6 +579,10 @@ func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
 			d.Logf("%s 처음부터 다시 함", task.ID)
 			res, err = d.start(ctx, task, "", false)
 		}
+		if errors.Is(err, agent.ErrUsageLimit) {
+			results[task.ID] = res
+			return results, err
+		}
 		if err != nil {
 			d.Logf("%s 실패: %v", task.ID, err)
 			d.notifyOnce(ctx, task, "이어 가기 실패: "+err.Error())
@@ -588,6 +626,10 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 		}
 		d.Logf("%s 수정 요청 %d건 반영", task.ID, len(items))
 		res, err := d.start(ctx, visible(task), FormatFeedback(items), false)
+		if errors.Is(err, agent.ErrUsageLimit) {
+			results[task.ID] = res
+			return results, err
+		}
 		if err != nil {
 			d.Logf("%s 실패: %v", task.ID, err)
 		}
@@ -775,23 +817,31 @@ func (d Deps) record(ctx context.Context, task core.Task, outcome string, attemp
 // Poll은 먼저 멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알린 뒤,
 // 준비된 일감을 우선순위 순으로 limit개까지 차례로 처리한다 (limit 0은 제한 없음).
 // 접수하지 않은 일감(작업하지 않음·대기)과 이어 가다 끝내지 못한 실행은 개수에 세지 않는다.
+// 에이전트가 사용량 한도에 걸리면 그 뒤로 에이전트를 부르는 일(이어 가기, 재작업, 새 일감)은 하지 않고 결말 확인과 검토 알림만 한다.
 func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 	results, err := Resume(ctx, d)
-	if err != nil {
+	limited := errors.Is(err, agent.ErrUsageLimit)
+	if err != nil && !limited {
 		return nil, err
 	}
 	if err := Settle(ctx, d); err != nil {
 		return results, err
 	}
-	reworked, err := Rework(ctx, d)
-	for id, res := range reworked {
-		results[id] = res
-	}
-	if err != nil {
-		return results, err
+	if !limited {
+		reworked, err := Rework(ctx, d)
+		for id, res := range reworked {
+			results[id] = res
+		}
+		limited = errors.Is(err, agent.ErrUsageLimit)
+		if err != nil && !limited {
+			return results, err
+		}
 	}
 	if err := Remind(ctx, d); err != nil {
 		return results, err
+	}
+	if limited {
+		return results, nil
 	}
 	tasks, err := d.Tracker.ListReady(ctx)
 	if err != nil {
@@ -832,10 +882,13 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 			break
 		}
 		res, err := Run(ctx, d, task.ID)
+		results[task.ID] = res
+		if errors.Is(err, agent.ErrUsageLimit) {
+			break
+		}
 		if err != nil {
 			d.Logf("%s 실패: %v", task.ID, err)
 		}
-		results[task.ID] = res
 		if res.Outcome != core.OutcomeSkipped && res.Outcome != core.OutcomeWaiting {
 			started++
 		}

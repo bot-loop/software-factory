@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -78,6 +79,8 @@ type config struct {
 	} `yaml:"sandbox"`
 	Agent struct {
 		Command []string `yaml:"command"`
+		// 에이전트 명령이 실패했을 때 출력의 한 줄이 이 정규식 중 하나에 맞으면 사용량 한도로 본다. 적지 않으면 agent.DefaultLimitPatterns
+		LimitPatterns []string `yaml:"limit_patterns"`
 	} `yaml:"agent"`
 	Reviewer struct {
 		Command []string `yaml:"command"`
@@ -339,9 +342,21 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	if len(cfg.Agent.Command) == 0 {
 		return d, errors.New("agent.command가 필요합니다")
 	}
-	d.Agent = agent.Command{Argv: cfg.Agent.Command, Runner: d.Runner}
+	sources := cfg.Agent.LimitPatterns
+	if len(sources) == 0 {
+		sources = agent.DefaultLimitPatterns
+	}
+	var limits []*regexp.Regexp
+	for _, src := range sources {
+		re, err := regexp.Compile(src)
+		if err != nil {
+			return d, fmt.Errorf("agent.limit_patterns의 %q를 정규식으로 읽지 못했습니다: %w", src, err)
+		}
+		limits = append(limits, re)
+	}
+	d.Agent = agent.Command{Argv: cfg.Agent.Command, Runner: d.Runner, LimitPatterns: limits}
 	if len(cfg.Reviewer.Command) > 0 {
-		d.Reviewer = agent.Command{Argv: cfg.Reviewer.Command, Runner: d.Runner}
+		d.Reviewer = agent.Command{Argv: cfg.Reviewer.Command, Runner: d.Runner, LimitPatterns: limits}
 	}
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}

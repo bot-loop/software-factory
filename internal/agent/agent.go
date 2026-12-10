@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
+	"regexp"
 	"strings"
 
 	"software-factory/internal/runner"
@@ -18,7 +20,24 @@ import (
 type Command struct {
 	Argv   []string
 	Runner runner.Runner
+	// LimitPatterns 중 하나가 실패한 명령의 출력 한 줄에 맞으면 사용량 한도로 끝난 것으로 본다. 비어 있으면 보지 않는다
+	LimitPatterns []*regexp.Regexp
 }
+
+// DefaultLimitPatterns는 agent.limit_patterns를 적지 않았을 때 쓰는 패턴이다.
+// Claude Code 문서의 대화형 메시지(You've hit your session limit 등)에서 골랐다. claude -p의 실제 출력으로는 확인하지 않았다.
+var DefaultLimitPatterns = []string{`(?i)hit your (session|weekly|usage) limit`}
+
+// ErrUsageLimit은 에이전트가 사용량 한도에 걸려 끝났다는 뜻이다. 일감의 문제가 아니다.
+var ErrUsageLimit = errors.New("사용량 한도")
+
+// LimitError는 사용량 한도로 끝난 에이전트 명령의 오류다. Line은 한도 패턴에 맞은 출력 줄이다.
+type LimitError struct {
+	Line string
+}
+
+func (e *LimitError) Error() string        { return "사용량 한도: " + e.Line }
+func (e *LimitError) Is(target error) bool { return target == ErrUsageLimit }
 
 const errTail = 2000
 
@@ -28,6 +47,9 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 		return out, err
 	}
 	if exit != 0 {
+		if line := c.limitLine(out); line != "" {
+			return out, &LimitError{Line: line}
+		}
 		msg := strings.TrimSpace(out)
 		if len(msg) > errTail {
 			msg = msg[len(msg)-errTail:]
@@ -35,6 +57,18 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 		return out, fmt.Errorf("에이전트 명령이 코드 %d로 끝났습니다: %s", exit, msg)
 	}
 	return out, nil
+}
+
+// limitLine은 출력에서 한도 패턴에 맞는 첫 줄이다. 없으면 빈 값이다.
+func (c Command) limitLine(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		for _, re := range c.LimitPatterns {
+			if re.MatchString(line) {
+				return strings.TrimSpace(line)
+			}
+		}
+	}
+	return ""
 }
 
 // Result는 에이전트 답을 읽은 것이다. CostMicros는 미국 달러 × 1,000,000이다.

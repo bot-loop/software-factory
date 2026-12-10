@@ -255,6 +255,18 @@ cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로
 
 위 내용은 Claude Code 문서(code.claude.com, 2026-12-09)에서 확인했고, 구독 토큰으로 실제 실행은 아직 못 했다.
 
+#### 사용량 한도에 걸렸을 때
+
+에이전트나 리뷰어 명령이 0이 아닌 코드로 끝나고 출력의 한 줄이 한도 패턴에 맞으면 사용량 한도로 본다. 그 실행은 시도 수를 세지 않고 `interrupted`로 닫고, 일감을 `ready`로 되돌린다(재작업이면 `review` 그대로이고 다음 `poll`이 같은 수정 요청을 다시 반영한다). 그 `poll`은 남은 이어 가기, 재작업, 새 일감을 시작하지 않고 결말 확인과 검토 알림만 한다. 진행 로그에 `사용량 한도로 멈춤: <맞은 줄>`을 남기고 알림은 하루 한 번 보낸다. 한도가 아닌 에이전트 오류는 전처럼 `failed`다.
+
+```yaml
+agent:
+  command: [...]
+  limit_patterns: ['(?i)hit your (session|weekly|usage) limit']   # 적지 않으면 이 값
+```
+
+기본 패턴은 Claude Code 문서의 대화형 메시지(`You've hit your session limit`, `You've hit your weekly limit`)에서 골랐고, `claude -p`가 한도에 걸렸을 때 실제로 무엇을 내는지는 확인하지 못했다. 직접 확인하려면 한도에 걸린 날 `poll.log`의 `실패:` 줄이나 `sqlite3 .factory/journal.db "select detail from steps where name = 'agent' and ok = 0 order by id desc limit 1"`의 글을 보고, 한도를 가리키는 줄에 맞게 `limit_patterns`를 고친다.
+
 ### 이미지
 
 ```sh
