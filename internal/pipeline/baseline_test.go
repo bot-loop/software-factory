@@ -100,3 +100,25 @@ func TestRun_BaselineRerunStillFailing(t *testing.T) {
 		t.Errorf("원인 = %+v, 오류 = %v", st.Causes, err)
 	}
 }
+
+// 재작업은 처음 실행에서 기준선을 지났으므로 기준선 검증을 하지 않는다.
+func TestRun_BaselineSkippedOnRework(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	if err := os.WriteFile(filepath.Join(f.origin, "hello.txt"), []byte("ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, f.origin, "add", "hello.txt")
+	baselineRepo(t, f)
+	d.Agent = writer(f, "ok 1\n", "ok 2\n")
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("첫 실행 = %+v, 오류 = %v", res, err)
+	}
+	git(t, f.origin, "rm", "--quiet", "hello.txt")
+	git(t, f.origin, "commit", "--quiet", "-m", "base에서 hello.txt를 지움") // 이제 기준선이 돌면 실패한다
+	f.feedback = []core.Feedback{{Author: "me", Body: "ok를 두 번 적어 주세요"}}
+
+	results, err := Rework(context.Background(), d)
+	if err != nil || results["T-1"].Outcome != core.OutcomePublished || len(f.prompts) != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", results, err, len(f.prompts))
+	}
+}

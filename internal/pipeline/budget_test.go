@@ -47,3 +47,18 @@ func TestRun_StopsAtMaxCost(t *testing.T) {
 		t.Errorf("원인 = %+v, 오류 = %v", st.Causes, err)
 	}
 }
+
+// 비용 합이 상한과 같아도 닿은 것으로 보고 다음 시도를 하지 않는다.
+func TestRun_StopsAtMaxCostExactly(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.MaxCostMicros = 1_000_000
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		return `{"result":"done","total_cost_usd":0.5,"num_turns":1}`, os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("x\n"), 0o644)
+	})
+	res, err := Run(context.Background(), d, "T-1")
+	want := "이번 실행의 에이전트 비용 $1.00이 상한 $1.00에 닿아 다음 시도를 하지 않았습니다."
+	if err != nil || res.Attempts != 2 || len(f.prompts) != 2 || res.Detail != want {
+		t.Fatalf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", res, err, len(f.prompts))
+	}
+}

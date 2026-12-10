@@ -52,3 +52,11 @@ func TestRun_StopsOnSecretAfterPlusPrefix(t *testing.T) {
 		t.Fatalf("결과 = %+v, 오류 = %v, 검토 요청 %d개", res, err, len(f.opened))
 	}
 }
+
+// 지운 줄에 든 비밀값은 올라가지 않으므로 멈추지 않는다.
+func TestLeakedSecrets_IgnoresRemovedLines(t *testing.T) {
+	diff := "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-token=" + fakeSecret + "\n+token=$TOKEN\n"
+	if got := leakedSecrets(diff, map[string]string{"TOKEN": fakeSecret}); len(got) != 0 {
+		t.Errorf("찾은 이름 = %v", got)
+	}
+}

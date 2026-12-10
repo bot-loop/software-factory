@@ -2,11 +2,13 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"software-factory/internal/agent"
 	"software-factory/internal/core"
 )
 
@@ -106,5 +108,21 @@ func TestRework_CIOffByDefault(t *testing.T) {
 	d, c := ciSetup(t, 0)
 	if results, err := Rework(context.Background(), d); err != nil || len(results) != 0 || len(c.prompts) != 1 {
 		t.Errorf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", results, err, len(c.prompts))
+	}
+}
+
+// CI 재작업이 사용량 한도로 멈추면(interrupted) 처리한 것으로 세지 않고 다음에 같은 head로 다시 한다.
+func TestRework_CIReworkInterruptedRunsAgain(t *testing.T) {
+	d, c := ciSetup(t, 2)
+	next := d.Agent
+	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {
+		return "", &agent.LimitError{Line: "You've hit your session limit"}
+	})
+	if results, err := Rework(context.Background(), d); !errors.Is(err, agent.ErrUsageLimit) || results["T-1"].Outcome != core.OutcomeInterrupted {
+		t.Fatalf("결과 = %+v, 오류 = %v", results, err)
+	}
+	d.Agent = next
+	if results, err := Rework(context.Background(), d); err != nil || results["T-1"].Outcome != core.OutcomePublished || len(c.prompts) != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", results, err, len(c.prompts))
 	}
 }
