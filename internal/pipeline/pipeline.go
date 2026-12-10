@@ -42,6 +42,7 @@ type Deps struct {
 	MaxInReview    int           // 검토를 기다리는 일감이 이만큼이면 새 일감을 시작하지 않는다. 0이면 없음
 	MaxRunsPerDay  int           // 오늘(Now의 시간대로 0시부터) 시작한 실행이 이만큼이면 poll이 새 일감과 재작업을 시작하지 않는다. 0이면 없음
 	MaxDuration    time.Duration // 구현 한 번의 시간 상한. 0이면 없음
+	MaxCostMicros  int64         // 실행 하나의 에이전트 비용 상한(미국 달러 × 1,000,000). 닿으면 다음 시도를 하지 않는다. 0이면 없음
 	ReviewReminder time.Duration // 올린 뒤 이만큼 지나도 review인 일감을 알린다. 그 뒤로도 이만큼마다 다시 알린다. 0이면 알리지 않는다
 	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
 	Now            func() time.Time
@@ -173,6 +174,14 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 		return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", err)
 	case errors.Is(err, agent.ErrUsageLimit):
 		return d.usageLimited(ctx, task, run, human == "", err), err
+	case errors.Is(err, agent.ErrBudget):
+		subtype := agent.SubtypeMaxBudget
+		var be *agent.BudgetError
+		if errors.As(err, &be) {
+			subtype = be.Subtype
+		}
+		detail := fmt.Sprintf("에이전트가 자기 상한(%s)에 닿아 멈췄습니다.", subtype)
+		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, core.CauseBudget, headEscalate, detail, w.notes...), nil
 	case errors.Is(workCtx.Err(), context.DeadlineExceeded):
 		detail := fmt.Sprintf("시간 상한 %s을 넘겨 멈췄습니다.", d.MaxDuration)
 		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, core.CauseTimeout, headEscalate, detail, w.notes...), nil
@@ -274,6 +283,17 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	allowed := AllowedPaths(task.Body)
 	var refreshed []string // 준비 명령이 다시 써서 올릴 내용에 들어간 파일. 범위 검사에서 뺀다
 	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
+		if d.MaxCostMicros > 0 {
+			spent, err := d.Journal.RunCost(run)
+			if err != nil {
+				return work{attempts: attempt - 1}, fmt.Errorf("저널: %w", err)
+			}
+			if spent >= d.MaxCostMicros {
+				detail := fmt.Sprintf("이번 실행의 에이전트 비용 $%.2f이 상한 $%.2f에 닿아 다음 시도를 하지 않았습니다.",
+					float64(spent)/1e6, float64(d.MaxCostMicros)/1e6)
+				return halted(attempt-1, core.OutcomeEscalated, core.CauseBudget, headEscalate, detail), nil
+			}
+		}
 		d.Logf("%s 구현 %d/%d", task.ID, attempt, d.MaxAttempts)
 		started := d.Now()
 		raw, err := d.Agent.Run(ctx, ws.Tree, ImplementPrompt(task, memo, human, feedback, ws.Protected))

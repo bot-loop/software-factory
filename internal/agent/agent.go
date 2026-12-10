@@ -39,6 +39,23 @@ type LimitError struct {
 func (e *LimitError) Error() string        { return "사용량 한도: " + e.Line }
 func (e *LimitError) Is(target error) bool { return target == ErrUsageLimit }
 
+// ErrBudget은 에이전트가 사람이 명령 줄에 건 자기 상한(비용, 턴 수)에 닿아 끝났다는 뜻이다.
+var ErrBudget = errors.New("에이전트 상한")
+
+// 에이전트가 자기 상한에 닿아 끝났을 때 JSON 출력의 subtype. Claude Code의 --max-budget-usd, --max-turns다.
+const (
+	SubtypeMaxBudget = "error_max_budget_usd"
+	SubtypeMaxTurns  = "error_max_turns"
+)
+
+// BudgetError는 자기 상한으로 끝난 에이전트 명령의 오류다. Subtype은 출력의 subtype이다.
+type BudgetError struct {
+	Subtype string
+}
+
+func (e *BudgetError) Error() string        { return "에이전트 상한: " + e.Subtype }
+func (e *BudgetError) Is(target error) bool { return target == ErrBudget }
+
 const errTail = 2000
 
 func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
@@ -49,6 +66,9 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 	if exit != 0 {
 		if line := c.limitLine(out); line != "" {
 			return out, &LimitError{Line: line}
+		}
+		if r := Parse(out); r.Subtype == SubtypeMaxBudget || r.Subtype == SubtypeMaxTurns {
+			return out, &BudgetError{Subtype: r.Subtype}
 		}
 		msg := strings.TrimSpace(out)
 		if len(msg) > errTail {
@@ -72,14 +92,17 @@ func (c Command) limitLine(out string) string {
 }
 
 // Result는 에이전트 답을 읽은 것이다. CostMicros는 미국 달러 × 1,000,000이다.
+// Subtype은 JSON 출력의 subtype이다(success, error_max_budget_usd 등). 모르면 빈 값이다.
 type Result struct {
 	Text       string
 	CostMicros int64
 	Turns      int
+	Subtype    string
 }
 
 // Parse는 에이전트 출력을 읽는다. claude -p --output-format json처럼 출력 전체가 JSON 객체 하나이고 result가 글자이면
-// result가 답이고 total_cost_usd와 num_turns를 함께 읽는다. 두 값은 형이 맞지 않으면 0으로 둔다.
+// result가 답이고 total_cost_usd, num_turns, subtype을 함께 읽는다. 비용과 턴 수는 형이 맞지 않으면 0으로 둔다.
+// result가 없어도 "is_error": true인 오류 결과면 세 값을 읽고 답은 출력 그대로 둔다. 상한에 닿아 끝난 실행에도 든 비용이 있기 때문이다.
 // 그 밖의 출력은 그대로 답이고 비용과 턴 수는 0이다. JSON으로 읽지 못하는 것을 오류로 보지 않는다.
 func Parse(out string) Result {
 	plain := Result{Text: out}
@@ -89,9 +112,15 @@ func Parse(out string) Result {
 		return plain
 	}
 	var r Result
-	if json.Unmarshal(fields["result"], &r.Text) != nil || !bytes.HasPrefix(bytes.TrimSpace(fields["result"]), []byte(`"`)) {
+	var isError bool
+	switch {
+	case json.Unmarshal(fields["result"], &r.Text) == nil && bytes.HasPrefix(bytes.TrimSpace(fields["result"]), []byte(`"`)):
+	case json.Unmarshal(fields["is_error"], &isError) == nil && isError:
+		r.Text = out
+	default:
 		return plain
 	}
+	_ = json.Unmarshal(fields["subtype"], &r.Subtype) // 형이 맞지 않으면 빈 값
 	var cost float64
 	if json.Unmarshal(fields["total_cost_usd"], &cost) == nil && cost > 0 {
 		r.CostMicros = int64(math.Round(cost * 1e6))

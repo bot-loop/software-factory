@@ -165,6 +165,13 @@ func (j *Journal) FinishCause(run int64, outcome, cause string, attempts int, ur
 	return err
 }
 
+// RunCost는 실행의 단계들에 적힌 비용 합이다(미국 달러 × 1,000,000).
+func (j *Journal) RunCost(run int64) (int64, error) {
+	var n int64
+	err := j.db.QueryRow(`SELECT COALESCE(SUM(cost_micros), 0) FROM steps WHERE run_id = ?`, run).Scan(&n)
+	return n, err
+}
+
 // StartedSince는 since 뒤에(같은 때 포함) 시작한 실행의 수다. 이어 가기는 실행을 새로 열지 않으므로 세지 않는다.
 func (j *Journal) StartedSince(since time.Time) (int, error) {
 	var n int
