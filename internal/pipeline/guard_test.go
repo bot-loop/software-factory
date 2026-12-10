@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -251,7 +252,7 @@ deleted file mode 100644
 `
 	got := CountTestChanges(diff)
 	want := TestChange{Files: 2, Deleted: 1, SkipsAdded: 1, AssertsAdded: 1, AssertsRemoved: 3}
-	if got != want || !got.Weakened() {
+	if !reflect.DeepEqual(got, want) || !got.Weakened() {
 		t.Errorf("집계 = %+v, 기대 %+v", got, want)
 	}
 	if c := CountTestChanges("diff --git a/x_test.go b/x_test.go\n+\tt.Errorf(\"x\")\n"); c.Weakened() {

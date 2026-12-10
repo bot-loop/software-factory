@@ -2,7 +2,9 @@ package pipeline
 
 import (
 	"fmt"
+	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -14,34 +16,56 @@ type TestChange struct {
 	SkipsAdded     int // 건너뛰기 표시가 추가된 줄
 	AssertsAdded   int
 	AssertsRemoved int
+	HarnessFiles   int      // 테스트 실행 방식을 바꿀 수 있는 파일 (설정 파일, TestMain을 더한 테스트 파일)
+	HarnessPaths   []string // HarnessFiles로 센 경로, diff에 나온 순서
 }
 
 var (
 	testPath   = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|spec)/|_test\.(go|rs|py)$|(^|/)test_[^/]*\.py$|Tests?\.(java|kt)$|\.(test|spec)\.[jt]sx?$`)
 	skipMark   = regexp.MustCompile(`@Disabled|@Ignore\b|\bt\.Skip(f|Now)?\(|#\[ignore|\.skip\(|\bx(it|describe)\(|pytest\.mark\.skip|unittest\.skip`)
 	assertMark = regexp.MustCompile(`(?i)\bassert|\bexpect\(|\bverify\(|\brequire\.|\bt\.(Error|Fatal)`)
+	// 빌드 제약을 더하면 그 테스트 파일이 컴파일에서 빠질 수 있다.
+	buildTag = regexp.MustCompile(`^\+\s*//\s*(go:build|\+build)\b`)
+	testMain = regexp.MustCompile(`func TestMain\(`)
+	// harnessName은 테스트를 어떻게 모으고 돌릴지 정하는 파일 이름이다. 경로의 마지막 이름과 비교한다.
+	// .factory.yaml은 base 쪽에서만 읽으므로 작업 브랜치에서 바꿔도 이번 검증에 영향이 없어 넣지 않는다.
+	harnessName = regexp.MustCompile(`^(conftest\.py|pytest\.ini|tox\.ini|setup\.cfg|noxfile\.py|Makefile|justfile|Taskfile\.yml|\.golangci\.ya?ml)$`)
+	// pyproject.toml은 바뀐 줄이 pytest 설정일 때만 센다.
+	pytestSetting = regexp.MustCompile(`\[tool\.pytest|addopts|testpaths`)
 )
 
 // CountTestChanges는 unified diff를 읽어 테스트 파일의 변화를 센다.
 func CountTestChanges(diff string) TestChange {
 	var c TestChange
-	inTest := false
+	file := ""
+	inTest, pyproject := false, false
 	for _, line := range strings.Split(diff, "\n") {
 		switch {
 		case strings.HasPrefix(line, "diff --git "):
-			_, path, _ := strings.Cut(line, " b/")
-			if inTest = testPath.MatchString(path); inTest {
+			_, file, _ = strings.Cut(line, " b/")
+			if inTest = testPath.MatchString(file); inTest {
 				c.Files++
 			}
-		case !inTest || strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+			name := path.Base(file)
+			pyproject = name == "pyproject.toml"
+			if harnessName.MatchString(name) {
+				c.addHarness(file)
+			}
+		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+		case pyproject && (strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-")) && pytestSetting.MatchString(line):
+			c.addHarness(file)
+		case !inTest:
 		case strings.HasPrefix(line, "deleted file mode"):
 			c.Deleted++
 		case strings.HasPrefix(line, "+"):
-			if skipMark.MatchString(line) {
+			if skipMark.MatchString(line) || buildTag.MatchString(line) {
 				c.SkipsAdded++
 			}
 			if assertMark.MatchString(line) {
 				c.AssertsAdded++
+			}
+			if testMain.MatchString(line) {
+				c.addHarness(file)
 			}
 		case strings.HasPrefix(line, "-"):
 			if assertMark.MatchString(line) {
@@ -50,6 +74,14 @@ func CountTestChanges(diff string) TestChange {
 		}
 	}
 	return c
+}
+
+// addHarness는 경로를 실행 설정 변경으로 센다. 한 파일은 한 번만 센다.
+func (c *TestChange) addHarness(file string) {
+	if !slices.Contains(c.HarnessPaths, file) {
+		c.HarnessPaths = append(c.HarnessPaths, file)
+		c.HarnessFiles++
+	}
 }
 
 // TestFiles는 경로 중 테스트 파일로 보이는 것을 고른다.
@@ -65,13 +97,17 @@ func TestFiles(paths []string) []string {
 
 // Weakened는 테스트가 약해졌을 수 있다는 신호가 있는지다.
 func (c TestChange) Weakened() bool {
-	return c.Deleted > 0 || c.SkipsAdded > 0 || c.AssertsRemoved > c.AssertsAdded
+	return c.Deleted > 0 || c.SkipsAdded > 0 || c.AssertsRemoved > c.AssertsAdded || c.HarnessFiles > 0
 }
 
 func (c TestChange) Summary() string {
-	if c.Files == 0 {
-		return "테스트 파일 변경 없음"
+	s := "테스트 파일 변경 없음"
+	if c.Files > 0 {
+		s = fmt.Sprintf("테스트 파일 %d개 변경(삭제 %d개), 건너뛰기 표시 추가 %d줄, 단언 줄 +%d/-%d",
+			c.Files, c.Deleted, c.SkipsAdded, c.AssertsAdded, c.AssertsRemoved)
 	}
-	return fmt.Sprintf("테스트 파일 %d개 변경(삭제 %d개), 건너뛰기 표시 추가 %d줄, 단언 줄 +%d/-%d",
-		c.Files, c.Deleted, c.SkipsAdded, c.AssertsAdded, c.AssertsRemoved)
+	if c.HarnessFiles > 0 {
+		s += fmt.Sprintf(", 테스트 실행 설정 파일 %d개 변경 (%s)", c.HarnessFiles, strings.Join(c.HarnessPaths, ", "))
+	}
+	return s
 }
