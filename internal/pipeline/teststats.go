@@ -111,3 +111,40 @@ func (c TestChange) Summary() string {
 	}
 	return s
 }
+
+// Size는 diff 전체의 크기다. 줄 수는 diff의 추가·삭제 줄을 세고, 테스트 파일은 CountTestChanges와 같은 경로 규칙으로 가린다.
+type Size struct {
+	Files, Added, Removed  int
+	TestAdded, TestRemoved int
+}
+
+// DiffSize는 unified diff를 읽어 바뀐 파일 수와 추가·삭제 줄 수를 센다. 이진 파일은 줄 0이다.
+func DiffSize(diff string) Size {
+	var s Size
+	inTest := false
+	for _, line := range strings.Split(diff, "\n") {
+		switch {
+		case strings.HasPrefix(line, "diff --git "):
+			s.Files++
+			_, file, _ := strings.Cut(line, " b/")
+			inTest = testPath.MatchString(file)
+		case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+		case strings.HasPrefix(line, "+"):
+			s.Added++
+			if inTest {
+				s.TestAdded++
+			}
+		case strings.HasPrefix(line, "-"):
+			s.Removed++
+			if inTest {
+				s.TestRemoved++
+			}
+		}
+	}
+	return s
+}
+
+// Summary는 검토 요청 본문에 넣는 한 줄이다.
+func (s Size) Summary() string {
+	return fmt.Sprintf("변경 크기: 파일 %d개, 추가 %d줄, 삭제 %d줄 (테스트 파일 추가 %d줄, 삭제 %d줄)", s.Files, s.Added, s.Removed, s.TestAdded, s.TestRemoved)
+}

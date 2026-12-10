@@ -472,7 +472,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				continue
 			}
 		}
-		body := d.changeBody(task, attempt, tests)
+		body := d.changeBody(task, attempt, tests, DiffSize(diff))
 		if baseNote != "" {
 			body += "\n\n" + baseNote
 		}
@@ -514,8 +514,8 @@ func (d Deps) reproduces(ctx context.Context, ws *workspace.Workspace, files []s
 	return !passed, err
 }
 
-func (d Deps) changeBody(task core.Task, attempt int, tests TestChange) string {
-	body := fmt.Sprintf("일감 %s를 구현했습니다 (시도 %d회, 검증 통과).\n\n테스트 변경: %s", task.ID, attempt, tests.Summary())
+func (d Deps) changeBody(task core.Task, attempt int, tests TestChange, size Size) string {
+	body := fmt.Sprintf("일감 %s를 구현했습니다 (시도 %d회, 검증 통과).\n\n테스트 변경: %s\n%s", task.ID, attempt, tests.Summary(), size.Summary())
 	if tests.Weakened() {
 		body += "\n\n**주의: 테스트가 약해졌을 수 있습니다. 병합 전에 테스트 변경을 직접 확인해 주세요.**"
 	}
