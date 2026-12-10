@@ -60,9 +60,11 @@ CREATE TABLE IF NOT EXISTS steps (
 );
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id, name);
 CREATE TABLE IF NOT EXISTS context_pages (
-	run_id  INTEGER NOT NULL REFERENCES runs(id),
-	page    TEXT    NOT NULL,
-	dropped INTEGER NOT NULL DEFAULT 0
+	id         INTEGER PRIMARY KEY,
+	run_id     INTEGER NOT NULL REFERENCES runs(id),
+	page       TEXT    NOT NULL,
+	dropped    INTEGER NOT NULL DEFAULT 0,
+	started_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS context_pages_run ON context_pages(run_id);
 CREATE TABLE IF NOT EXISTS checks (
@@ -93,6 +95,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "cost_micros", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "pushed_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "merged_head", "TEXT NOT NULL DEFAULT ''"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
+		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := addColumn(db, c.table, c.column, c.decl); err != nil {
 			return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
@@ -164,6 +167,7 @@ func (j *Journal) StartedSince(since time.Time) (int, error) {
 
 // ContextPages는 실행의 구현 지시에 넣은 문맥 페이지(used)와 상한 때문에 뺀 페이지(dropped)를 한 줄씩 적는다.
 // 이름은 문맥 폴더 기준 상대 경로다. 위키가 쓰이지 않는 규범을 찾고 ontology가 페이지별로 셀 때 읽는다.
+// 행마다 그 실행의 시작 시각(runs.started_at)을 함께 적어 실행 표를 거치지 않고 기간으로 거를 수 있게 한다.
 func (j *Journal) ContextPages(run int64, used, dropped []string) (err error) {
 	if len(used)+len(dropped) == 0 {
 		return nil
@@ -179,8 +183,17 @@ func (j *Journal) ContextPages(run int64, used, dropped []string) (err error) {
 	}()
 	for flag, pages := range map[bool][]string{false: used, true: dropped} {
 		for _, page := range pages {
-			if _, err := tx.Exec(`INSERT INTO context_pages (run_id, page, dropped) VALUES (?, ?, ?)`, run, page, flag); err != nil {
+			res, err := tx.Exec(`INSERT INTO context_pages (run_id, page, dropped, started_at)
+				SELECT ?1, ?2, ?3, started_at FROM runs WHERE id = ?1`, run, page, flag)
+			if err != nil {
 				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return fmt.Errorf("문맥 페이지 %s: 실행 %d이 저널에 없음", page, run)
 			}
 		}
 	}

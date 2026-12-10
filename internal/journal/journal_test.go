@@ -399,6 +399,84 @@ func TestOpen_AddsContextPagesToOldJournal(t *testing.T) {
 	}
 }
 
+// 문맥 페이지 행마다 key(id)가 따로 있고, 실행의 시작 시각을 같이 적어 기간으로 거를 수 있다.
+func TestContextPages_RecordsIDAndRunStart(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(1234))
+	if err == nil {
+		err = j.ContextPages(run, []string{"a.md"}, []string{"b.md"})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := j.db.Query(`SELECT c.id, c.started_at, r.started_at FROM context_pages c JOIN runs r ON r.id = c.run_id ORDER BY c.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id, at, runAt int64
+		if err := rows.Scan(&id, &at, &runAt); err != nil {
+			t.Fatal(err)
+		}
+		ids[id] = true
+		if at != runAt || at != 1234 {
+			t.Errorf("행 %d의 started_at = %d, 실행의 started_at = %d", id, at, runAt)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 {
+		t.Errorf("서로 다른 id %d개, 기대 2개", len(ids))
+	}
+	if err := j.ContextPages(run+1, []string{"a.md"}, nil); err == nil {
+		t.Error("저널에 없는 실행의 문맥 페이지를 오류 없이 넘김")
+	}
+}
+
+// started_at 열이 생기기 전의 context_pages가 있는 저널을 열면 열이 더해지고 그 뒤로 시각을 적는다.
+func TestOpen_AddsContextPagesStartedAtToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.db.Exec(`DROP TABLE context_pages;
+CREATE TABLE context_pages (
+	run_id  INTEGER NOT NULL REFERENCES runs(id),
+	page    TEXT    NOT NULL,
+	dropped INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX context_pages_run ON context_pages(run_id);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(77))
+	if err == nil {
+		err = j.ContextPages(run, []string{"a.md"}, nil)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at int64
+	if err := j.db.QueryRow(`SELECT started_at FROM context_pages`).Scan(&at); err != nil || at != 77 {
+		t.Errorf("started_at = %d, 오류 = %v", at, err)
+	}
+}
+
 // 손대지 않은 병합은 일감마다 마지막으로 올린 실행으로 센다. 재작업 전에 올린 실행의 SHA는 병합 시점 head와 견주지 않는다.
 func TestStats_CountsUntouchedMerges(t *testing.T) {
 	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
