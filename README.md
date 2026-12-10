@@ -72,9 +72,11 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review:
 # max_runs_per_day: 오늘(기계 시간대 0시부터) 시작한 실행이 이만큼이면 poll이 새 일감과 재작업을 시작하지 않는다. 이어 가기는 세지 않고 계속한다. 프로젝트마다 따로 센다. 안 적거나 0이면 제한 없음
 # review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
 # max_cost_usd: 실행 하나의 에이전트 비용 상한(미국 달러, 소수). 시도마다 에이전트를 부르기 전에 이 실행의 비용 합을 보고 닿았으면 다음 시도 없이 escalated(원인 budget). 에이전트 명령이 --output-format json으로 비용을 낼 때만 뜻이 있다. 안 적거나 0이면 상한 없음
+record: {prompt_max_bytes: 65536}
+# record.prompt_max_bytes: 에이전트 단계마다 지시 글을 <상태 폴더>/prompts/<실행>-<시도>-<단계>.txt에 이 바이트까지 남긴다(넘으면 앞부분만, 끝에 …(잘림)). 비밀값은 가린다. 지우는 것은 사람 몫이다. 안 적거나 0이면 남기지 않음(지시 글의 해시는 늘 저널에 적는다)
 ```
 
-에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
+에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
 
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 

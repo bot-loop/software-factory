@@ -106,6 +106,10 @@ type config struct {
 		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
 		ReviewReminderDays int `yaml:"review_reminder_days"`
 	} `yaml:"limits"`
+	Record struct {
+		// 0보다 크면 에이전트 단계마다 지시 글을 <상태 폴더>/prompts에 이 바이트까지 남긴다. 0이면 남기지 않는다
+		PromptMaxBytes int `yaml:"prompt_max_bytes"`
+	} `yaml:"record"`
 	WorkDir string `yaml:"work_dir"`
 }
 
@@ -259,6 +263,11 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("limits.max_cost_usd는 0 이상이어야 합니다 (0이면 상한 없음)")
 	}
 	d.MaxCostMicros = int64(math.Round(cfg.Limits.MaxCostUSD * 1e6))
+	if cfg.Record.PromptMaxBytes < 0 {
+		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
+	}
+	d.PromptMaxBytes = cfg.Record.PromptMaxBytes
+	d.PromptDir = filepath.Join(stateDir(cfg, root), "prompts")
 	if cfg.Limits.ReviewReminderDays < 0 {
 		return d, errors.New("limits.review_reminder_days는 0보다 커야 합니다")
 	}

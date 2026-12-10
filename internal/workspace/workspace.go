@@ -70,6 +70,7 @@ type Workspace struct {
 	Scratch   string // 빈 폴더. 리뷰어는 여기서 돌아 지시에 담긴 것만 본다
 	Branch    string
 	Base      string
+	BaseSHA   string // 작업 폴더를 만들 때의 origin/<Base> 커밋
 	Setup     []string
 	Verify    []string
 	Checks    []Check
@@ -131,6 +132,11 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if _, err := gitx.Run(ctx, w.Clean, "checkout", "--quiet", "-B", w.Branch, from); err != nil {
 		return nil, err
 	}
+	sha, err := gitx.Run(ctx, w.Clean, "rev-parse", "origin/"+base)
+	if err != nil {
+		return nil, err
+	}
+	w.BaseSHA = sha
 	cfg, err := readConfig(ctx, w.Clean, "origin/"+base)
 	if err != nil {
 		return nil, err

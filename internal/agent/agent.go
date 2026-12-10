@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -135,11 +136,13 @@ func firstMatch(out string, patterns []*regexp.Regexp) string {
 
 // Result는 에이전트 답을 읽은 것이다. CostMicros는 미국 달러 × 1,000,000이다.
 // Subtype은 JSON 출력의 subtype이다(success, error_max_budget_usd 등). 모르면 빈 값이다.
+// Model은 JSON 출력의 modelUsage에 든 모델 이름을 이름순으로 쉼표로 이은 것이다. 모르면 빈 값이다.
 type Result struct {
 	Text       string
 	CostMicros int64
 	Turns      int
 	Subtype    string
+	Model      string
 }
 
 // Parse는 에이전트 출력을 읽는다. claude -p --output-format json처럼 출력 전체가 JSON 객체 하나이고 result가 글자이면
@@ -170,6 +173,15 @@ func Parse(out string) Result {
 	var turns int
 	if json.Unmarshal(fields["num_turns"], &turns) == nil && turns > 0 {
 		r.Turns = turns
+	}
+	var usage map[string]json.RawMessage
+	if json.Unmarshal(fields["modelUsage"], &usage) == nil {
+		models := make([]string, 0, len(usage))
+		for name := range usage {
+			models = append(models, name)
+		}
+		sort.Strings(models)
+		r.Model = strings.Join(models, ",")
 	}
 	return r
 }

@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	cost_micros INTEGER NOT NULL DEFAULT 0,
 	pushed_sha  TEXT    NOT NULL DEFAULT '',
 	merged_head TEXT    NOT NULL DEFAULT '',
-	cause       TEXT    NOT NULL DEFAULT ''
+	cause       TEXT    NOT NULL DEFAULT '',
+	base_sha    TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -59,7 +60,9 @@ CREATE TABLE IF NOT EXISTS steps (
 	started_at INTEGER NOT NULL,
 	ended_at   INTEGER NOT NULL,
 	cost_micros INTEGER NOT NULL DEFAULT 0,
-	turns       INTEGER NOT NULL DEFAULT 0
+	turns       INTEGER NOT NULL DEFAULT 0,
+	model       TEXT    NOT NULL DEFAULT '',
+	prompt_sha  TEXT    NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id, name);
 CREATE TABLE IF NOT EXISTS context_pages (
@@ -97,8 +100,9 @@ func Open(path string) (*Journal, error) {
 		{"runs", "reminded_at", "INTEGER NOT NULL DEFAULT 0"}, {"runs", "settled_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "cost_micros", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "pushed_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "merged_head", "TEXT NOT NULL DEFAULT ''"},
-		{"runs", "cause", "TEXT NOT NULL DEFAULT ''"},
+		{"runs", "cause", "TEXT NOT NULL DEFAULT ''"}, {"runs", "base_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
+		{"steps", "model", "TEXT NOT NULL DEFAULT ''"}, {"steps", "prompt_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := addColumn(db, c.table, c.column, c.decl); err != nil {
@@ -149,8 +153,23 @@ func (j *Journal) Step(run int64, attempt int, name string, ok bool, detail stri
 
 // StepUsage는 에이전트가 쓴 비용(미국 달러 × 1,000,000)과 턴 수까지 함께 단계를 적는다. 모르면 0이다.
 func (j *Journal) StepUsage(run int64, attempt int, name string, ok bool, detail string, started, ended time.Time, costMicros int64, turns int) error {
-	_, err := j.db.Exec(`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at, cost_micros, turns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		run, attempt, name, ok, detail, started.UnixMilli(), ended.UnixMilli(), costMicros, turns)
+	return j.StepWith(run, attempt, name, ok, detail, started, ended, Usage{CostMicros: costMicros, Turns: turns})
+}
+
+// Usage는 에이전트 단계에 함께 적는 것이다. CostMicros는 미국 달러 × 1,000,000, Model은 에이전트가 알린 모델 이름,
+// PromptSHA는 지시 글의 SHA-256 16진수다. 모르면 0이나 빈 값이다.
+type Usage struct {
+	CostMicros int64
+	Turns      int
+	Model      string
+	PromptSHA  string
+}
+
+// StepWith는 에이전트 단계를 비용, 턴 수, 모델, 지시 해시와 함께 적는다.
+func (j *Journal) StepWith(run int64, attempt int, name string, ok bool, detail string, started, ended time.Time, u Usage) error {
+	_, err := j.db.Exec(`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at, cost_micros, turns, model, prompt_sha)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run, attempt, name, ok, detail, started.UnixMilli(), ended.UnixMilli(), u.CostMicros, u.Turns, u.Model, u.PromptSHA)
 	return err
 }
 
@@ -267,6 +286,12 @@ func (j *Journal) Unsettled() ([]string, error) {
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// BaseSHA는 실행의 작업 폴더를 만든 base 커밋을 적는다(runs.base_sha).
+func (j *Journal) BaseSHA(run int64, sha string) error {
+	_, err := j.db.Exec(`UPDATE runs SET base_sha = ? WHERE id = ?`, sha, run)
+	return err
 }
 
 // Pushed는 실행이 올린 커밋의 SHA를 적는다.

@@ -4,12 +4,16 @@ package pipeline
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"software-factory/internal/agent"
 	"software-factory/internal/core"
@@ -50,6 +54,10 @@ type Deps struct {
 
 	// Secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값). 바뀐 내용에 들어 있으면 멈추고 사람에게 가는 글에서는 가린다
 	Secrets map[string]string
+
+	// PromptMaxBytes가 0보다 크면 에이전트 단계마다 지시 글을 PromptDir에 이 바이트까지 남긴다
+	PromptDir      string
+	PromptMaxBytes int
 }
 
 // Result는 실행 한 번의 결과다.
@@ -252,6 +260,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	if err != nil {
 		return work{}, err
 	}
+	if err := d.Journal.BaseSHA(run, ws.BaseSHA); err != nil {
+		d.Logf("저널에 base 커밋을 적지 못함: %v", err)
+	}
 	started := d.Now()
 	ok, failed, output, err := ws.RunSetup(ctx)
 	if err != nil {
@@ -309,13 +320,14 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		d.Logf("%s 구현 %d/%d", task.ID, attempt, d.MaxAttempts)
 		started := d.Now()
-		raw, err := d.Agent.Run(ctx, ws.Tree, ImplementPrompt(task, memo, human, feedback, ws.Protected))
+		prompt := ImplementPrompt(task, memo, human, feedback, ws.Protected)
+		raw, err := d.Agent.Run(ctx, ws.Tree, prompt)
 		answer := agent.Parse(raw)
 		if err != nil {
-			d.agentStep(run, attempt, journal.StepAgent, started, false, err.Error(), answer)
+			d.agentStep(run, attempt, journal.StepAgent, started, false, err.Error(), prompt, answer)
 			return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("구현 에이전트: %w", err)
 		}
-		d.agentStep(run, attempt, journal.StepAgent, started, true, "", answer)
+		d.agentStep(run, attempt, journal.StepAgent, started, true, "", prompt, answer)
 		if reason, blocked := BlockedReason(answer.Text); blocked {
 			return halted(attempt, core.OutcomeBlocked, core.CauseBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil
 		}
@@ -431,19 +443,20 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		if d.Reviewer != nil {
 			started = d.Now()
-			raw, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), testNote))
+			prompt := ReviewPrompt(task, diff, tail(output, outputTail), testNote)
+			raw, err := d.Reviewer.Run(ctx, ws.Scratch, prompt)
 			answer := agent.Parse(raw)
 			if err != nil {
-				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), answer)
+				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), prompt, answer)
 				return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("리뷰 에이전트: %w", err)
 			}
 			review, err := ParseReview(answer.Text)
 			if err != nil {
-				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), answer)
+				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), prompt, answer)
 				return work{attempts: attempt, cause: core.CauseReviewUnreadable}, err
 			}
 			issues := strings.Join(review.Issues, "\n- ")
-			d.agentStep(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues, answer)
+			d.agentStep(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues, prompt, answer)
 			if review.Verdict == VerdictRequestChanges {
 				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), "- "+issues))
 				exhausted = core.CauseReviewExhausted
@@ -600,11 +613,38 @@ func (d Deps) step(run int64, attempt int, name string, started time.Time, ok bo
 	}
 }
 
-// agentStep은 에이전트를 부른 단계를 그 답의 비용과 턴 수와 함께 적는다.
-func (d Deps) agentStep(run int64, attempt int, name string, started time.Time, ok bool, detail string, answer agent.Result) {
-	if err := d.Journal.StepUsage(run, attempt, name, ok, detail, started, d.Now(), answer.CostMicros, answer.Turns); err != nil {
+// agentStep은 에이전트를 부른 단계를 그 답의 비용, 턴 수, 모델과 지시 글의 해시와 함께 적는다.
+// PromptMaxBytes가 있으면 지시 글도 상태 폴더에 남긴다.
+func (d Deps) agentStep(run int64, attempt int, name string, started time.Time, ok bool, detail, prompt string, answer agent.Result) {
+	u := journal.Usage{CostMicros: answer.CostMicros, Turns: answer.Turns, Model: answer.Model,
+		PromptSHA: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))}
+	if err := d.Journal.StepWith(run, attempt, name, ok, detail, started, d.Now(), u); err != nil {
 		d.Logf("저널에 %s 단계를 적지 못함: %v", name, err)
 	}
+	if d.PromptMaxBytes > 0 {
+		if err := d.savePrompt(run, attempt, name, prompt); err != nil {
+			d.Logf("%s 단계의 지시 글을 남기지 못함: %v", name, err)
+		}
+	}
+}
+
+// promptCut은 상한을 넘겨 자른 지시 글 끝에 붙이는 표시다.
+const promptCut = "\n…(잘림)"
+
+// savePrompt는 비밀값을 가린 지시 글을 PromptDir/<실행>-<시도>-<단계>.txt에 쓴다. PromptMaxBytes를 넘으면 앞에서 그만큼(UTF-8 글자 경계)만 쓴다.
+func (d Deps) savePrompt(run int64, attempt int, name, prompt string) error {
+	text := d.redact(prompt)
+	if len(text) > d.PromptMaxBytes {
+		cut := d.PromptMaxBytes
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut] + promptCut
+	}
+	if err := os.MkdirAll(d.PromptDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(d.PromptDir, fmt.Sprintf("%d-%d-%s.txt", run, attempt, name)), []byte(text), 0o644)
 }
 
 // Settle은 올린 검토 요청이 병합됐는지 병합 없이 닫혔는지 확인해 저널에 적는다.
