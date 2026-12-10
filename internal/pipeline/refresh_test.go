@@ -123,3 +123,21 @@ func TestRun_LockFileRewrittenBySetupIsPublished(t *testing.T) {
 		t.Errorf("준비 명령이 %d번 돌았음, 2번이어야 함", got)
 	}
 }
+
+// 준비 명령이 다시 쓴 잠금 파일에 비밀값이 들어가면 올리지 않고 멈춘다. 의존성 갱신으로 바뀐 diff도 비밀값 검사를 거친다.
+func TestRun_SecretInRewrittenLockFileStops(t *testing.T) {
+	d, f, _ := depsRepo(t, "")
+	t.Setenv("ZZ_SECRET", fakeSecret)
+	d.Secrets = map[string]string{"ZZ_SECRET": fakeSecret}
+	script := "mkdir -p deps && cp deps.txt deps/installed && sed s/^/locked-/ deps.txt > deps.lock && echo \"$ZZ_SECRET\" >> deps.lock\n"
+	if err := os.WriteFile(filepath.Join(f.origin, "prepare.sh"), []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\nverify:\n  - grep -q b deps/installed\n  - grep -q ok hello.txt\n", "deps/\n")
+	d.Agent = depsAgent(f, [2]string{"a\nb\n", "ok\n"})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeEscalated || len(f.opened) != 0 || !strings.Contains(res.Detail, "ZZ_SECRET") {
+		t.Fatalf("결과 = %+v, 오류 = %v, 검토 요청 %d개", res, err, len(f.opened))
+	}
+}

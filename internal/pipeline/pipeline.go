@@ -362,10 +362,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				return halted(attempt, core.OutcomeEscalated, core.CauseOutOfScope, headEscalate, detail), nil
 			}
 		}
-		// 값이 든 사유를 다음 지시에 넣게 되므로 다시 시키지 않는다. 사유에는 이름만 적는다.
-		if names := leakedSecrets(diff, d.Secrets); len(names) > 0 {
-			detail := "에이전트가 바꾼 내용에 비밀값이 들어 있어 멈췄습니다: " + strings.Join(names, ", ")
-			return halted(attempt, core.OutcomeEscalated, core.CauseSecretLeak, headEscalate, detail), nil
+		if halt, leaked := d.secretLeak(attempt, diff); leaked {
+			return halt, nil
 		}
 
 		// 의존성 선언을 바꿨으면 검증 전에 그 선언으로 의존성을 다시 받는다. 검증은 네트워크가 닫혀 있다.
@@ -388,6 +386,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				}
 			}
 			diff, files = r.Diff, r.Files // 준비 명령이 다시 쓴 잠금 파일이 들어갔을 수 있다
+			if halt, leaked := d.secretLeak(attempt, diff); leaked {
+				return halt, nil
+			}
 		}
 
 		started = d.Now()
@@ -494,6 +495,17 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, exhausted, headEscalate, detail), nil
+}
+
+// secretLeak은 diff의 추가 줄에 비밀값이 들었으면 멈출 결과다. 에이전트가 바꾼 diff와 의존성 갱신으로 바뀐 diff를 모두 본다.
+// 값이 든 사유를 다음 지시에 넣게 되므로 다시 시키지 않는다. 사유에는 이름만 적는다.
+func (d Deps) secretLeak(attempt int, diff string) (work, bool) {
+	names := leakedSecrets(diff, d.Secrets)
+	if len(names) == 0 {
+		return work{}, false
+	}
+	detail := "에이전트가 바꾼 내용에 비밀값이 들어 있어 멈췄습니다: " + strings.Join(names, ", ")
+	return halted(attempt, core.OutcomeEscalated, core.CauseSecretLeak, headEscalate, detail), true
 }
 
 // flakyNote는 검증이 첫 실행에서 실패했다가 다시 돌려 통과했을 때 검토 요청 본문에 넣는 줄이다.
