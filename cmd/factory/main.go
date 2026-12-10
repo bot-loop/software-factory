@@ -118,6 +118,25 @@ const (
 	oauthTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 )
 
+// 이보다 짧은 비밀값은 비밀값 검사와 가림에서 뺀다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
+const minSecretBytes = 8
+
+// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값): 에이전트에 넘기는 값, GitHub·Jira 토큰, Claude 인증, 웹훅 주소.
+// 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
+func secrets(cfg config) map[string]string {
+	names := append([]string{tokenEnv, jiraTokenEnv, apiKeyEnv, oauthTokenEnv}, cfg.Sandbox.AgentEnv...)
+	if cfg.Notifier.URLEnv != "" {
+		names = append(names, cfg.Notifier.URLEnv)
+	}
+	out := map[string]string{}
+	for _, name := range names {
+		if v := os.Getenv(name); len(v) >= minSecretBytes {
+			out[name] = v
+		}
+	}
+	return out
+}
+
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
 const defaultMaxDuration = time.Hour
 
@@ -204,6 +223,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Journal:        j,
 		MaxDuration:    time.Duration(cfg.Limits.MaxMinutes) * time.Minute,
 		AllowedAuthors: cfg.Tracker.AllowedAuthors,
+		Secrets:        secrets(cfg),
 		RepoURL:        cfg.Repo.URL,
 		Base:           cfg.Repo.Base,
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),

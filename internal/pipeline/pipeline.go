@@ -46,6 +46,9 @@ type Deps struct {
 	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
 	Now            func() time.Time
 	Logf           func(format string, args ...any)
+
+	// Secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값). 바뀐 내용에 들어 있으면 멈추고 사람에게 가는 글에서는 가린다
+	Secrets map[string]string
 }
 
 // Result는 실행 한 번의 결과다.
@@ -300,6 +303,11 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				detail := "에이전트가 일감이 정한 범위 밖을 바꿔서 멈췄습니다: " + strings.Join(outside, ", ")
 				return halted(attempt, core.OutcomeEscalated, core.CauseOutOfScope, headEscalate, detail), nil
 			}
+		}
+		// 값이 든 사유를 다음 지시에 넣게 되므로 다시 시키지 않는다. 사유에는 이름만 적는다.
+		if names := leakedSecrets(diff, d.Secrets); len(names) > 0 {
+			detail := "에이전트가 바꾼 내용에 비밀값이 들어 있어 멈췄습니다: " + strings.Join(names, ", ")
+			return halted(attempt, core.OutcomeEscalated, core.CauseSecretLeak, headEscalate, detail), nil
 		}
 
 		// 의존성 선언을 바꿨으면 검증 전에 그 선언으로 의존성을 다시 받는다. 검증은 네트워크가 닫혀 있다.
@@ -794,6 +802,7 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 // 접수하지 않은 일감(run 0)은 폴링할 때마다 다시 보게 되므로 같은 사유를 한 번만 알린다.
 // notes는 사유 다음에 실행 기록에만 남길 메모다. cause는 저널에 적을 원인이고 접수하지 않은 일감(run 0)에는 쓰지 않는다.
 func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int, outcome, cause, headline, detail string, notes ...string) Result {
+	detail = d.redact(detail)
 	res := Result{Outcome: outcome, Attempts: attempts, Detail: detail}
 	if run == 0 {
 		first, err := d.Reported.FirstTime(task.ID, headline+": "+detail)
@@ -828,7 +837,7 @@ func (d Deps) notifyOnce(ctx context.Context, task core.Task, reason string) {
 }
 
 func (d Deps) notify(ctx context.Context, msg string) {
-	if err := d.Notifier.Notify(ctx, msg); err != nil {
+	if err := d.Notifier.Notify(ctx, d.redact(msg)); err != nil {
 		d.Logf("알림 실패: %v", err)
 	}
 }
@@ -862,9 +871,13 @@ func (d Deps) record(ctx context.Context, task core.Task, outcome string, attemp
 	if d.Memory == nil {
 		return
 	}
+	shown := make([]string, len(notes))
+	for i, n := range notes {
+		shown[i] = d.redact(n)
+	}
 	err := d.Memory.Record(ctx, core.RunRecord{
 		TaskID: task.ID, Title: task.Title, Outcome: outcome,
-		Attempts: attempts, Notes: notes, URL: url, At: d.Now(),
+		Attempts: attempts, Notes: shown, URL: url, At: d.Now(),
 	})
 	if err != nil {
 		d.Logf("%s 기억 기록 실패: %v", task.ID, err)

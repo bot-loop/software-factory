@@ -130,6 +130,7 @@ const (
 	CauseReviewUnreadable = "review_unreadable" // 리뷰 판정을 읽지 못함
 	CauseUsageLimit       = "usage_limit"       // 에이전트 사용량 한도
 	CauseError            = "error"             // 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기)
+	CauseSecretLeak       = "secret_leak"       // 바뀐 내용에 팩토리가 아는 비밀값이 들어 있음
 )
 
 // RunRecord는 실행 한 번의 결과다. 기억(Memory)에 원본으로 쌓인다.

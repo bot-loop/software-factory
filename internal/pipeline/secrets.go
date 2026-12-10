@@ -1,0 +1,46 @@
+package pipeline
+
+import (
+	"sort"
+	"strings"
+)
+
+// redacted는 비밀값 자리에 넣는 글이다.
+const redacted = "***"
+
+// leakedSecrets는 diff의 추가 줄에 글자 그대로 든 비밀값의 이름을 이름순으로 돌려준다.
+func leakedSecrets(diff string, secrets map[string]string) []string {
+	found := map[string]bool{}
+	for _, line := range strings.Split(diff, "\n") {
+		if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
+			continue
+		}
+		for name, value := range secrets {
+			if value != "" && strings.Contains(line, value) {
+				found[name] = true
+			}
+		}
+	}
+	names := make([]string, 0, len(found))
+	for name := range found {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// redact는 s에 든 비밀값을 ***로 바꾼다. 한 값이 다른 값을 품을 수 있어 긴 값부터 바꾼다.
+// 빈 값은 건너뛴다. 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다.
+func (d Deps) redact(s string) string {
+	values := make([]string, 0, len(d.Secrets))
+	for _, v := range d.Secrets {
+		if v != "" {
+			values = append(values, v)
+		}
+	}
+	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
+	for _, v := range values {
+		s = strings.ReplaceAll(s, v, redacted)
+	}
+	return s
+}
