@@ -159,7 +159,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 ```sh
 cp -R examples/personal ~/factory-projects
 grep -rl '<계정>' ~/factory-projects | xargs sed -i '' 's/<계정>/me/g'   # me는 GitHub 계정 이름. GNU sed는 -i 뒤의 ''를 뺀다
-GITHUB_TOKEN=$(gh auth token) factory -C ~/factory-projects doctor
+GITHUB_TOKEN=$(gh auth token -u <계정>) factory -C ~/factory-projects doctor
 ```
 
 - 켜 둔 것은 격리 없는 방식(`sandbox: {kind: host}`)이고 이 컴퓨터에 로그인된 Claude Code를 쓴다. Docker 격리 쪽은 같은 파일에 주석으로 있다.
@@ -249,7 +249,7 @@ agent:
 cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 그래서 `examples/personal/`의 예시는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.
 
 - 토큰은 `claude setup-token`으로 받아 저장소 밖의 권한 600 파일(`~/.config/factory/claude-oauth-token`)에 둔다.
-- `examples/personal/poll.sh`가 그 파일을 읽어 토큰을 넘기고 `GITHUB_TOKEN`은 `gh auth token`에서 받는다. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끄고, `ANTHROPIC_API_KEY`는 지운다.
+- `examples/personal/poll.sh`가 그 파일을 읽어 토큰을 넘기고 `GITHUB_TOKEN`은 `gh auth token -u <계정>`에서 받는다(gh에 계정이 여럿이면 계정을 적지 않은 명령은 활성 계정의 토큰을 낸다). `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끄고, `ANTHROPIC_API_KEY`는 지운다.
 - cron은 `examples/personal/crontab`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부른다. 토큰 값은 crontab과 plist 어디에도 적지 않는다.
 - 명령에 `--bare`를 함께 쓰면 `claude`가 `CLAUDE_CODE_OAUTH_TOKEN`을 읽지 않는다.
 - 에이전트 명령은 `--permission-mode dontAsk --allowedTools <목록>`이다. `dontAsk`는 목록에 없는 도구 호출을 묻지 않고 거부하고 실행은 계속한다. 목록에는 파일 읽기·편집 도구와 검증 명령(`Bash(go test:*)` 등)만 둔다. `acceptEdits`는 셸 명령을 허용하지 않아 에이전트가 테스트를 돌리지 못하고, `bypassPermissions`는 격리가 없는 방식에서 범위가 너무 넓다. 리뷰어는 `Read,Glob,Grep`만 쓴다.
