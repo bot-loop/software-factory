@@ -243,6 +243,16 @@ agent:
 알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)
 ```
 
+#### 격리 없는 방식에서 토큰을 환경변수로 주기
+
+cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 그래서 `examples/personal/`의 예시는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.
+
+- 토큰은 `claude setup-token`으로 받아 저장소 밖의 권한 600 파일(`~/.config/factory/claude-oauth-token`)에 둔다.
+- `examples/personal/poll.sh`가 그 파일을 읽어 토큰을 넘기고 `GITHUB_TOKEN`은 `gh auth token`에서 받는다. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끄고, `ANTHROPIC_API_KEY`는 지운다.
+- cron은 `examples/personal/crontab`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부른다. 토큰 값은 crontab과 plist 어디에도 적지 않는다.
+- 명령에 `--bare`를 함께 쓰면 `claude`가 `CLAUDE_CODE_OAUTH_TOKEN`을 읽지 않는다.
+- 에이전트 명령은 `--permission-mode dontAsk --allowedTools <목록>`이다. `dontAsk`는 목록에 없는 도구 호출을 묻지 않고 거부하고 실행은 계속한다. 목록에는 파일 읽기·편집 도구와 검증 명령(`Bash(go test:*)` 등)만 둔다. `acceptEdits`는 셸 명령을 허용하지 않아 에이전트가 테스트를 돌리지 못하고, `bypassPermissions`는 격리가 없는 방식에서 범위가 너무 넓다. 리뷰어는 `Read,Glob,Grep`만 쓴다.
+
 위 내용은 Claude Code 문서(code.claude.com, 2026-12-09)에서 확인했고, 구독 토큰으로 실제 실행은 아직 못 했다.
 
 ### 이미지

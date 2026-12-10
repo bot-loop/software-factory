@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  10분마다 ~/factory-projects에서 poll을 돌리는 LaunchAgent 예시. 사용자 세션에서 돈다.
+  me를 이 컴퓨터의 사용자 이름으로 바꾸고(plist에서는 ~와 $HOME이 풀리지 않는다) ~/Library/LaunchAgents/에 복사한 뒤
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.factory-poll.plist 로 건다.
+  토큰은 여기에 적지 않는다. poll.sh가 권한 600 파일에서 읽어 넘긴다.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.example.factory-poll</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>/Users/me/factory-projects/poll.sh</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<!-- factory, claude, gh, git과 검증 명령(go, golangci-lint, python3)이 있는 폴더 -->
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/Users/me/.local/bin:/Users/me/go/bin</string>
+	</dict>
+	<key>StartInterval</key>
+	<integer>600</integer>
+	<key>StandardErrorPath</key>
+	<string>/Users/me/factory-projects/launchd.log</string>
+</dict>
+</plist>
