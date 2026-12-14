@@ -509,7 +509,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				// 첫 리뷰어가 승인한 뒤에만 돈다. 첫 리뷰어의 답은 주지 않는다.
 				passes = append(passes, reviewPass{journal.StepReview2, d.SecondReviewer, SecondReviewPrompt(task, diff, verifyTail, testNote), nil})
 			}
-			issues := ""
+			issues, rejected := "", false
 			for _, p := range passes {
 				started = d.Now()
 				raw, err := p.agent.Run(ctx, ws.Scratch, p.prompt)
@@ -526,11 +526,11 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				joined := strings.Join(review.Issues, "\n- ")
 				d.agentStep(run, attempt, p.step, started, review.Verdict == VerdictApprove, joined, p.prompt, answer)
 				if review.Verdict == VerdictRequestChanges {
-					issues = joined
+					issues, rejected = joined, true
 					break
 				}
 			}
-			if issues != "" {
+			if rejected {
 				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), "- "+issues))
 				exhausted = core.CauseReviewExhausted
 				reason = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues

@@ -93,3 +93,48 @@ func TestSecondReviewPrompt(t *testing.T) {
 		t.Error("두 번째 리뷰 지시가 첫 리뷰 지시와 같음")
 	}
 }
+
+// 리뷰 통과는 판정 값으로만 가른다. 빈 지적만 든 request_changes도 다음 시도로 가고, 지시에 대신 쓴 지적이 들어간다.
+func TestRun_BlankIssuesRequestChangesGoesToNextAttempt(t *testing.T) {
+	const blank = `{"verdict":"request_changes","issues":[""]}`
+	for _, second := range []bool{false, true} {
+		d, f := setup(t, ready("T-1"))
+		d.Agent = writer(f, "ok\n", "ok\n")
+		var first, other []string
+		if second {
+			d.Reviewer = answering(&first, approveJSON)
+			d.SecondReviewer = answering(&other, blank, approveJSON)
+		} else {
+			d.Reviewer = answering(&first, blank, approveJSON)
+		}
+
+		res, err := Run(context.Background(), d, "T-1")
+		if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+			t.Fatalf("두 번째 리뷰어 %v: 결과 = %+v, 오류 = %v", second, res, err)
+		}
+		if !strings.Contains(f.prompts[1], NoIssueGiven) {
+			t.Errorf("두 번째 리뷰어 %v: 두 번째 구현 지시에 대신 쓴 지적이 없음:\n%s", second, f.prompts[1])
+		}
+	}
+}
+
+func TestParseReview_DropsBlankIssues(t *testing.T) {
+	cases := []struct {
+		answer string
+		issues []string
+	}{
+		{`{"verdict":"request_changes","issues":[""]}`, []string{NoIssueGiven}},
+		{`{"verdict":"request_changes","issues":["줄 3이 틀림"," "]}`, []string{"줄 3이 틀림"}},
+		{`{"verdict":"approve","issues":[""]}`, nil},
+	}
+	for _, c := range cases {
+		r, err := ParseReview(c.answer)
+		if err != nil || !slices.Equal(r.Issues, c.issues) {
+			t.Errorf("ParseReview(%s) = %+v, %v, 기대 지적 %q", c.answer, r, err, c.issues)
+		}
+	}
+	// 지적 목록이 아예 비면 지금처럼 읽지 못한 것이다 (testdata/golden.json).
+	if _, err := ParseReview(`{"verdict":"request_changes","issues":[]}`); err == nil {
+		t.Error("빈 지적 목록의 request_changes를 읽음")
+	}
+}

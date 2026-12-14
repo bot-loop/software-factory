@@ -272,10 +272,15 @@ func ParseReview(answer string) (Review, error) {
 		}
 		switch r.Verdict {
 		case VerdictApprove:
+			r.Issues = slices.DeleteFunc(r.Issues, blank)
 			return r, nil
 		case VerdictRequestChanges:
 			if len(r.Issues) == 0 {
 				return Review{}, errors.New("리뷰가 request_changes인데 고칠 점이 없습니다")
+			}
+			// 판정이 수정 요청이면 지적이 모두 빈 글이어도 수정 요청이다. 빈 지적은 다음 지시에 넣을 것이 없어 대신 쓴다.
+			if r.Issues = slices.DeleteFunc(r.Issues, blank); len(r.Issues) == 0 {
+				r.Issues = []string{NoIssueGiven}
 			}
 			return r, nil
 		}
@@ -317,3 +322,8 @@ func FormatFeedback(items []core.Feedback) string {
 	}
 	return b.String()
 }
+
+// NoIssueGiven은 리뷰어가 request_changes로 답했는데 비지 않은 지적이 없을 때 대신 쓰는 지적이다.
+const NoIssueGiven = "리뷰어가 지적 없이 수정을 요청했습니다"
+
+func blank(s string) bool { return strings.TrimSpace(s) == "" }
