@@ -73,3 +73,22 @@ func TestScout_NoMergeSectionWhenOffOrEmpty(t *testing.T) {
 		}
 	}
 }
+
+// 목록은 병합을 확인한 순서다. 먼저 연 일감이 나중에 병합되면 뒤에 나온다.
+func TestScout_RecentMergesInSettledOrder(t *testing.T) {
+	d, f := setup(t)
+	commitConfig(t, f.origin, scoutConfig, "")
+	d.ScoutMerged = 7 * 24 * time.Hour
+	now := d.Now()
+	merged(t, d, "50", "먼저 연 일감", "u50", now.Add(-24*time.Hour))
+	merged(t, d, "51", "나중에 연 일감", "u51", now.Add(-3*24*time.Hour))
+
+	results, err := Scout(context.Background(), d)
+	if err != nil || len(results) != 1 {
+		t.Fatalf("결과 = %+v, 오류 = %v", results, err)
+	}
+	body := f.tracker.tasks[results[0].TaskID].Body
+	if want := "- 51 나중에 연 일감 u51\n- 50 먼저 연 일감 u50\n"; !strings.HasSuffix(body, want) {
+		t.Errorf("본문 끝이 다름:\n%s", body)
+	}
+}

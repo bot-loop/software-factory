@@ -413,7 +413,8 @@ type Entry struct {
 	Ended   time.Time // 그 실행이 끝난 때
 	// MergedHead는 병합된 일감에서 병합 시점 head와 올린 커밋의 비교다(same, changed). 모르면 빈 값이다
 	MergedHead string
-	Cause      string // 그 실행이 멈춘 원인. 올라간 실행과 이 열이 생기기 전의 실행은 빈 값이다
+	Cause      string    // 그 실행이 멈춘 원인. 올라간 실행과 이 열이 생기기 전의 실행은 빈 값이다
+	Settled    time.Time // 결말(병합, 닫힘)을 확인한 때. 모르면 zero다
 }
 
 // Digest는 한 기간의 소식이다. 목록마다 일감은 한 번만 나온다.
@@ -447,17 +448,20 @@ func (j *Journal) Digest(since time.Time) (Digest, error) {
 		{&d.Merged, settledSince, []any{core.OutcomePublished, core.ReviewMerged, from}},
 		{&d.Closed, settledSince, []any{core.OutcomePublished, core.ReviewClosed, from}},
 	} {
-		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at, merged_head, cause FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
+		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at, merged_head, cause, settled_at FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
 		if err != nil {
 			return d, err
 		}
 		for rows.Next() {
 			var e Entry
-			var ended int64
-			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended, &e.MergedHead, &e.Cause); err != nil {
+			var ended, settled int64
+			if err := rows.Scan(&e.TaskID, &e.Title, &e.Outcome, &e.URL, &ended, &e.MergedHead, &e.Cause, &settled); err != nil {
 				return d, errors.Join(err, rows.Close())
 			}
 			e.Ended = time.UnixMilli(ended)
+			if settled > 0 {
+				e.Settled = time.UnixMilli(settled)
+			}
 			*q.into = append(*q.into, e)
 		}
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {

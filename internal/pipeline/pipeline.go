@@ -1185,6 +1185,8 @@ func (d Deps) recentMerges() (string, error) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n## 최근 병합한 팩토리 검토 요청\n\n최근 %d일 안에 병합을 확인한 것입니다. 이 실패의 원인인지는 확인하지 않았습니다.\n\n", int(d.ScoutMerged.Hours()/24))
+	// 저널은 실행 순서로 돌려준다. 원인 후보를 볼 때는 병합을 확인한 순서가 쓸모 있다.
+	slices.SortStableFunc(dg.Merged, func(a, b journal.Entry) int { return a.Settled.Compare(b.Settled) })
 	for _, e := range dg.Merged {
 		fmt.Fprintf(&b, "- %s %s %s\n", e.TaskID, e.Title, e.URL)
 	}
