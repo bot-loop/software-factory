@@ -85,7 +85,7 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review:
 # review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
 # max_cost_usd: 실행 하나의 에이전트 비용 상한(미국 달러, 소수). 시도마다 에이전트를 부르기 전에 이 실행의 비용 합을 보고 닿았으면 다음 시도 없이 escalated(원인 budget). 에이전트 명령이 --output-format json으로 비용을 낼 때만 뜻이 있다. 안 적거나 0이면 상한 없음
 # revert_watch_days: GitHub PR이 병합된 뒤 이 날수 동안 poll마다 base에서 병합한 때 뒤에 그 병합 커밋을 되돌린 커밋(git revert 기본 문구 This reverts commit <SHA>)이 생겼는지 보고 생기면 [되돌림] 알림을 한 번 보낸다. stats에 병합 뒤 되돌림: R/M. 안 적거나 0이면 보지 않음
-# min_free_mb: 상태 폴더가 있는 파일 시스템의 남은 공간이 이 MB보다 적으면 poll이 새 일감과 재작업을 시작하지 않고, 부족해질 때마다 한 번 알린다. 이어 가기와 결말 확인은 계속한다. 의존성 폴더가 큰 레포라면 5000 정도를 권함. 안 적거나 0이면 보지 않음
+# min_free_mb: 상태 폴더가 있는 파일 시스템의 남은 공간이 이 MB보다 적으면 poll이 새 일감과 재작업을 시작하지 않고, 부족해질 때마다 한 번 알린다. 이어 가기와 결말 확인은 계속한다. 의존성 폴더가 큰 레포라면 5000 정도를 권함. 안 적거나 0이면 보지 않음. 바이트로 바꿔 넘치는 값(2^44 이상)은 설정 오류
 # scout_merged_days: scout가 점검 실패로 만드는 일감 본문 끝에 이 날수 안에 병합을 확인한 팩토리 검토 요청(일감 ID, 제목, 주소)을 `## 최근 병합한 팩토리 검토 요청` 절로 붙인다. 원인인지는 보지 않고 후보만 보인다. 병합은 GitHub PR일 때만 저널에 남는다. 안 적거나 0이면 붙이지 않음
 # max_ci_reworks: GitHub PR의 check가 다 끝났고 실패가 있으면 사람의 수정 요청이 없을 때 그 실패를 지적으로 재작업한다. 같은 head 커밋에는 한 번, 일감마다 이 수까지. 상한에 닿으면 알림만 보낸다. 켠다면 2~3을 권함. 안 적거나 0이면 check를 보지 않음
 record: {prompt_max_bytes: 65536}
@@ -96,7 +96,7 @@ record: {prompt_max_bytes: 65536}
 
 `second_reviewer.command`를 적으면 첫 리뷰어가 승인한 시도마다 그 명령을 한 번 더 부른다(저널 `review2` 단계). 받는 자료(일감, diff, 검증 출력, 테스트 변경 집계)와 답의 모양은 첫 리뷰어와 같고, 지시는 완료 조건 밖의 결함(입력 경계, 오류 처리, 자원 정리)만 고칠 점으로 삼는다. 첫 리뷰어의 답은 주지 않는다. 고칠 점이 나오면 첫 리뷰어와 같이 다음 시도로 넘기고, 판정을 읽지 못하면 `failed`다. 관점을 나눈 근거가 모델을 바꾼 근거보다 낫다는 조사(#103)에 따라 관점은 지시에 고정하고 모델은 명령으로 고른다. `reviewer.command` 없이 적으면 설정 오류다. `stats`의 리뷰 승인율은 첫 리뷰(`review`)만 센다.
 
-에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 실행마다 팩토리 바이너리의 빌드 커밋(`runs.factory_version`, 더러운 트리에서 빌드했으면 `-dirty`)과 에이전트 명령의 첫 낱말에 `--version`을 붙여 돌린 출력의 첫 줄(`runs.agent_version`, 예: `2.1.332 (Claude Code)`)도 적는다. Docker 방식이면 이미지 안의 명령, host 방식이면 이 컴퓨터의 명령의 버전이다. 결과가 갑자기 달라졌을 때 바이너리나 에이전트 CLI가 바뀌었는지 이 두 열로 가른다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
+에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 실행마다 팩토리 바이너리의 빌드 커밋(`runs.factory_version`, 더러운 트리에서 빌드했으면 `-dirty`)과 에이전트 명령의 첫 낱말에 `--version`을 붙여 돌린 출력의 첫 줄(`runs.agent_version`, 예: `2.1.332 (Claude Code)`)도 적는다. Docker 방식이면 이미지 안의 명령, host 방식이면 이 컴퓨터의 명령의 버전이다. 버전 명령이 30초 안에 끝나지 않거나 실패하면 빈 값을 적고 실행은 이어 간다. 결과가 갑자기 달라졌을 때 바이너리나 에이전트 CLI가 바뀌었는지 이 두 열로 가른다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
 
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 
@@ -182,7 +182,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 0 9 * * 1     cd ~/factory-projects && factory -C . digest -since 7d >> digest-cron.log 2>&1
 ```
 
-cron이 아예 돌지 않거나(컴퓨터가 잠듦, 등록이 풀림) `poll`이 매번 오류로 끝나도 `poll.log`를 열기 전에는 모른다. 프로젝트의 `factory.yaml`에 `heartbeat: {url_env: FACTORY_HEARTBEAT}`를 적고 Healthchecks.io 같은 서비스의 ping 주소를 그 환경변수로 주면, `poll` 한 바퀴가 끝날 때마다 성공은 주소 그대로, 오류는 `<주소>/fail`로 GET 한 번을 보낸다. 정해 둔 시간 안에 성공 신호가 없으면 그 서비스가 알린다. 신호를 보내지 못해도 `poll`의 결과는 그대로이고, 다른 `poll`이 돌고 있어 시작하지 못한 `poll`은 보내지 않는다. 한 바퀴가 에이전트 실행만큼 길 수 있으니 유예 시간은 `max_minutes`보다 넉넉히 둔다. 주소는 비밀값으로 다룬다.
+cron이 아예 돌지 않거나(컴퓨터가 잠듦, 등록이 풀림) `poll`이 매번 오류로 끝나도 `poll.log`를 열기 전에는 모른다. 프로젝트의 `factory.yaml`에 `heartbeat: {url_env: FACTORY_HEARTBEAT}`를 적고 Healthchecks.io 같은 서비스의 ping 주소를 그 환경변수로 주면, `poll` 한 바퀴가 끝날 때마다 성공은 주소 그대로, 오류는 `<주소>/fail`(주소에 `?rid=` 같은 쿼리가 있으면 경로 끝에 붙이고 쿼리는 그대로)로 GET 한 번을 보낸다. `-C`로 여러 프로젝트를 돌리면 모든 프로젝트가 끝난 뒤 주소마다 한 번 보내고, 같은 주소를 쓰는 프로젝트 중 하나라도 오류면 `/fail`이다. 정해 둔 시간 안에 성공 신호가 없으면 그 서비스가 알린다. 신호를 보내지 못해도 `poll`의 결과는 그대로이고, 다른 `poll`이 돌고 있어 시작하지 못한 `poll`은 보내지 않는다. 한 바퀴가 에이전트 실행만큼 길 수 있으니 유예 시간은 `max_minutes`보다 넉넉히 둔다. 주소는 비밀값으로 다룬다.
 
 #### 프로젝트 폴더 예시
 
@@ -278,12 +278,18 @@ agent:
 알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)
 ```
 
-격리 없는 방식도 명령에 넘기는 환경변수에서 팩토리가 아는 비밀값 이름을 지운다. 이름이 같으면 값의 길이와 상관없이 지우고, 그 밖의 환경변수(`PATH`, `HOME`, `GOCACHE` 등)는 그대로 넘긴다.
+격리 없는 방식도 명령에 넘기는 환경변수에서 팩토리가 아는 비밀값 이름을 지운다. 이름이 같으면(대소문자 구분) 값의 길이와 상관없이 지우고, 그 밖의 환경변수(`PATH`, `HOME`, `GOCACHE` 등)는 그대로 넘긴다. Docker 방식은 반대로 넘길 이름만 적는 허용 목록이다(검증 단계는 환경변수 없음, 에이전트는 `agent_env`만).
 
-- 준비·검증 단계: `GITHUB_TOKEN`, `GH_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름을 지운다.
+- 준비·검증 단계: `GITHUB_TOKEN`, gh CLI가 읽는 `GH_TOKEN`·`GH_ENTERPRISE_TOKEN`·`GITHUB_ENTERPRISE_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름을 지운다. 가림과 올릴 내용 검사에 쓰는 비밀값 이름과 같은 목록이다.
 - 에이전트·리뷰어 단계: 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘긴다.
 - git push는 팩토리 프로세스가 직접 하므로 `GITHUB_TOKEN`은 셸에 그대로 둔다.
-- 환경변수 이름만 지운다. host 방식은 파일 시스템과 이 컴퓨터의 로그인 정보(키체인, `gh` 로그인)를 막지 못하고 네트워크도 열려 있다.
+
+이름 지우기는 테스트가 환경변수를 찍거나 로그에 남기는 식으로 실수로 새는 경우를 줄이는 장치이고, 같은 사용자의 비밀값을 막지는 못한다. 에이전트와 검증 명령은 이 컴퓨터 사용자 권한으로 돌아서 다음을 읽을 수 있다.
+
+- 팩토리 프로세스가 시작할 때 받은 환경변수(macOS `ps -E`, Linux `/proc/<pid>/environ`). 팩토리가 시작한 뒤 `os.Unsetenv`로 지워도 시작 때의 값이 보인다.
+- `gh auth token`, `~/.config/gh`, 키체인, `SSH_AUTH_SOCK`으로 닿는 ssh 키 같은 이 컴퓨터의 로그인 정보와 파일 시스템. 네트워크도 열려 있다.
+
+그래서 믿지 못하는 사람이 일감 글을 쓸 수 있는 저장소는 Docker 방식으로 돌린다. host 방식이면 `doctor`가 「에이전트와 검증 명령이 이 컴퓨터 사용자의 토큰과 로그인 정보를 읽을 수 있습니다. 믿지 못하는 일감 글이 들어오는 저장소는 docker 방식으로 돌립니다」를 `알림` 줄로 붙인다(실패로 세지 않는다).
 
 #### 격리 없는 방식에서 토큰을 환경변수로 주기
 
@@ -373,7 +379,7 @@ kind: bug          # 선택. 결함을 고치는 일감
 
 검토 요청 본문에는 `테스트 변경:` 줄 다음에 `변경 크기: 파일 N개, 추가 A줄, 삭제 D줄 (테스트 파일 추가 a줄, 삭제 d줄)`이 붙는다. diff 글자로 세고(재작업은 base 기준 전체 변경), 이진 파일은 줄 0, 잠금 파일도 그대로 센다. 크기로 막거나 다시 시키지는 않는다.
 
-올릴 내용(재작업은 base 기준 전체)에 의존성 선언이나 잠금 파일이 있으면 본문이 `## 의존성 변경` 절로 시작한다. `의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.` 한 줄 뒤에 그 경로를 이름 순으로 늘어놓는다. 파일은 경로의 마지막 이름으로 고른다: `go.mod`, `go.sum`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `Pipfile`, `Pipfile.lock`, `Cargo.toml`, `Cargo.lock`, `Gemfile`, `Gemfile.lock`, `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, `pom.xml`. 준비 명령이 다시 쓴 잠금 파일과 지운 파일도 든다. 경로만 적고 바뀐 줄은 싣지 않으며 막지도 않는다. 잠금 파일 안의 바뀐 주소는 사람이 diff에서 본다.
+올릴 내용(재작업은 base 기준 전체)에 의존성 선언이나 잠금 파일이 있으면 본문이 `## 의존성 변경` 절로 시작한다. `의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.` 한 줄 뒤에 그 경로를 이름 순으로 늘어놓는다. 파일은 경로의 마지막 이름으로 고른다: `go.mod`, `go.sum`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `Pipfile`, `Pipfile.lock`, `Cargo.toml`, `Cargo.lock`, `Gemfile`, `Gemfile.lock`, `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, `pom.xml`. 준비 명령이 다시 쓴 잠금 파일과 지운 파일도 든다. 경로는 한 줄에 하나씩 인라인 코드로 적는다. 경로에 줄바꿈 같은 출력되지 않는 문자가 있으면 Go 따옴표 표기(`"x\n## y/package.json"`)로 바꾸고, 백틱이 있으면 더 긴 백틱으로 감싸 경로가 제목이나 링크로 보이지 않게 한다. 경로만 적고 바뀐 줄은 싣지 않으며 막지도 않는다. 잠금 파일 안의 바뀐 주소는 사람이 diff에서 본다.
 
 ## 상태 폴더
 

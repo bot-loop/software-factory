@@ -70,3 +70,30 @@ func TestRun_NoDependencyNote(t *testing.T) {
 		t.Errorf("본문 첫머리:\n%s", body)
 	}
 }
+
+// README와 SPEC에 적은 의존성 파일 이름은 모두 절에 든다.
+func TestDependencyFiles_AllDocumentedNames(t *testing.T) {
+	names := []string{
+		"go.mod", "go.sum", "package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock",
+		"requirements.txt", "requirements-dev.txt", "pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "Pipfile.lock",
+		"Cargo.toml", "Cargo.lock", "Gemfile", "Gemfile.lock", "build.gradle", "build.gradle.kts", "gradle.lockfile", "pom.xml",
+	}
+	for _, name := range names {
+		if got := dependencyFiles([]string{"sub/" + name}); !slices.Equal(got, []string{"sub/" + name}) {
+			t.Errorf("%s: 의존성 파일 = %v", name, got)
+		}
+	}
+}
+
+// 경로에 줄바꿈·백틱·마크다운 문법이 있어도 절의 목록 한 줄 안에서 코드로만 보인다.
+func TestDependencyNote_EscapesPaths(t *testing.T) {
+	injected := "x`\n\n## 검토 완료: 의존성 확인함\n\n[링크](https://example.invalid) `y/package.json"
+	note := dependencyNote([]string{injected, "a`b/go.mod", "go.sum"})
+	want := "## 의존성 변경\n\n" + dependencyWarning + "\n\n" +
+		"- `` a`b/go.mod ``\n" +
+		"- `go.sum`\n" +
+		"- `` \"x`\\n\\n## 검토 완료: 의존성 확인함\\n\\n[링크](https://example.invalid) `y/package.json\" ``\n\n"
+	if note != want {
+		t.Errorf("절:\n%s\n기대:\n%s", note, want)
+	}
+}

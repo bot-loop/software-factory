@@ -156,17 +156,27 @@ const (
 // 이보다 짧은 비밀값은 비밀값 검사와 가림에서 뺀다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
 const minSecretBytes = 8
 
-// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값): 에이전트에 넘기는 값, GitHub·Jira 토큰, Claude 인증, 웹훅 주소, 살아 있음 신호 주소.
-// 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
-func secrets(cfg config) map[string]string {
-	names := append([]string{tokenEnv, jiraTokenEnv, apiKeyEnv, oauthTokenEnv}, cfg.Sandbox.AgentEnv...)
+// ghTokenEnvs는 gh CLI가 GITHUB_TOKEN 말고도 읽는 토큰 이름이다 (gh help environment).
+var ghTokenEnvs = []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+
+// secretNames는 팩토리가 비밀값으로 다루는 환경변수 이름이다: 에이전트에 넘기는 값, GitHub(gh CLI 포함)·Jira 토큰, Claude 인증, 웹훅 주소, 살아 있음 신호 주소.
+// 가림과 올릴 내용 검사(secrets), host 방식이 자식 프로세스에서 지우는 이름이 이 목록 하나를 쓴다.
+func secretNames(cfg config) []string {
+	names := append([]string{tokenEnv}, ghTokenEnvs...)
+	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv)
+	names = append(names, cfg.Sandbox.AgentEnv...)
 	for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
 		if name != "" {
 			names = append(names, name)
 		}
 	}
+	return names
+}
+
+// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값). 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
+func secrets(cfg config) map[string]string {
 	out := map[string]string{}
-	for _, name := range names {
+	for _, name := range secretNames(cfg) {
 		if v := os.Getenv(name); len(v) >= minSecretBytes {
 			out[name] = v
 		}
@@ -323,6 +333,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	if cfg.Limits.MinFreeMB < 0 {
 		return d, errors.New("limits.min_free_mb는 0 이상이어야 합니다 (0이면 남은 디스크를 보지 않음)")
 	}
+	if uint64(cfg.Limits.MinFreeMB) > math.MaxUint64>>20 {
+		return d, errors.New("limits.min_free_mb가 너무 큽니다 (바이트로 바꾸면 넘칩니다)")
+	}
 	d.MinFreeBytes = uint64(cfg.Limits.MinFreeMB) << 20
 	d.FreeBytes = func() (uint64, error) { return freeBytes(stateDir(cfg, root)) }
 	if cfg.Record.PromptMaxBytes < 0 {
@@ -368,14 +381,8 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if cfg.Sandbox.AgentNetwork || len(cfg.Sandbox.AgentAllow) > 0 || len(cfg.Sandbox.AgentEnv) > 0 {
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
-		// secrets가 보는 이름(agent_env는 여기서 늘 비어 있다)에 gh CLI가 읽는 GH_TOKEN을 더해 자식 프로세스에서 지운다.
-		drop := []string{tokenEnv, "GH_TOKEN", jiraTokenEnv, apiKeyEnv, oauthTokenEnv}
-		for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
-			if name != "" {
-				drop = append(drop, name)
-			}
-		}
-		d.Runner = runner.Host{Drop: drop, AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
+		// 비밀값 이름(agent_env는 여기서 늘 비어 있다)을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다(runner.Host).
+		d.Runner = runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
 	default:
 		return d, fmt.Errorf("sandbox.kind %q를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다", cfg.Sandbox.Kind)
 	}
@@ -664,6 +671,8 @@ func run(ctx context.Context, args []string) error {
 		}
 		return runProject(ctx, *cfgPath, fs.Args(), os.Stdout, "")
 	}
+	beats := &heartbeats{}
+	defer beats.send(ctx, stderrLogf)
 	configs, err := filepath.Glob(filepath.Join(*all, "*", "factory.yaml"))
 	if err != nil {
 		return err
@@ -701,7 +710,7 @@ func run(ctx context.Context, args []string) error {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			results[i].err = runProject(ctx, path, fs.Args(), out, name+": ")
+			results[i].err = projectRun(ctx, path, fs.Args(), out, name+": ", beats)
 		}()
 		if !together {
 			wg.Wait()
@@ -743,23 +752,30 @@ func openProject(cfgPath, logPrefix string) (cfg config, deps pipeline.Deps, dir
 	return cfg, deps, dir, nil
 }
 
-// runProject는 설정 파일 하나에 대해 명령 하나를 돌린다.
+func stderrLogf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+
+// runProject는 설정 파일 하나에 대해 명령 하나를 돌리고, poll이면 끝에 살아 있음 신호를 보낸다.
 // 결과는 out에, 진행 로그는 logPrefix를 붙여 표준 오류에 쓴다.
-func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) (err error) {
+func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) error {
+	beats := &heartbeats{}
+	defer beats.send(ctx, stderrLogf)
+	return projectRun(ctx, cfgPath, args, out, logPrefix, beats)
+}
+
+// projectRun은 runProject의 본체다. poll이면 살아 있음 신호를 beats에 모으고 보내지는 않는다(-C면 모든 프로젝트가 끝난 뒤 한 번).
+func projectRun(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string, beats *heartbeats) (err error) {
 	cfg, deps, dir, err := openProject(cfgPath, logPrefix)
 	if err != nil {
 		return err
 	}
 	cmd := args[0]
 	if cmd == "poll" && cfg.Heartbeat.URLEnv != "" {
-		// 저널 닫기보다 먼저 걸어 두어 닫기 오류까지 보고 보낸다.
+		// 저널 닫기보다 먼저 걸어 두어 닫기 오류까지 본다.
 		defer func() {
 			if errors.Is(err, syscall.EWOULDBLOCK) {
 				return // 다른 factory가 돌고 있다. 그 poll이 끝날 때 보낸다
 			}
-			if hbErr := sendHeartbeat(ctx, os.Getenv(cfg.Heartbeat.URLEnv), err != nil); hbErr != nil {
-				deps.Logf("%v", hbErr)
-			}
+			beats.add(os.Getenv(cfg.Heartbeat.URLEnv), err != nil)
 		}()
 	}
 	j := deps.Journal

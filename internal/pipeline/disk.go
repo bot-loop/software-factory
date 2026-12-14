@@ -55,15 +55,17 @@ func Clean(ctx context.Context, d Deps) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("저널: %w", err)
 	}
-	done := map[string]bool{} // 폴더 이름 → 그 이름을 쓰는 일감이 모두 결말이 났는지
+	done, pending := map[string]bool{}, map[string]bool{} // 폴더 이름 → 그 이름을 쓰는 일감 중 결말이 난 것, 안 난 것이 있는지
 	for id, ok := range settled {
-		slug := workspace.Slug(id)
-		prev, seen := done[slug]
-		done[slug] = ok && (prev || !seen)
+		if ok {
+			done[workspace.Slug(id)] = true
+		} else {
+			pending[workspace.Slug(id)] = true
+		}
 	}
 	var removed []string
 	for _, e := range entries {
-		if !e.IsDir() || !done[e.Name()] {
+		if !e.IsDir() || !done[e.Name()] || pending[e.Name()] {
 			continue
 		}
 		if err := ctx.Err(); err != nil {

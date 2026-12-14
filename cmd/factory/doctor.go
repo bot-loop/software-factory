@@ -72,9 +72,18 @@ func hostAPIKeyNotice(cfg config) string {
 	return ""
 }
 
+// hostAccessNotice는 host 방식이면 같은 사용자의 비밀값을 막지 못한다는 알림 글을 돌려준다.
+// 자식 환경에서 이름을 지워도 같은 사용자의 프로세스 환경(ps -E, /proc/<pid>/environ)과 gh 로그인·키체인은 읽힌다.
+func hostAccessNotice(cfg config) string {
+	if cfg.Sandbox.Kind != "host" {
+		return ""
+	}
+	return "알림\tsandbox.kind host\t에이전트와 검증 명령이 이 컴퓨터 사용자의 토큰과 로그인 정보를 읽을 수 있습니다. 믿지 못하는 일감 글이 들어오는 저장소는 docker 방식으로 돌립니다"
+}
+
 // doctor는 일감을 돌리기 전에 갖춰야 할 것을 하나씩 확인한다. 아무것도 바꾸지 않는다.
 // 설정 파일 자체의 오류는 여기 오기 전에 build가 잡는다.
-// API 키 알림은 실패로 세지 않는다. 키로 돌리는 것도 정상 쓰임이고, 로그인된 구독이 있는지는 여기서 알 수 없다.
+// API 키 알림과 host 방식 알림은 실패로 세지 않는다. 키로 돌리는 것도 정상 쓰임이고, 로그인된 구독이 있는지는 여기서 알 수 없다.
 func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, stateDir string) error {
 	failed := 0
 	report := func(name string, err error) bool {
@@ -126,8 +135,10 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 		}
 	}
 
-	if notice := hostAPIKeyNotice(cfg); notice != "" {
-		say(out, "%s", notice)
+	for _, notice := range []string{hostAccessNotice(cfg), hostAPIKeyNotice(cfg)} {
+		if notice != "" {
+			say(out, "%s", notice)
+		}
 	}
 
 	if failed > 0 {

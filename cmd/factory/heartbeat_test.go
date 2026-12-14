@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"software-factory/internal/runner"
 )
@@ -24,7 +26,7 @@ func hbReceiver(t *testing.T, status int) (*httptest.Server, func() []string) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		paths = append(paths, r.Method+" "+r.URL.Path)
+		paths = append(paths, r.Method+" "+r.URL.RequestURI())
 		mu.Unlock()
 		w.WriteHeader(status)
 	}))
@@ -74,6 +76,16 @@ func TestRunProject_Heartbeat(t *testing.T) {
 			t.Errorf("받은 요청 = %v, 기대 %v", got(), want)
 		}
 	})
+	t.Run("쿼리가 있는 주소는 경로 끝에 /fail", func(t *testing.T) {
+		srv, got := hbReceiver(t, http.StatusOK)
+		t.Setenv(hbEnv, srv.URL+"/ping/abc?rid=1")
+		if err := runProject(t.Context(), hbProject(t, true), []string{"poll"}, io.Discard, ""); err == nil {
+			t.Fatal("일감 폴더가 파일인데 poll이 오류 없이 끝났습니다")
+		}
+		if want := []string{"GET /ping/abc/fail?rid=1"}; !slices.Equal(got(), want) {
+			t.Errorf("받은 요청 = %v, 기대 %v", got(), want)
+		}
+	})
 	t.Run("보내지 못해도 poll 결과는 그대로", func(t *testing.T) {
 		srv, _ := hbReceiver(t, http.StatusOK)
 		srv.Close()
@@ -118,9 +130,10 @@ func TestRunProject_Heartbeat(t *testing.T) {
 // 오류 글에는 주소(비밀값)가 들어가지 않는다.
 func TestSendHeartbeat_ErrorHidesURL(t *testing.T) {
 	bad, _ := hbReceiver(t, http.StatusInternalServerError)
+	redirect, _ := hbReceiver(t, http.StatusMultipleChoices)
 	closed, _ := hbReceiver(t, http.StatusOK)
 	closed.Close()
-	for name, url := range map[string]string{"500": bad.URL + "/ping/secret-uuid", "연결 거부": closed.URL + "/ping/secret-uuid"} {
+	for name, url := range map[string]string{"300": redirect.URL + "/ping/secret-uuid", "500": bad.URL + "/ping/secret-uuid", "연결 거부": closed.URL + "/ping/secret-uuid"} {
 		err := sendHeartbeat(t.Context(), url, false)
 		if err == nil {
 			t.Errorf("%s: 오류가 없습니다", name)
@@ -154,5 +167,89 @@ func TestBuild_HeartbeatSecret(t *testing.T) {
 	t.Setenv(hbEnv, "")
 	if _, err := build(cfg, root, nil, ""); err == nil || !strings.Contains(err.Error(), "heartbeat.url_env") {
 		t.Errorf("환경변수가 비었을 때 오류 = %v", err)
+	}
+}
+
+// -C로 여러 프로젝트를 돌리면 주소마다 신호를 끝에 한 번 보낸다. 같은 주소를 쓰는 프로젝트 중 하나라도 실패면 실패다.
+func TestRun_HeartbeatOncePerURL(t *testing.T) {
+	project := func(t *testing.T, root, name, env string, tasksIsFile bool) {
+		t.Helper()
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "factory.yaml"), []byte("sandbox:\n  kind: host\nheartbeat: {url_env: "+env+"}\n"+validRest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tasks := filepath.Join(dir, "tasks")
+		var err error
+		if tasksIsFile {
+			err = os.WriteFile(tasks, []byte("x"), 0o644)
+		} else {
+			err = os.Mkdir(tasks, 0o755)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, jobs := range []string{"1", "2"} {
+		t.Run("같은 주소 -j "+jobs, func(t *testing.T) {
+			srv, got := hbReceiver(t, http.StatusOK)
+			t.Setenv(hbEnv, srv.URL+"/ping/abc")
+			root := t.TempDir()
+			project(t, root, "a", hbEnv, true)
+			project(t, root, "b", hbEnv, false)
+			if err := run(t.Context(), []string{"-C", root, "-j", jobs, "poll"}); err == nil {
+				t.Fatal("a가 실패했는데 오류가 없습니다")
+			}
+			if want := []string{"GET /ping/abc/fail"}; !slices.Equal(got(), want) {
+				t.Errorf("받은 요청 = %v, 기대 %v", got(), want)
+			}
+		})
+	}
+	t.Run("다른 주소는 따로", func(t *testing.T) {
+		srv, got := hbReceiver(t, http.StatusOK)
+		t.Setenv(hbEnv, srv.URL+"/ping/a")
+		t.Setenv(hbEnv+"_B", srv.URL+"/ping/b")
+		root := t.TempDir()
+		project(t, root, "a", hbEnv, true)
+		project(t, root, "b", hbEnv+"_B", false)
+		_ = run(t.Context(), []string{"-C", root, "poll"})
+		paths := got()
+		slices.Sort(paths)
+		if want := []string{"GET /ping/a/fail", "GET /ping/b"}; !slices.Equal(paths, want) {
+			t.Errorf("받은 요청 = %v, 기대 %v", paths, want)
+		}
+	})
+}
+
+// SIGTERM으로 끝나 취소된 poll도 신호를 보낸다.
+func TestSendHeartbeat_CanceledContext(t *testing.T) {
+	srv, got := hbReceiver(t, http.StatusOK)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := sendHeartbeat(ctx, srv.URL+"/ping/abc", true); err != nil {
+		t.Errorf("오류 = %v", err)
+	}
+	if want := []string{"GET /ping/abc/fail"}; !slices.Equal(got(), want) {
+		t.Errorf("받은 요청 = %v, 기대 %v", got(), want)
+	}
+}
+
+// 응답하지 않는 수신기가 poll을 붙잡지 않는다. 상한은 SPEC에 적은 10초다.
+func TestSendHeartbeat_Timeout(t *testing.T) {
+	if heartbeatTimeout != 10*time.Second {
+		t.Errorf("신호 상한 = %s, SPEC은 10초", heartbeatTimeout)
+	}
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	started := time.Now()
+	if err := ping(t.Context(), srv.URL+"/ping/abc", 100*time.Millisecond); err == nil {
+		t.Error("응답이 없는데 오류가 없습니다")
+	}
+	if took := time.Since(started); took > 5*time.Second {
+		t.Errorf("상한 100ms인데 %s 걸렸습니다", took)
 	}
 }

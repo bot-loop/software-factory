@@ -673,3 +673,54 @@ func TestBuild_HostDropsSecrets(t *testing.T) {
 		t.Errorf("에이전트 단계 환경이 다름: exit=%d err=%v out=%q", exit, err, out)
 	}
 }
+
+// gh CLI가 읽는 토큰 이름(GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN 포함)도 비밀값이고 host 방식의 모든 단계에서 지운다.
+func TestBuild_HostDropsGitHubCLITokens(t *testing.T) {
+	names := []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+	for _, name := range names {
+		t.Setenv(name, "dummy-"+strings.ToLower(name))
+	}
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if deps.Secrets[name] != "dummy-"+strings.ToLower(name) {
+			t.Errorf("비밀값에 %s가 없습니다", name)
+		}
+		for _, phase := range []runner.Phase{runner.PhaseSetup, runner.PhaseAgent, runner.PhaseVerify} {
+			if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), phase, []string{"sh", "-c", `test -z "$` + name + `"`}, ""); err != nil || exit != 0 {
+				t.Errorf("단계 %v에 %s가 넘어감: exit=%d err=%v out=%q", phase, name, exit, err, out)
+			}
+		}
+	}
+}
+
+// host 방식이면 doctor가 같은 사용자의 토큰과 로그인 정보를 막지 못한다고 알린다. 실패로 세지 않는다.
+func TestHostAccessNotice(t *testing.T) {
+	var cfg config
+	cfg.Sandbox.Kind = "host"
+	if got := hostAccessNotice(cfg); !strings.HasPrefix(got, "알림\tsandbox.kind host\t") || !strings.Contains(got, "docker 방식") {
+		t.Errorf("host 알림 = %q", got)
+	}
+	cfg.Sandbox.Kind = "docker"
+	if got := hostAccessNotice(cfg); got != "" {
+		t.Errorf("docker인데 알림 = %q", got)
+	}
+}
+
+// min_free_mb가 바이트로 바꿀 때 넘치는 값이면 설정 오류다 (넘치면 하한이 0이나 작은 값이 되어 조용히 꺼진다).
+func TestBuild_MinFreeMBOverflow(t *testing.T) {
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\nlimits: {min_free_mb: 17592186044416}\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err == nil || !strings.Contains(err.Error(), "limits.min_free_mb") {
+		t.Errorf("오류 = %v, MinFreeBytes = %d", err, deps.MinFreeBytes)
+	}
+}
