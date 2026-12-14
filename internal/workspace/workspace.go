@@ -203,6 +203,16 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	if cfg.MaxChangedFiles < 0 {
 		return cfg, fmt.Errorf("%w: %s의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)", ErrConfig, ConfigPath)
 	}
+	for _, k := range []struct {
+		key   string
+		rules []string
+	}{{"protected_paths", cfg.ProtectedPaths}, {"require_tests_for", cfg.RequireTestsFor}, {"refresh_setup_on", cfg.RefreshSetupOn}} {
+		for _, rule := range k.rules {
+			if err := CheckPathRule(rule); err != nil {
+				return cfg, fmt.Errorf("%w: %s의 %s 규칙 %q를 읽을 수 없습니다: %v", ErrConfig, ConfigPath, k.key, rule, err)
+			}
+		}
+	}
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {
 			return cfg, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
@@ -434,9 +444,8 @@ func RemoveAll(root string) error {
 	return os.RemoveAll(root)
 }
 
-// ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다.
+// ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다. 규칙은 protects다.
 // 규칙이 "/"로 끝나면 그 폴더 아래 전부와 그 이름 자체(폴더 자리에 놓은 심볼릭 링크나 파일)다.
-// "/"가 들어 있으면 경로 전체에 대한 glob이고, 없으면 어느 폴더에 있든 파일 이름에 대한 glob이다.
 func (w *Workspace) ProtectedChanges(files []string) []string {
 	var hit []string
 	for _, f := range files {
@@ -470,16 +479,71 @@ func InsidePaths(patterns, files []string) []string {
 	return out
 }
 
+// protects는 경로 규칙 rule이 file에 맞는지다. 규칙은 gitignore의 모양을 따른다.
+//   - 끝 말고도 "/"가 있거나 "/"로 끝나면 저장소 맨 위에서부터 맞춘다. 없으면 어느 폴더 아래에서든 맞춘다
+//   - "**" 한 단계는 폴더 0개 이상이다 ("app/**", "app/**/*.go", "**/x"). 나머지 단계는 path.Match의 glob이다
+//   - 규칙이 파일을 담은 폴더에 맞으면 그 아래 파일에도 맞는다 ("app"은 "app/z.go"에도 맞는다)
+//
+// 모양이 잘못된 규칙은 아무것도 맞히지 않는다. 대상 레포 설정의 규칙은 readConfig가 CheckPathRule로 미리 거른다.
 func protects(rule, file string) bool {
-	if dir, ok := strings.CutSuffix(rule, "/"); ok {
-		return file == dir || strings.HasPrefix(file, rule)
+	steps, err := ruleSteps(rule)
+	if err != nil {
+		return false
 	}
-	target := file
-	if !strings.Contains(rule, "/") {
-		target = path.Base(file)
+	parts := strings.Split(file, "/")
+	for n := 1; n <= len(parts); n++ {
+		if matchSteps(steps, parts[:n]) {
+			return true
+		}
 	}
-	ok, err := path.Match(rule, target)
-	return err == nil && ok
+	return false
+}
+
+// CheckPathRule은 경로 규칙이 protects가 읽을 수 있는 모양인지 본다.
+func CheckPathRule(rule string) error {
+	_, err := ruleSteps(rule)
+	return err
+}
+
+// ruleSteps는 규칙을 "/"로 나눈 단계다. 어느 폴더 아래에서든 맞출 규칙은 앞에 "**"를 붙인다.
+func ruleSteps(rule string) ([]string, error) {
+	anchored := strings.Contains(rule, "/")
+	steps := strings.Split(strings.TrimSuffix(rule, "/"), "/")
+	for _, step := range steps {
+		switch {
+		case step == "" || step == "." || step == "..":
+			return nil, errors.New("빈 단계나 . .. 단계가 있습니다 (맨 앞의 / 포함)")
+		case step != "**" && strings.Contains(step, "**"):
+			return nil, errors.New("**는 단계 하나 전체로만 씁니다 (app/**/*.go)")
+		}
+		if _, err := path.Match(step, ""); err != nil {
+			return nil, err
+		}
+	}
+	if !anchored {
+		steps = append([]string{"**"}, steps...)
+	}
+	return steps, nil
+}
+
+// matchSteps는 규칙 단계가 경로 단계 전체에 맞는지다.
+func matchSteps(steps, parts []string) bool {
+	if len(steps) == 0 {
+		return len(parts) == 0
+	}
+	if steps[0] == "**" {
+		for i := 0; i <= len(parts); i++ {
+			if matchSteps(steps[1:], parts[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(parts) == 0 {
+		return false
+	}
+	ok, _ := path.Match(steps[0], parts[0])
+	return ok && matchSteps(steps[1:], parts[1:])
 }
 
 // runAll은 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 실패하면 그 명령의 출력을, 모두 통과하면 전체 출력을 돌려준다.

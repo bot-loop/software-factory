@@ -200,11 +200,14 @@ require_tests_for:     # 선택. 이 규칙에 맞는 파일을 바꾸면 테스
 
 여기에는 **도구가 읽기만 하고 실행하지 않는 파일**만 적는다(`go.mod`, `go.sum`, `requirements.txt`, 잠금 파일, 버전 카탈로그). 선언 파일 안에 명령을 적을 수 있는 도구에서는 그 명령이 네트워크가 열린 준비 단계에서 돈다. `package.json`의 `scripts`(postinstall 등), `build.gradle`, `pom.xml`의 플러그인 설정이 그렇다. 이런 파일을 적으려면 준비 명령이 그 명령을 돌리지 않게 한다(`npm ci --ignore-scripts`). 적지 않으면 지금까지처럼 의존성을 더하는 일감은 사람에게 넘어간다.
 
-기본 보호 경로: `.github/`, `.claude/`, `.factory.yaml`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.gitattributes`. 규칙은 세 가지다.
+기본 보호 경로: `.github/`, `.claude/`, `.factory.yaml`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.gitattributes`. 규칙은 gitignore의 모양을 따르고 보호 경로, `require_tests_for`, `refresh_setup_on`, 일감이 정한 고쳐도 되는 경로가 함께 쓴다.
 
 - `/`로 끝나면 그 폴더 아래 전부와 그 이름 자체(폴더 자리에 놓은 심볼릭 링크나 파일).
-- `/`가 들어 있으면 경로 전체에 대한 glob.
-- `/`가 없으면 어느 폴더에 있든 파일 이름에 대한 glob. `AGENTS.md`는 `docs/AGENTS.md`에도 걸린다.
+- 끝 말고도 `/`가 들어 있으면 저장소 맨 위부터 맞추는 경로 glob. 단계마다 `path.Match`의 glob이다.
+- `/`가 없으면 어느 폴더 아래에 있든 그 이름의 파일이나 폴더. `AGENTS.md`는 `docs/AGENTS.md`에도, `app`은 `src/app/z.go`에도 걸린다.
+- `**` 한 단계는 폴더 0개 이상이다. `app/**`는 `app` 아래 전부, `app/**/*.go`는 `app/z.go`와 `app/x/y/z.go`, `**/x`는 어느 깊이의 `x`.
+- 규칙이 파일을 담은 폴더에 맞으면 그 아래 파일에도 맞는다. `app/*`는 `app/x/z.go`에도 걸리고 `app/*.go`는 `app/x/z.go`에 걸리지 않는다.
+- 대상 레포 설정(`protected_paths`, `require_tests_for`, `refresh_setup_on`)에 읽을 수 없는 규칙(빈 단계, 맨 앞 `/`, `.`·`..` 단계, 단계 일부의 `**`, glob 문법 오류)이 있으면 설정 오류다. 일감이 정한 고쳐도 되는 경로의 잘못된 규칙은 아무것도 맞히지 않아 그 파일이 범위 밖이 된다.
 
 바뀐 파일 목록은 이름 바꾸기를 지우기와 만들기로 풀어서 본다. 보호 파일을 다른 이름으로 옮겨도 걸린다.
 

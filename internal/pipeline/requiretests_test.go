@@ -156,3 +156,30 @@ func TestRun_RequireTestsIgnoresDeletedTests(t *testing.T) {
 		t.Errorf("require_tests 단계 = %v, [false true]여야 함", got)
 	}
 }
+
+// require_tests_for의 폴더 이름, **, 하위 폴더 규칙이 실제로 테스트를 요구한다. 전에는 모두 테스트 없이 올라갔다.
+func TestRun_RequireTestsPathShapes(t *testing.T) {
+	for _, c := range []struct {
+		rule, file string
+		asks       bool
+	}{
+		{"app/**/*.go", "app/x/y/z.go", true},
+		{"app/**/*.go", "app/z.go", true},
+		{"app/**", "app/x/z.go", true},
+		{"app", "app/z.go", true},
+		{"**/z.go", "app/x/z.go", true},
+		{"app/*.go", "app/x/z.go", false}, // *는 한 단계만
+	} {
+		d, f := setup(t, ready("T-1"))
+		commitConfig(t, f.origin, "require_tests_for:\n  - \""+c.rule+"\"\nverify:\n  - \"true\"\n", "")
+		d.Agent = attemptsAgent(f, map[string]string{c.file: "package app\n"}, map[string]string{"app/z_test.go": "package app\n"})
+		res, err := Run(context.Background(), d, "T-1")
+		want := 1
+		if c.asks {
+			want = 2
+		}
+		if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != want {
+			t.Errorf("규칙 %q 파일 %q: 결과 = %+v, 오류 = %v, 기대 시도 %d", c.rule, c.file, res, err, want)
+		}
+	}
+}
