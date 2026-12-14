@@ -1,16 +1,40 @@
 package main
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
 
+// clearSecretEnv는 팩토리가 늘 비밀값으로 읽는 환경변수를 테스트 동안 비운다.
+// 셸에 GH_TOKEN 같은 값이 있어도 CI와 같은 결과가 나오게 한다.
+func clearSecretEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range secretNames(config{}) {
+		t.Setenv(name, "")
+	}
+}
+
+// secretMismatch는 두 비밀값 맵이 어떻게 다른지 이름만으로 적는다. 값은 찍지 않는다.
+func secretMismatch(got, want map[string]string) string {
+	var differ []string
+	for name, v := range want {
+		if g, ok := got[name]; ok && g != v {
+			differ = append(differ, name)
+		}
+	}
+	slices.Sort(differ)
+	return "이름 " + strings.Join(slices.Sorted(maps.Keys(got)), ",") +
+		", 기대한 이름 " + strings.Join(slices.Sorted(maps.Keys(want)), ",") +
+		", 값이 다른 이름 " + strings.Join(differ, ",")
+}
+
 func TestBuild_Secrets(t *testing.T) {
+	clearSecretEnv(t)
 	t.Setenv(tokenEnv, "ghp-fake-0123456789")
-	t.Setenv(jiraTokenEnv, "")
 	t.Setenv(apiKeyEnv, "short") // 8바이트보다 짧으면 뺀다
-	t.Setenv(oauthTokenEnv, "")
 	t.Setenv("OTHER_KEY", "other-fake-value")
 	t.Setenv("HOOK_URL", "https://hooks.example.com/fake")
 	conf := "sandbox:\n  kind: docker\n  image: img\n  agent_env: [OTHER_KEY]\n" +
@@ -25,6 +49,6 @@ func TestBuild_Secrets(t *testing.T) {
 	}
 	want := map[string]string{tokenEnv: "ghp-fake-0123456789", "OTHER_KEY": "other-fake-value", "HOOK_URL": "https://hooks.example.com/fake"}
 	if !reflect.DeepEqual(deps.Secrets, want) {
-		t.Errorf("비밀값 = %v", deps.Secrets)
+		t.Errorf("비밀값이 다릅니다: %s", secretMismatch(deps.Secrets, want))
 	}
 }
