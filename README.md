@@ -69,6 +69,7 @@ agent:
   command: ["claude", "-p", "--dangerously-skip-permissions"]  # 권한 확인을 끈다. 컨테이너 안이라서 쓴다
 reviewer:
   command: ["claude", "-p"]
+  criteria: true          # 선택. 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
@@ -83,6 +84,8 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review:
 record: {prompt_max_bytes: 65536}
 # record.prompt_max_bytes: 에이전트 단계마다 지시 글을 <상태 폴더>/prompts/<실행>-<시도>-<단계>.txt에 이 바이트까지 남긴다(넘으면 앞부분만, 끝에 …(잘림)). 비밀값은 가린다. 지우는 것은 사람 몫이다. 안 적거나 0이면 남기지 않음(지시 글의 해시는 늘 저널에 적는다)
 ```
+
+`reviewer.criteria: true`면 리뷰 지시에 완료 조건 항목을 `1. <항목>` 번호 목록으로 넣고 답의 JSON에 같은 순서의 `"criteria": [true, false, ...]`를 받는다. 거짓인 항목이 있으면 판정이 approve여도 `완료 조건 2번을 충족하지 못했습니다: <항목>`을 고칠 점 앞에 넣어 다음 시도로 넘기고, 길이가 항목 수와 다르면 판정을 읽지 못한 것(`failed`, 원인 `review_unreadable`)으로 본다. 항목은 접수 관문(`## 완료 조건`)과 같은 규칙으로 읽는다. 적지 않으면 리뷰 지시와 판정 읽기가 전과 같다.
 
 에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
 

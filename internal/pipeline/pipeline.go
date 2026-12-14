@@ -34,11 +34,13 @@ type Deps struct {
 	Publisher core.Publisher
 	Notifier  core.Notifier
 	Agent     core.Agent
-	Reviewer  core.Agent  // nil이면 리뷰 단계를 건너뛴다
-	Memory    core.Memory // nil이면 문맥 없이 돈다
-	Reported  Reporter
-	Journal   *journal.Journal
-	Runner    runner.Runner // 준비·검증 명령을 실행할 곳
+	Reviewer  core.Agent // nil이면 리뷰 단계를 건너뛴다
+	// ReviewCriteria가 참이면 리뷰어에게 완료 조건 항목마다 충족 여부를 받는다
+	ReviewCriteria bool
+	Memory         core.Memory // nil이면 문맥 없이 돈다
+	Reported       Reporter
+	Journal        *journal.Journal
+	Runner         runner.Runner // 준비·검증 명령을 실행할 곳
 
 	RepoURL        string
 	Base           string
@@ -486,14 +488,18 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		if d.Reviewer != nil {
 			started = d.Now()
-			prompt := ReviewPrompt(task, diff, tail(output, outputTail), testNote)
+			var criteria []string
+			if d.ReviewCriteria {
+				criteria = Criteria(task.Body)
+			}
+			prompt := ReviewPrompt(task, diff, tail(output, outputTail), testNote, criteria)
 			raw, err := d.Reviewer.Run(ctx, ws.Scratch, prompt)
 			answer := agent.Parse(raw)
 			if err != nil {
 				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), prompt, answer)
 				return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("리뷰 에이전트: %w", err)
 			}
-			review, err := ParseReview(answer.Text)
+			review, err := ParseReviewCriteria(answer.Text, criteria)
 			if err != nil {
 				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), prompt, answer)
 				return work{attempts: attempt, cause: core.CauseReviewUnreadable}, err

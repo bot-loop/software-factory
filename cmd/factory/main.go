@@ -92,6 +92,8 @@ type config struct {
 	} `yaml:"agent"`
 	Reviewer struct {
 		Command []string `yaml:"command"`
+		// 참이면 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
+		Criteria bool `yaml:"criteria"`
 	} `yaml:"reviewer"`
 	Memory struct {
 		Dir      string `yaml:"dir"`
@@ -424,7 +426,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	d.Agent = command(cfg.Agent.Command)
 	if len(cfg.Reviewer.Command) > 0 {
 		d.Reviewer = command(cfg.Reviewer.Command)
+	} else if cfg.Reviewer.Criteria {
+		return d, errors.New("reviewer.criteria를 쓰려면 reviewer.command가 필요합니다")
 	}
+	d.ReviewCriteria = cfg.Reviewer.Criteria
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}
