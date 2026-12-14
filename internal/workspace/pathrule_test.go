@@ -92,3 +92,23 @@ func TestReadConfig_RejectsUnsupportedPathRule(t *testing.T) {
 		}
 	}
 }
+
+// 일감이 정한 고쳐도 되는 경로(범위 검사)는 옛 판정보다 넓어지지 않는다. 막는 쪽만 넓힌다.
+// 옛 판정이 범위 밖으로 본 조합은 새 판정도 범위 밖이다. **를 적은 규칙은 뜻이 바뀌어 뺀다.
+func TestOutsidePaths_NoWiderThanLegacy(t *testing.T) {
+	rules := []string{"internal/*", "internal", "internal/", "docs/", "raw/MANIFEST", "*.lock", "docs/*", "*", "a/*/c", "?.go", "[ab].txt", "x/y/", "AGENTS.md"}
+	files := []string{"internal/a.go", "internal/a/b.go", "internal", "x/internal/a.go", "docs", "docs/a", "docs/a/b", "raw/MANIFEST",
+		"raw/MANIFEST/x", "sub/raw/MANIFEST", "web/yarn.lock", "web/yarn.lock/x", "a/b/c", "a/b/c/d", "b.go", "x/b.go", "a.txt",
+		"x/y", "x/y/z", "AGENTS.md", "docs/AGENTS.md", "AGENTS.md/x"}
+	for _, rule := range rules {
+		for _, f := range files {
+			if !legacyProtects(rule, f) && len(OutsidePaths([]string{rule}, []string{f})) == 0 {
+				t.Errorf("규칙 %q가 전에는 %q를 범위 밖으로 봤는데 지금은 범위 안", rule, f)
+			}
+		}
+	}
+	// **를 적으면 여러 단계를 허용한다.
+	if got := OutsidePaths([]string{"internal/**"}, []string{"internal/a.go", "internal/a/b.go", "cmd/x.go"}); !slices.Equal(got, []string{"cmd/x.go"}) {
+		t.Errorf("internal/**의 범위 밖 = %v", got)
+	}
+}

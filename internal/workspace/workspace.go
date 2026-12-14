@@ -471,12 +471,12 @@ func (w *Workspace) ProtectedChanges(files []string) []string {
 	return hit
 }
 
-// OutsidePaths는 files 중 patterns의 어느 규칙에도 맞지 않는 것을 고른다. 규칙은 보호 경로와 같다.
+// OutsidePaths는 files 중 patterns의 어느 규칙에도 맞지 않는 것을 고른다. 규칙은 allows다.
 // 일감이 정한 고쳐도 되는 경로를 검사할 때 쓴다.
 func OutsidePaths(patterns, files []string) []string {
 	var out []string
 	for _, f := range files {
-		if !slices.ContainsFunc(patterns, func(rule string) bool { return protects(rule, f) }) {
+		if !slices.ContainsFunc(patterns, func(rule string) bool { return allows(rule, f) }) {
 			out = append(out, f)
 		}
 	}
@@ -501,12 +501,29 @@ func InsidePaths(patterns, files []string) []string {
 //
 // 모양이 잘못된 규칙은 아무것도 맞히지 않는다. 대상 레포 설정의 규칙은 readConfig가 CheckPathRule로 미리 거른다.
 func protects(rule, file string) bool {
+	return matchRule(rule, file, true)
+}
+
+// allows는 일감이 정한 고쳐도 되는 경로 규칙 rule이 file을 허용하는지다. 허용하는 쪽이라 protects처럼 넓히지 않는다.
+// "/"로 끝나는 규칙만 그 폴더 아래 전부를 허용하고, 나머지는 규칙이 경로 전체와 맞을 때만 허용한다.
+// "internal/*"는 "internal/a.go"만, "internal"은 어느 폴더에 있든 이름이 internal인 파일만 허용한다.
+// 여러 단계는 "**"를 적어 허용한다 ("internal/**").
+func allows(rule, file string) bool {
+	return matchRule(rule, file, strings.HasSuffix(rule, "/"))
+}
+
+// matchRule은 규칙이 file에 맞는지다. under면 file을 담은 폴더에 맞아도 맞는다.
+func matchRule(rule, file string, under bool) bool {
 	steps, err := ruleSteps(rule)
 	if err != nil {
 		return false
 	}
 	parts := strings.Split(file, "/")
-	for n := 1; n <= len(parts); n++ {
+	first := len(parts)
+	if under {
+		first = 1
+	}
+	for n := first; n <= len(parts); n++ {
 		if matchSteps(steps, parts[:n]) {
 			return true
 		}
