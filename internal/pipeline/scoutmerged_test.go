@@ -92,3 +92,18 @@ func TestScout_RecentMergesInSettledOrder(t *testing.T) {
 		t.Errorf("본문 끝이 다름:\n%s", body)
 	}
 }
+
+// 0이면 지금 확인한 병합이 있어도 절을 붙이지 않는다.
+func TestScout_ZeroDaysListsNothingEvenNow(t *testing.T) {
+	d, f := setup(t)
+	commitConfig(t, f.origin, scoutConfig, "")
+	merged(t, d, "60", "방금 병합", "u60", d.Now())
+
+	results, err := Scout(context.Background(), d)
+	if err != nil || len(results) != 1 {
+		t.Fatalf("결과 = %+v, 오류 = %v", results, err)
+	}
+	if body := f.tracker.tasks[results[0].TaskID].Body; strings.Contains(body, "최근 병합한") {
+		t.Errorf("0일인데 병합 목록이 붙음:\n%s", body)
+	}
+}

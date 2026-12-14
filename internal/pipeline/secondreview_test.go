@@ -169,3 +169,22 @@ func TestRun_EachReviewGetsEmptyFolder(t *testing.T) {
 		t.Errorf("리뷰어마다 본 폴더의 파일 수 = %v, 모두 0이어야 함", seen)
 	}
 }
+
+// 두 번째 리뷰어에는 완료 조건 항목을 넘기지 않는다. 항목별 판정 없이 답해도 읽고, 지시에도 항목 목록이 없다.
+func TestRun_SecondReviewerGetsNoCriteria(t *testing.T) {
+	task := ready("T-1")
+	task.Body = twoCriteria
+	d, f := setup(t, task)
+	d.ReviewCriteria = true
+	d.Agent = writer(f, "ok\n")
+	var first, second []string
+	d.Reviewer = answering(&first, `{"verdict":"approve","issues":[],"criteria":[true,true]}`)
+	d.SecondReviewer = answering(&second, approveJSON)
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if len(second) != 1 || strings.Contains(second[0], "완료 조건 항목") || strings.Contains(second[0], `"criteria"`) {
+		t.Errorf("두 번째 리뷰어 지시에 항목별 판정이 들어감:\n%s", second)
+	}
+}

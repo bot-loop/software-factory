@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +182,48 @@ func TestRun_RequireTestsPathShapes(t *testing.T) {
 		if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != want {
 			t.Errorf("규칙 %q 파일 %q: 결과 = %+v, 오류 = %v, 기대 시도 %d", c.rule, c.file, res, err, want)
 		}
+	}
+}
+
+// 준비 명령이 다시 쓴 잠금 파일은 require_tests_for에 맞아도 에이전트가 바꾼 코드로 세지 않는다.
+// 둘째 시도에서는 그 파일이 이미 작업 폴더에 있어 바뀐 파일 목록에 들어온다.
+func TestRun_RequireTestsSkipsLockFileRewrittenBySetup(t *testing.T) {
+	d, f, _ := depsRepo(t, "")
+	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\nrequire_tests_for:\n  - deps.lock\nverify:\n  - grep -q locked-b deps.lock\n  - grep -q ok hello.txt\n", "deps/\n")
+	d.Agent = depsAgent(f, [2]string{"a\nb\n", "no\n"}, [2]string{"a\nb\n", "ok\n"})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}
+
+// require_tests 단계의 detail에는 테스트 없이 바뀐 파일이 남는다.
+func TestRun_RequireTestsStepDetailListsFiles(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	db := costJournal(t, &d)
+	commitConfig(t, f.origin, requireTestsConfig, "")
+	d.Agent = attemptsAgent(f,
+		map[string]string{"app/b.go": "package app\n", "app/c.go": "package app\n"},
+		map[string]string{"app/b_test.go": "package app\n"})
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	rows, err := db.Query(`SELECT detail FROM steps WHERE name = ? ORDER BY id`, journal.StepRequireTests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var details []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, s)
+	}
+	if want := []string{"app/b.go, app/c.go", ""}; !slices.Equal(details, want) {
+		t.Errorf("require_tests detail = %q, 기대 %q", details, want)
 	}
 }

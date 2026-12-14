@@ -91,3 +91,30 @@ func TestRun_AskQuestionsBlockedMarkerComesFirst(t *testing.T) {
 		t.Errorf("원인 = %+v, 기대 %s, 오류 = %v", st.Causes, core.CauseBlocked, err)
 	}
 }
+
+// 재작업은 사람이 이미 지적을 남긴 실행이라 켜 두어도 질문 규칙을 넣지 않고 질문 표시로 멈추지 않는다.
+func TestRework_AskQuestionsDoesNotApply(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		body := "ok\n"
+		if len(f.prompts) > 1 {
+			body = "ok ok\n"
+		}
+		return "FACTORY_QUESTION: 두 번 적나요?\n", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte(body), 0o644)
+	})
+	ctx := context.Background()
+	d.AskQuestions = false // 첫 실행은 질문 없이 올린다
+	if res, err := Run(ctx, d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("첫 실행 = %+v, 오류 = %v", res, err)
+	}
+	d.AskQuestions = true
+	f.feedback = []core.Feedback{{Author: "me", Body: "두 번 적어 주세요"}}
+	results, err := Poll(ctx, d, 0)
+	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
+		t.Fatalf("재작업 = %+v, 오류 = %v", results, err)
+	}
+	if p := f.prompts[len(f.prompts)-1]; strings.Contains(p, QuestionMarker) {
+		t.Errorf("재작업 지시에 질문 규칙이 들어감:\n%s", p)
+	}
+}
