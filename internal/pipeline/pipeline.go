@@ -76,6 +76,11 @@ type Deps struct {
 	// MinFreeBytes가 0보다 크고 FreeBytes가 이보다 작으면 poll이 새 일감과 재작업을 시작하지 않는다
 	MinFreeBytes uint64
 	FreeBytes    func() (uint64, error) // 상태 폴더가 있는 파일 시스템에서 쓸 수 있는 바이트
+
+	// FactoryVersion은 이 바이너리의 버전이다. 실행마다 runs.factory_version에 적는다
+	FactoryVersion string
+	// AgentVersion이 있으면 실행마다 dir에서 에이전트 명령의 버전을 재 runs.agent_version에 적는다
+	AgentVersion func(ctx context.Context, dir string) (string, error)
 }
 
 // Result는 실행 한 번의 결과다.
@@ -287,6 +292,15 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	if err := d.Journal.BaseSHA(run, ws.BaseSHA); err != nil {
 		d.Logf("저널에 base 커밋을 적지 못함: %v", err)
+	}
+	agentVersion := ""
+	if d.AgentVersion != nil {
+		if agentVersion, err = d.AgentVersion(ctx, ws.Scratch); err != nil {
+			d.Logf("에이전트 버전을 읽지 못함: %v", err)
+		}
+	}
+	if err := d.Journal.Versions(run, d.FactoryVersion, agentVersion); err != nil {
+		d.Logf("저널에 버전을 적지 못함: %v", err)
 	}
 	started := d.Now()
 	ok, failed, output, err := ws.RunSetup(ctx)

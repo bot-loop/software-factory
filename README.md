@@ -95,7 +95,7 @@ record: {prompt_max_bytes: 65536}
 
 `second_reviewer.command`를 적으면 첫 리뷰어가 승인한 시도마다 그 명령을 한 번 더 부른다(저널 `review2` 단계). 받는 자료(일감, diff, 검증 출력, 테스트 변경 집계)와 답의 모양은 첫 리뷰어와 같고, 지시는 완료 조건 밖의 결함(입력 경계, 오류 처리, 자원 정리)만 고칠 점으로 삼는다. 첫 리뷰어의 답은 주지 않는다. 고칠 점이 나오면 첫 리뷰어와 같이 다음 시도로 넘기고, 판정을 읽지 못하면 `failed`다. 관점을 나눈 근거가 모델을 바꾼 근거보다 낫다는 조사(#103)에 따라 관점은 지시에 고정하고 모델은 명령으로 고른다. `reviewer.command` 없이 적으면 설정 오류다. `stats`의 리뷰 승인율은 첫 리뷰(`review`)만 센다.
 
-에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
+에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 실행마다 팩토리 바이너리의 빌드 커밋(`runs.factory_version`, 더러운 트리에서 빌드했으면 `-dirty`)과 에이전트 명령의 첫 낱말에 `--version`을 붙여 돌린 출력의 첫 줄(`runs.agent_version`, 예: `2.1.332 (Claude Code)`)도 적는다. Docker 방식이면 이미지 안의 명령, host 방식이면 이 컴퓨터의 명령의 버전이다. 결과가 갑자기 달라졌을 때 바이너리나 에이전트 CLI가 바뀌었는지 이 두 열로 가른다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
 
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 
@@ -332,6 +332,8 @@ docker build -t factory-agent --build-arg GO_VERSION=1.24.4 images/agent
 docker build -t factory-agent-go --build-arg GO_VERSION=1.27.4 --build-arg GOLANGCI_LINT_VERSION=2.15.0 images/agent   # + golangci-lint
 docker build -t factory-agent-python --build-arg PYTHON=3 images/agent                                                # + python3
 ```
+
+Claude Code는 빌드 인자 `CLAUDE_CODE_VERSION`(기본 `2.1.332`, 2026-12-14의 npm stable 태그)으로 고정한다. 올릴 때는 `--build-arg CLAUDE_CODE_VERSION=<새 버전>`으로 빌드해 일감 몇 개를 돌려 본 뒤 Dockerfile의 기본값을 고친다.
 
 빌드 인자는 함께 줄 수 있다. 대상 레포의 검증 명령이 부르는 도구가 이미지에 있어야 한다. `doctor`는 에이전트와 리뷰어 명령만 확인하고 검증 명령은 확인하지 않는다.
 

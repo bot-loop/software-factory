@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -459,6 +460,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			Retries: cfg.Agent.Retries, RetryDelay: delay, TransientPatterns: transient, Logf: d.Logf}
 	}
 	d.Agent = command(cfg.Agent.Command)
+	info, _ := debug.ReadBuildInfo()
+	d.FactoryVersion = factoryVersion(info)
+	d.AgentVersion = agentVersion(d.Runner, cfg.Agent.Command)
 	d.AskQuestions = cfg.Agent.AskQuestions
 	if len(cfg.Reviewer.Command) > 0 {
 		d.Reviewer = command(cfg.Reviewer.Command)

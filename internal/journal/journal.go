@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS runs (
 	ci_sha      TEXT    NOT NULL DEFAULT '',
 	merge_sha   TEXT    NOT NULL DEFAULT '',
 	reverted_at INTEGER NOT NULL DEFAULT 0,
-	merged_at   INTEGER NOT NULL DEFAULT 0
+	merged_at   INTEGER NOT NULL DEFAULT 0,
+	factory_version TEXT NOT NULL DEFAULT '',
+	agent_version   TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -110,6 +112,7 @@ func Open(path string) (*Journal, error) {
 		{"runs", "ci_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"runs", "merge_sha", "TEXT NOT NULL DEFAULT ''"}, {"runs", "reverted_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"runs", "merged_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"runs", "factory_version", "TEXT NOT NULL DEFAULT ''"}, {"runs", "agent_version", "TEXT NOT NULL DEFAULT ''"},
 		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 		{"steps", "model", "TEXT NOT NULL DEFAULT ''"}, {"steps", "prompt_sha", "TEXT NOT NULL DEFAULT ''"},
 		{"context_pages", "started_at", "INTEGER NOT NULL DEFAULT 0"},
@@ -315,6 +318,12 @@ func (j *Journal) SettledTasks() (map[string]bool, error) {
 		out[id] = settled
 	}
 	return out, rows.Err()
+}
+
+// Versions는 실행을 돌린 팩토리 바이너리의 버전과 에이전트 명령의 버전을 적는다(runs.factory_version, runs.agent_version).
+func (j *Journal) Versions(run int64, factory, agent string) error {
+	_, err := j.db.Exec(`UPDATE runs SET factory_version = ?, agent_version = ? WHERE id = ?`, factory, agent, run)
+	return err
 }
 
 // BaseSHA는 실행의 작업 폴더를 만든 base 커밋을 적는다(runs.base_sha).

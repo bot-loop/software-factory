@@ -4,13 +4,17 @@
 #       docker build -t factory-agent-go   --build-arg GO_VERSION=1.24.4 images/agent
 #       docker build -t factory-agent-go   --build-arg GO_VERSION=1.27.4 --build-arg GOLANGCI_LINT_VERSION=2.15.0 images/agent
 #       docker build -t factory-agent-python --build-arg PYTHON=3 images/agent
+#       docker build -t factory-agent --build-arg CLAUDE_CODE_VERSION=2.1.346 images/agent
 FROM node:22-bookworm-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g @anthropic-ai/claude-code && npm cache clean --force
+# Claude Code는 버전을 고정한다. 기본값은 2026-12-14의 npm stable 태그다.
+# 올릴 때는 빌드 인자로 새 버전을 주고 일감 몇 개를 돌려 본 뒤 기본값을 고친다. 실행마다 쓴 버전은 저널 runs.agent_version에 남는다.
+ARG CLAUDE_CODE_VERSION=2.1.332
+RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
 
 ARG JAVA=
 RUN if [ -n "$JAVA" ]; then \

@@ -560,3 +560,41 @@ func TestOpen_AddsMergedHeadColumnsToOlderJournal(t *testing.T) {
 		t.Errorf("옛 저널에 SHA를 적지 못함: %v", err)
 	}
 }
+
+// 버전 열이 없던 저널을 열면 두 열을 더하고 값을 적을 수 있다.
+func TestOpen_AddsVersionColumnsToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := j.Start("T-0", "x", false, time.UnixMilli(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"factory_version", "agent_version"} {
+		if _, err := j.db.Exec(`ALTER TABLE runs DROP COLUMN ` + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if j, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(2))
+	if err == nil {
+		err = j.Versions(run, "abc123", "9.9.9 (Fake)")
+	}
+	if err != nil {
+		t.Fatalf("옛 저널에 버전을 적지 못함: %v", err)
+	}
+	for id, want := range map[int64][2]string{old: {"", ""}, run: {"abc123", "9.9.9 (Fake)"}} {
+		var factory, agent string
+		if err := j.db.QueryRow(`SELECT factory_version, agent_version FROM runs WHERE id = ?`, id).Scan(&factory, &agent); err != nil || factory != want[0] || agent != want[1] {
+			t.Errorf("실행 %d: 팩토리 %q, 에이전트 %q, 오류 %v", id, factory, agent, err)
+		}
+	}
+}
