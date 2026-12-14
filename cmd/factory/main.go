@@ -125,6 +125,8 @@ type config struct {
 		ReviewReminderDays int `yaml:"review_reminder_days"`
 		// 0보다 크면 scout가 점검 실패 일감 본문에 이 날수 안에 병합을 확인한 팩토리 검토 요청을 붙인다
 		ScoutMergedDays int `yaml:"scout_merged_days"`
+		// 0보다 크면 상태 폴더가 있는 파일 시스템의 남은 공간이 이 MB보다 적을 때 poll이 새 일감과 재작업을 시작하지 않는다
+		MinFreeMB int `yaml:"min_free_mb"`
 	} `yaml:"limits"`
 	Record struct {
 		// 0보다 크면 에이전트 단계마다 지시 글을 <상태 폴더>/prompts에 이 바이트까지 남긴다. 0이면 남기지 않는다
@@ -299,6 +301,11 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("limits.scout_merged_days는 0 이상이어야 합니다 (0이면 붙이지 않음)")
 	}
 	d.ScoutMerged = time.Duration(cfg.Limits.ScoutMergedDays) * 24 * time.Hour
+	if cfg.Limits.MinFreeMB < 0 {
+		return d, errors.New("limits.min_free_mb는 0 이상이어야 합니다 (0이면 남은 디스크를 보지 않음)")
+	}
+	d.MinFreeBytes = uint64(cfg.Limits.MinFreeMB) << 20
+	d.FreeBytes = func() (uint64, error) { return freeBytes(stateDir(cfg, root)) }
 	if cfg.Record.PromptMaxBytes < 0 {
 		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
 	}
@@ -471,6 +478,15 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	return d, nil
 }
 
+// freeBytes는 dir가 있는 파일 시스템에서 일반 사용자가 쓸 수 있는 바이트다.
+func freeBytes(dir string) (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return 0, err
+	}
+	return st.Bavail * uint64(st.Bsize), nil
+}
+
 // compilePatterns는 설정의 정규식 목록을 읽는다. 비어 있으면 fallback을 쓴다. key는 오류에 적을 설정 키다.
 func compilePatterns(key string, sources, fallback []string) ([]*regexp.Regexp, error) {
 	if len(sources) == 0 {
@@ -593,6 +609,7 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   run <ID>    일감 하나 처리
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
+  clean       결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
   stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
   digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
@@ -732,7 +749,7 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 			}
 		}
 	}
-	if cmd == "run" || cmd == "poll" || cmd == "scout" {
+	if cmd == "run" || cmd == "poll" || cmd == "scout" || cmd == "clean" {
 		held, err := lock(dir)
 		if err != nil {
 			return err
@@ -773,6 +790,15 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 		return nil
 	case "doctor":
 		return doctor(ctx, out, cfg, deps, dir)
+	case "clean":
+		removed, err := pipeline.Clean(ctx, deps)
+		for _, name := range removed {
+			say(out, "지움\t%s", name)
+		}
+		if err == nil && len(removed) == 0 {
+			say(out, "지울 작업 폴더가 없습니다")
+		}
+		return err
 	case "scout":
 		results, err := pipeline.Scout(ctx, deps)
 		for _, r := range results {

@@ -73,6 +73,9 @@ type Deps struct {
 	ScoutMerged time.Duration
 	// RevertWatch가 있으면 병합을 확인한 뒤 이만큼 동안 poll이 병합 커밋이 base에서 되돌려졌는지 본다
 	RevertWatch time.Duration
+	// MinFreeBytes가 0보다 크고 FreeBytes가 이보다 작으면 poll이 새 일감과 재작업을 시작하지 않는다
+	MinFreeBytes uint64
+	FreeBytes    func() (uint64, error) // 상태 폴더가 있는 파일 시스템에서 쓸 수 있는 바이트
 }
 
 // Result는 실행 한 번의 결과다.
@@ -947,6 +950,9 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 		if full, err := d.dailyLimitReached("재작업"); err != nil || full {
 			return results, err
 		}
+		if low, err := d.diskLow(ctx, "재작업"); err != nil || low {
+			return results, err
+		}
 		if ciSHA != "" {
 			d.Logf("%s 실패한 check %d개 반영 (%s)", task.ID, len(items), ciSHA)
 		} else {
@@ -1350,6 +1356,11 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		if full, err := d.dailyLimitReached("새 일감"); err != nil {
 			return results, err
 		} else if full {
+			break
+		}
+		if low, err := d.diskLow(ctx, "새 일감"); err != nil {
+			return results, err
+		} else if low {
 			break
 		}
 		res, err := Run(ctx, d, task.ID)

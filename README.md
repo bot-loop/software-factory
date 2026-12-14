@@ -84,6 +84,7 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review:
 # review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
 # max_cost_usd: 실행 하나의 에이전트 비용 상한(미국 달러, 소수). 시도마다 에이전트를 부르기 전에 이 실행의 비용 합을 보고 닿았으면 다음 시도 없이 escalated(원인 budget). 에이전트 명령이 --output-format json으로 비용을 낼 때만 뜻이 있다. 안 적거나 0이면 상한 없음
 # revert_watch_days: GitHub PR이 병합된 뒤 이 날수 동안 poll마다 base에서 병합한 때 뒤에 그 병합 커밋을 되돌린 커밋(git revert 기본 문구 This reverts commit <SHA>)이 생겼는지 보고 생기면 [되돌림] 알림을 한 번 보낸다. stats에 병합 뒤 되돌림: R/M. 안 적거나 0이면 보지 않음
+# min_free_mb: 상태 폴더가 있는 파일 시스템의 남은 공간이 이 MB보다 적으면 poll이 새 일감과 재작업을 시작하지 않고, 부족해질 때마다 한 번 알린다. 이어 가기와 결말 확인은 계속한다. 의존성 폴더가 큰 레포라면 5000 정도를 권함. 안 적거나 0이면 보지 않음
 # scout_merged_days: scout가 점검 실패로 만드는 일감 본문 끝에 이 날수 안에 병합을 확인한 팩토리 검토 요청(일감 ID, 제목, 주소)을 `## 최근 병합한 팩토리 검토 요청` 절로 붙인다. 원인인지는 보지 않고 후보만 보인다. 병합은 GitHub PR일 때만 저널에 남는다. 안 적거나 0이면 붙이지 않음
 # max_ci_reworks: GitHub PR의 check가 다 끝났고 실패가 있으면 사람의 수정 요청이 없을 때 그 실패를 지적으로 재작업한다. 같은 head 커밋에는 한 번, 일감마다 이 수까지. 상한에 닿으면 알림만 보낸다. 켠다면 2~3을 권함. 안 적거나 0이면 check를 보지 않음
 record: {prompt_max_bytes: 65536}
@@ -104,6 +105,7 @@ factory list        # 준비된 일감 (읽기만)
 factory run 42      # 일감 하나
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 검토를 오래 기다린 일감 알림 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
+factory clean       # 결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율, 병합률(GitHub PR일 때)
 factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다. 병합률도 그 실행들의 것이다 (그 주에 결말이 난 것은 digest가 싣는다)
 factory stats -since 4w   # 온 주 넷과 이번 주. 28일 전이 든 주의 월요일 0시부터라 주의 어느 날에 돌려도 같다. 0w는 이번 주 월요일부터
@@ -371,6 +373,8 @@ kind: bug          # 선택. 결함을 고치는 일감
 ## 상태 폴더
 
 `factory.yaml` 옆 `.factory/`에 저널(`journal.db`), 잠금, 작업 폴더가 생긴다. 저널은 SQLite 파일이라 `sqlite3 .factory/journal.db 'select * from steps'`로 볼 수 있다.
+
+작업 폴더(`.factory/work/<일감>/`)에는 일감마다 clone 하나, 사본 둘, 의존성 폴더가 남는다. 실행이 끝나도 저절로 지우지 않으므로 `factory clean`으로 결말이 난 일감의 폴더를 지운다. 검토 요청이 병합되거나 닫혔다고 저널에 적힌 일감만 지우고, 검토를 기다리거나 사람에게 넘어간 일감의 폴더는 두므로 사유를 볼 수 있다. 결말은 GitHub PR일 때만 적혀서 로컬 기록 창구에서는 지우는 것이 없다. cron에 걸어도 된다(`factory -C . clean`).
 
 ## 확인한 것과 못 한 것
 

@@ -297,6 +297,26 @@ func (j *Journal) Unsettled() ([]string, error) {
 	return out, rows.Err()
 }
 
+// SettledTasks는 저널에 있는 일감마다 결말이 났는지다: 마지막 실행이 닫혔고 올라갔으며 그 검토 요청의 결말(병합, 닫힘)을 적었으면 참.
+func (j *Journal) SettledTasks() (map[string]bool, error) {
+	rows, err := j.db.Query(`SELECT task_id, ended_at IS NOT NULL AND outcome = ? AND settled != '' FROM runs r
+		WHERE id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id)`, core.OutcomePublished)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var settled bool
+		if err := rows.Scan(&id, &settled); err != nil {
+			return nil, err
+		}
+		out[id] = settled
+	}
+	return out, rows.Err()
+}
+
 // BaseSHA는 실행의 작업 폴더를 만든 base 커밋을 적는다(runs.base_sha).
 func (j *Journal) BaseSHA(run int64, sha string) error {
 	_, err := j.db.Exec(`UPDATE runs SET base_sha = ? WHERE id = ?`, sha, run)
