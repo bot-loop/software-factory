@@ -69,6 +69,8 @@ type Deps struct {
 
 	// NotifyConflicts가 참이면 poll이 검토 요청의 base 충돌을 head 커밋마다 한 번 알린다
 	NotifyConflicts bool
+	// ScoutMerged가 있으면 scout가 점검 실패 일감 본문에 이 기간 안에 병합을 확인한 팩토리 검토 요청을 늘어놓는다
+	ScoutMerged time.Duration
 	// RevertWatch가 있으면 병합을 확인한 뒤 이만큼 동안 poll이 병합 커밋이 base에서 되돌려졌는지 본다
 	RevertWatch time.Duration
 }
@@ -1123,6 +1125,10 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 	} else if !ok {
 		return nil, fmt.Errorf("준비 명령 `%s` 실패: %s", failed, tail(output, outputTail))
 	}
+	merges, err := d.recentMerges()
+	if err != nil {
+		return nil, fmt.Errorf("저널: %w", err)
+	}
 	var results []CheckResult
 	for _, c := range ws.Checks {
 		ok, output, err := ws.RunCheck(ctx, c)
@@ -1132,7 +1138,7 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 		res := CheckResult{Name: c.Name, Passed: ok}
 		if !ok {
 			body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
-				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run)
+				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + merges
 			recent, at, found, err := d.Journal.CheckTask(c.Name)
 			if err != nil {
 				return results, fmt.Errorf("저널: %w", err)
@@ -1152,6 +1158,24 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 		results = append(results, res)
 	}
 	return results, nil
+}
+
+// recentMerges는 점검 실패 일감 본문 끝에 붙일 최근 병합 목록이다. ScoutMerged가 0이거나 그 기간에 병합이 없으면 빈 글이다.
+// 원인을 판정하지 않고 사람이 볼 후보만 늘어놓는다. 병합은 결말을 아는 창구(GitHub PR)에서만 저널에 남는다.
+func (d Deps) recentMerges() (string, error) {
+	if d.ScoutMerged <= 0 {
+		return "", nil
+	}
+	dg, err := d.Journal.Digest(d.Now().Add(-d.ScoutMerged))
+	if err != nil || len(dg.Merged) == 0 {
+		return "", err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n## 최근 병합한 팩토리 검토 요청\n\n최근 %d일 안에 병합을 확인한 것입니다. 이 실패의 원인인지는 확인하지 않았습니다.\n\n", int(d.ScoutMerged.Hours()/24))
+	for _, e := range dg.Merged {
+		fmt.Fprintf(&b, "- %s %s %s\n", e.TaskID, e.Title, e.URL)
+	}
+	return b.String(), nil
 }
 
 // stop은 흐름을 멈추는 결과를 일감·알림·기억·저널에 남긴다. 알림과 기억이 실패해도 결과는 그대로다.

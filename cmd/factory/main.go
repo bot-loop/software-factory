@@ -119,6 +119,8 @@ type config struct {
 		RevertWatchDays int `yaml:"revert_watch_days"`
 		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
 		ReviewReminderDays int `yaml:"review_reminder_days"`
+		// 0보다 크면 scout가 점검 실패 일감 본문에 이 날수 안에 병합을 확인한 팩토리 검토 요청을 붙인다
+		ScoutMergedDays int `yaml:"scout_merged_days"`
 	} `yaml:"limits"`
 	Record struct {
 		// 0보다 크면 에이전트 단계마다 지시 글을 <상태 폴더>/prompts에 이 바이트까지 남긴다. 0이면 남기지 않는다
@@ -287,6 +289,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("limits.revert_watch_days는 0 이상이어야 합니다 (0이면 되돌림을 보지 않음)")
 	}
 	d.RevertWatch = time.Duration(cfg.Limits.RevertWatchDays) * 24 * time.Hour
+	if cfg.Limits.ScoutMergedDays < 0 {
+		return d, errors.New("limits.scout_merged_days는 0 이상이어야 합니다 (0이면 붙이지 않음)")
+	}
+	d.ScoutMerged = time.Duration(cfg.Limits.ScoutMergedDays) * 24 * time.Hour
 	if cfg.Record.PromptMaxBytes < 0 {
 		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
 	}
