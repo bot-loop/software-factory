@@ -42,6 +42,7 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
       - 절이나 항목이 없으면 범위를 검사하지 않는다. 패턴이 있으면 구현 지시의 규칙에 `- 일감이 정한 고쳐도 되는 경로 밖은 바꾸지 않는다: <패턴>` 한 줄이 들어간다.
       대상 레포 설정의 `max_changed_files`가 0보다 크면 그다음에 바뀐 파일 수를 센다(준비 명령이 다시 쓴 잠금 파일은 뺀다). 상한을 넘으면 다시 시키지 않고 `escalated`(원인 `too_large`).
       그다음에 diff의 추가 줄에서 팩토리가 아는 비밀값(§4)을 글자 그대로 찾는다. 파일 머리는 `diff --git` 뒤 첫 `@@` 전의 `---`, `+++` 줄뿐이고 hunk 안의 줄은 첫 글자로 판정한다(변경 크기, 테스트 변경 셈도 같다). 의존성 갱신으로 올릴 내용이 바뀌면 바뀐 diff로 한 번 더 찾는다. 있으면 `escalated`(원인 `secret_leak`)이고 사유에는 환경변수 이름만 적는다. 다시 시키지 않는다.
+      대상 레포 설정의 `require_tests_for`가 있으면 그다음에 바뀐 파일 중 그 규칙에 맞는 것(테스트 파일과 준비 명령이 다시 쓴 잠금 파일은 뺀다)이 있는데 바뀐 테스트 파일이 없는지 본다(단계 `require_tests`). 없으면 검증하지 않고 테스트를 더하라는 말을 다음 시도의 지시에 넣고 다음 시도로.
    6. 검증 명령을 차례로 실행한다. 통과 여부는 파이프라인이 받은 종료 코드로만 정한다. 실패하면 실패한 명령과 출력 끝부분을 다음 시도의 지시에 넣고 다음 시도로.
       대상 레포 설정의 `verify_rerun`이 참이면 실패한 검증을 새 폴더에서 한 번 더 돌린다(단계 `verify_rerun`). 통과하면 이 시도를 이어 가고 검토 요청 본문에 첫 실행에서 실패한 명령을 적는다. 다시 실패하면 두 번째 실행의 명령과 출력으로 다음 시도로.
    7. 결함 일감이면 재현 확인. 바뀐 테스트 파일만 base의 코드에 얹은 폴더에서 검증 명령을 다시 돌린다. 여기서 검증이 실패해야 통과다(고치기 전에는 실패하고 고친 뒤에는 통과하는 테스트가 있다는 뜻). 바뀐 테스트 파일이 없거나 검증이 통과하면 그 사실을 다음 시도의 지시에 넣고 다음 시도로. 결함 일감은 로컬 md의 `kind: bug`, GitHub의 `bug` 레이블, Jira의 이슈 유형 Bug다. 테스트 파일은 경로로 고른다(`tests/`, `_test.go`, `.test.ts`, `Test.java` 등). 컴파일 실패도 실패로 세므로 테스트가 일감의 증상을 확인하는지는 리뷰어와 사람이 본다.
@@ -132,6 +133,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `verify_exhausted` | `escalated` | 시도 소진, 마지막 시도가 검증에서 짐 |
 | `review_exhausted` | `escalated` | 시도 소진, 마지막 시도가 리뷰에서 짐 |
 | `repro_exhausted` | `escalated` | 시도 소진, 마지막 시도가 결함 재현 확인에서 짐 |
+| `tests_missing` | `escalated` | 시도 소진, 마지막 시도가 `require_tests_for`에 맞는 파일을 바꾸고 테스트를 바꾸지 않음 |
 | `refresh_exhausted` | `escalated` | 시도 소진, 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐 |
 | `timeout` | `escalated` | 시간 상한 |
 | `agent_error` | `failed` | 구현·리뷰 에이전트 명령 실패 |
@@ -139,7 +141,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `usage_limit` | `interrupted` | 사용량 한도 |
 | `error` | `failed` | 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기) |
 
-단계 이름: `accept`, `setup`, `agent`, `verify`, `review`, `push`, `open_cr`, `comment`, `set_review`.
+단계 이름: `accept`, `setup`, `agent`, `require_tests`, `verify`, `review`, `push`, `open_cr`, `comment`, `set_review`.
 
 - 접수할 때 저널에 실행을 먼저 열고 일감을 `in_progress`로 바꾼다.
 - 프로세스가 죽거나 사람이 멈추면 실행은 닫히지 않은 채 남는다. `push` 뒤의 단계에서 오류가 나도 닫지 않는다. 이어 가다 또 실패하면 그 사유를 일감마다 한 번 알린다.
@@ -183,6 +185,8 @@ refresh_setup_on: # 선택. 의존성 선언 파일. 올릴 내용이 이것을 
   - gradle/libs.versions.toml
 verify_baseline: true  # 선택. 에이전트를 부르기 전에 base 그대로 검증 (§2의 4)
 max_changed_files: 20  # 선택. 바꾼 파일 수 상한 (§2의 5)
+require_tests_for:     # 선택. 이 규칙에 맞는 파일을 바꾸면 테스트 파일도 바꿔야 한다 (§2의 5)
+  - src/main/
 ```
 
 `refresh_setup_on`의 규칙은 보호 경로와 같은 방식으로 읽는다. 올릴 내용에서 이 규칙에 맞는 파일이 base와 달라졌으면, 검증 전에 준비 폴더를 **base의 파일에 그 파일들만 얹어** 새로 만들고 준비 명령을 다시 돌린다. 에이전트가 고친 다른 파일(빌드 스크립트 등)은 준비 폴더에 들어가지 않는다. 선언이 지난번 준비 때와 같으면 다시 돌리지 않고, 에이전트가 선언을 되돌리면 base의 것으로 다시 준비한다. 준비 명령이 실패하면 그 출력을 다음 시도의 에이전트에게 준다. 선언 파일이 심볼릭 링크로 올라오면 실행을 `failed`로 닫는다.

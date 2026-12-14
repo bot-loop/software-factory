@@ -381,6 +381,19 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		if halt, leaked := d.secretLeak(attempt, diff); leaked {
 			return halt, nil
 		}
+		if len(ws.RequireTests) > 0 {
+			// 검증 전에 본다. 테스트를 더해야 하는 시도에 검증 시간을 쓰지 않는다.
+			started = d.Now()
+			untested := untestedCode(ws.RequireTests, files, refreshed)
+			d.step(run, attempt, journal.StepRequireTests, started, len(untested) == 0, strings.Join(untested, ", "))
+			if len(untested) > 0 {
+				exhausted = core.CauseTestsMissing
+				reason = "테스트가 따라야 하는 경로(require_tests_for)의 파일을 바꿨지만 바뀐 테스트 파일이 없습니다: " + strings.Join(untested, ", ")
+				feedback = "이 저장소는 다음 파일을 바꾸면 테스트 파일도 함께 바꾸게 한다. 이번 변경에는 바뀐 테스트 파일이 없다: " +
+					strings.Join(untested, ", ") + ". 그 변경을 확인하는 테스트를 더한다."
+				continue
+			}
+		}
 
 		// 의존성 선언을 바꿨으면 검증 전에 그 선언으로 의존성을 다시 받는다. 검증은 네트워크가 닫혀 있다.
 		started = d.Now()
@@ -532,6 +545,16 @@ const (
 	baseCheckFailed = "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다."
 	baseCheckPassed = "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹어도 검증 명령이 통과했습니다. 새 테스트가 이번 변경을 확인하는지 봐 주세요."
 )
+
+// untestedCode는 테스트를 요구하는 규칙에 맞게 바뀐 파일이다. 바뀐 테스트 파일이 하나라도 있으면 빈 값이다.
+// 테스트 파일 자체와 준비 명령이 다시 쓴 잠금 파일은 에이전트가 바꾼 코드로 세지 않는다.
+func untestedCode(patterns, files, refreshed []string) []string {
+	tests := TestFiles(files)
+	if len(tests) > 0 {
+		return nil
+	}
+	return slices.DeleteFunc(workspace.InsidePaths(patterns, files), func(f string) bool { return slices.Contains(refreshed, f) })
+}
 
 // testsWithCode는 바뀐 파일에 테스트 파일과 테스트 아닌 파일이 둘 다 있는지다. 문서만, 테스트만 바꾼 변경은 base에 얹어 볼 것이 없다.
 func testsWithCode(files []string) bool {

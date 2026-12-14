@@ -157,6 +157,7 @@ const (
 	CauseBudget           = "budget"            // 에이전트의 자기 상한이나 실행당 비용 상한
 	CauseBaseBroken       = "base_broken"       // 에이전트를 부르기 전 base에서 검증이 이미 실패함
 	CauseTooLarge         = "too_large"         // 바꾼 파일 수가 대상 레포가 정한 상한을 넘음
+	CauseTestsMissing     = "tests_missing"     // 시도 소진. 마지막 시도가 테스트가 따라야 하는 경로를 바꾸고 테스트를 바꾸지 않음
 )
 
 // RunRecord는 실행 한 번의 결과다. 기억(Memory)에 원본으로 쌓인다.

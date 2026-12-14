@@ -52,6 +52,8 @@ type repoConfig struct {
 	VerifyRerun bool `yaml:"verify_rerun"`
 	// 0보다 크면 에이전트가 바꾼 파일이 이보다 많을 때 다시 시키지 않고 멈춘다
 	MaxChangedFiles int `yaml:"max_changed_files"`
+	// 이 규칙에 맞는 파일을 바꾸면 테스트 파일도 함께 바꿔야 한다. 규칙은 보호 경로와 같다
+	RequireTestsFor []string `yaml:"require_tests_for"`
 }
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
@@ -81,6 +83,8 @@ type Workspace struct {
 	Baseline  bool // 대상 레포 설정의 verify_baseline
 	Rerun     bool // 대상 레포 설정의 verify_rerun
 	MaxFiles  int  // 대상 레포 설정의 max_changed_files. 0이면 세지 않는다
+	// 대상 레포 설정의 require_tests_for. 비어 있으면 테스트를 요구하지 않는다
+	RequireTests []string
 
 	afterSetup string          // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
@@ -148,6 +152,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 	w.refreshOn = cfg.RefreshSetupOn
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
+	w.RequireTests = cfg.RequireTestsFor
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
@@ -432,6 +437,17 @@ func OutsidePaths(patterns, files []string) []string {
 	var out []string
 	for _, f := range files {
 		if !slices.ContainsFunc(patterns, func(rule string) bool { return protects(rule, f) }) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// InsidePaths는 files 중 patterns의 어느 규칙에든 맞는 것을 고른다. 규칙은 보호 경로와 같다.
+func InsidePaths(patterns, files []string) []string {
+	var out []string
+	for _, f := range files {
+		if slices.ContainsFunc(patterns, func(rule string) bool { return protects(rule, f) }) {
 			out = append(out, f)
 		}
 	}
