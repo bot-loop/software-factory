@@ -55,6 +55,7 @@ tracker:
   allowed_authors: [me]   # github에서는 필수
 publisher: {kind: github} # local | github
 notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | webhook
+heartbeat: {url_env: FACTORY_HEARTBEAT}  # 선택. poll 한 바퀴가 끝날 때마다 이 주소(Healthchecks식)로 성공, 오류면 <주소>/fail
 
 sandbox:
   kind: docker            # docker | host (host는 격리 없음)
@@ -76,7 +77,7 @@ second_reviewer:          # 선택. 첫 리뷰어가 승인한 뒤 완료 조건
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
-# memory 실행 기록: 실행마다 runs/<일감>.md에 결과, 일감, 시도 횟수, 검토 요청 주소, 멈춘 사유를 덧붙인다. 재작업 실행은 사람의 수정 요청을, 리뷰가 고칠 점을 낸 시도는 시도마다 그 지적을 함께 남긴다(메모 하나는 2000자까지). 검증 출력은 남기지 않는다. 팩토리가 아는 비밀값(`agent_env`의 값, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, Claude 인증, 웹훅 주소)은 `***`로 가린다. 같은 일감의 다음 실행 문맥에는 기록을 넣되 수정 요청과 리뷰 지적 메모는 뺀다
+# memory 실행 기록: 실행마다 runs/<일감>.md에 결과, 일감, 시도 횟수, 검토 요청 주소, 멈춘 사유를 덧붙인다. 재작업 실행은 사람의 수정 요청을, 리뷰가 고칠 점을 낸 시도는 시도마다 그 지적을 함께 남긴다(메모 하나는 2000자까지). 검증 출력은 남기지 않는다. 팩토리가 아는 비밀값(`agent_env`의 값, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, Claude 인증, 웹훅 주소, 살아 있음 신호 주소)은 `***`로 가린다. 같은 일감의 다음 실행 문맥에는 기록을 넣되 수정 요청과 리뷰 지적 메모는 뺀다
 # memory.max_bytes: 지시에 넣는 문맥의 상한. 넣으면 상한을 넘는 페이지는 그것만 빼고 진행 로그에 이름을 남긴다. 한글은 한 글자가 3바이트다
 # max_in_review: 검토를 기다리는 일감이 이만큼 쌓이면 새 일감을 시작하지 않는다. 안 적으면 제한 없음
 # max_runs_per_day: 오늘(기계 시간대 0시부터) 시작한 실행이 이만큼이면 poll이 새 일감과 재작업을 시작하지 않는다. 이어 가기는 세지 않고 계속한다. 프로젝트마다 따로 센다. 안 적거나 0이면 제한 없음
@@ -178,6 +179,8 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 0 9 * * 1     cd ~/factory-projects && factory -C . digest -since 7d >> digest-cron.log 2>&1
 ```
 
+cron이 아예 돌지 않거나(컴퓨터가 잠듦, 등록이 풀림) `poll`이 매번 오류로 끝나도 `poll.log`를 열기 전에는 모른다. 프로젝트의 `factory.yaml`에 `heartbeat: {url_env: FACTORY_HEARTBEAT}`를 적고 Healthchecks.io 같은 서비스의 ping 주소를 그 환경변수로 주면, `poll` 한 바퀴가 끝날 때마다 성공은 주소 그대로, 오류는 `<주소>/fail`로 GET 한 번을 보낸다. 정해 둔 시간 안에 성공 신호가 없으면 그 서비스가 알린다. 신호를 보내지 못해도 `poll`의 결과는 그대로이고, 다른 `poll`이 돌고 있어 시작하지 못한 `poll`은 보내지 않는다. 한 바퀴가 에이전트 실행만큼 길 수 있으니 유예 시간은 `max_minutes`보다 넉넉히 둔다. 주소는 비밀값으로 다룬다.
+
 #### 프로젝트 폴더 예시
 
 `examples/personal/`은 레포 셋(software-factory, llm-wiki, ontology)을 GitHub 이슈와 PR로 맡기는 `-C` 폴더다. 프로젝트마다 `factory.yaml`이 있고, 한 주 요약을 보낼 곳을 적은 `digest.yaml`과 cron에 붙일 `crontab`이 함께 들어 있다.
@@ -274,7 +277,7 @@ agent:
 
 격리 없는 방식도 명령에 넘기는 환경변수에서 팩토리가 아는 비밀값 이름을 지운다. 이름이 같으면 값의 길이와 상관없이 지우고, 그 밖의 환경변수(`PATH`, `HOME`, `GOCACHE` 등)는 그대로 넘긴다.
 
-- 준비·검증 단계: `GITHUB_TOKEN`, `GH_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`에 적은 이름을 지운다.
+- 준비·검증 단계: `GITHUB_TOKEN`, `GH_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름을 지운다.
 - 에이전트·리뷰어 단계: 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘긴다.
 - git push는 팩토리 프로세스가 직접 하므로 `GITHUB_TOKEN`은 셸에 그대로 둔다.
 - 환경변수 이름만 지운다. host 방식은 파일 시스템과 이 컴퓨터의 로그인 정보(키체인, `gh` 로그인)를 막지 못하고 네트워크도 열려 있다.

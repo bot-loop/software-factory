@@ -160,6 +160,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - 주의 수 `Nw`는 지금부터 N×7일 전이 든 주의 월요일 0시다(0 이상의 정수, 이 컴퓨터의 시간대). 주는 월요일에 시작한다. `4w`는 온 주 넷과 이번 주의 지금까지이고 `0w`는 이번 주 월요일 0시다. 주의 어느 날에 돌려도 같은 월요일이다. 서머타임이 바뀌는 주에도 시각을 세지 않고 달력의 월요일 0시로 정한다. `digest -since`도 같다. ontology 레포의 시각 조건이 같은 표기를 같은 때로 읽는다.
 - `max_tasks_per_poll`은 결과가 난 실행만 센다. 이어 가다 끝내지 못한 실행은 세지 않아서 새 일감을 막지 않는다.
 - `poll`의 순서: 닫히지 않은 실행 이어 가기 → 검토 요청의 결말 확인 → 병합 뒤 되돌림 확인(`limits.revert_watch_days`, GitHub) → 재작업 → 검토 대기 알림 → base 충돌 알림(`publisher.notify_conflicts`, GitHub) → 새 일감. 사용량 한도로 멈춘 `poll`도 base 충돌 알림까지는 돈다.
+- `heartbeat.url_env`를 적으면 `poll` 한 바퀴(`-C`면 프로젝트마다)가 끝날 때 그 환경변수의 주소로 GET 한 번을 보낸다. 오류 없이 끝나면 주소 그대로, 오류로 끝나면 `<주소>/fail`(Healthchecks.io 방식)이다. 요청은 10초 상한이고 다시 보내지 않는다. 보내지 못하면 진행 로그에 한 줄을 쓰고 `poll`의 결과와 종료 코드는 그대로다. 다른 factory가 잠금을 쥐고 있어 시작하지 못한 `poll`은 보내지 않는다. 설정을 읽지 못한 `poll`은 주소를 몰라 보내지 못하므로 받는 쪽의 신호 없음 알림이 잡는다. 환경변수가 비어 있으면 설정 오류다.
   - `push`가 성공한 실행: 저널에 성공으로 남은 단계는 건너뛰고 남은 단계만 한다. 검토 요청 본문은 `push` 단계의 내용에서 읽는다.
   - `push` 전의 실행: `interrupted`로 닫고, 일감이 아직 `in_progress`면 새 실행으로 처음부터 한다.
 - `push` 뒤 단계의 성공을 저널에 적지 못하면 오류다. 적지 못한 단계는 다음에 또 실행되기 때문이다.
@@ -223,7 +224,7 @@ Docker Runner는 명령마다 새 컨테이너를 쓴다.
 
 공통: 호스트 사용자 ID로 실행(루트 아님), `--cap-drop ALL`, `no-new-privileges`, 프로세스 수 상한(메모리·CPU 상한은 `memory`·`cpus`를 적었을 때만), 작업 폴더와 컨테이너용 홈 폴더만 마운트. 호스트의 Docker 소켓은 넘기지 않는다. push와 검토 요청에 쓰는 토큰은 컨테이너에 들어가지 않는다(`agent_env`에 `GITHUB_TOKEN`을 적으면 설정 오류다). `agent_env`에 `ANTHROPIC_API_KEY`와 `CLAUDE_CODE_OAUTH_TOKEN`을 함께 적는 것도 설정 오류다(`claude -p`는 API 키가 있으면 구독 토큰을 쓰지 않는다). `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. 멈출 때는 컨테이너를 직접 끝내고 지운다.
 
-팩토리가 아는 비밀값은 `agent_env`에 적은 이름, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`에 적은 이름의 값 중 8바이트 이상인 것이다. 올릴 내용에 이 값이 들어 있으면 멈추고(§2), 저널(실행과 단계의 사유), 코멘트, 알림, 실행 기록, 진행 로그(표준 오류)에서는 `***`로 가린다. 이진 파일 내용은 보지 않는다.
+팩토리가 아는 비밀값은 `agent_env`에 적은 이름, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름의 값 중 8바이트 이상인 것이다. 올릴 내용에 이 값이 들어 있으면 멈추고(§2), 저널(실행과 단계의 사유), 코멘트, 알림, 실행 기록, 진행 로그(표준 오류)에서는 `***`로 가린다. 이진 파일 내용은 보지 않는다.
 
 호스트 Runner(격리 없음)는 이 프로세스의 환경변수를 모든 단계에 그대로 넘긴다. 에이전트나 리뷰어 명령이 `claude`인데 `ANTHROPIC_API_KEY`가 있으면 `doctor`가 `알림` 줄로 알린다(`claude -p`는 API 키가 있으면 이 컴퓨터에 로그인된 구독을 쓰지 않는다). 키로 돌리는 것도 정상 쓰임이고 로그인된 구독이 있는지는 팩토리가 알 수 없어서, 이 알림은 `doctor`의 실패로 세지 않는다. 환경변수는 있는지만 보고 값은 출력하지 않는다. `run`과 `poll`은 알리지 않는다.
 

@@ -70,7 +70,11 @@ type config struct {
 		NotifyConflicts bool `yaml:"notify_conflicts"`
 	} `yaml:"publisher"`
 	Notifier notifierConfig `yaml:"notifier"`
-	Sandbox  struct {
+	// poll 한 바퀴가 끝날 때마다 이 환경변수에 든 Healthchecks식 주소로 성공(주소 그대로)이나 실패(<주소>/fail)를 알린다
+	Heartbeat struct {
+		URLEnv string `yaml:"url_env"`
+	} `yaml:"heartbeat"`
+	Sandbox struct {
 		Kind         string   `yaml:"kind"` // docker | host (host는 격리 없음)
 		Image        string   `yaml:"image"`
 		Memory       string   `yaml:"memory"`
@@ -149,12 +153,14 @@ const (
 // 이보다 짧은 비밀값은 비밀값 검사와 가림에서 뺀다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
 const minSecretBytes = 8
 
-// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값): 에이전트에 넘기는 값, GitHub·Jira 토큰, Claude 인증, 웹훅 주소.
+// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값): 에이전트에 넘기는 값, GitHub·Jira 토큰, Claude 인증, 웹훅 주소, 살아 있음 신호 주소.
 // 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
 func secrets(cfg config) map[string]string {
 	names := append([]string{tokenEnv, jiraTokenEnv, apiKeyEnv, oauthTokenEnv}, cfg.Sandbox.AgentEnv...)
-	if cfg.Notifier.URLEnv != "" {
-		names = append(names, cfg.Notifier.URLEnv)
+	for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
+		if name != "" {
+			names = append(names, name)
+		}
 	}
 	out := map[string]string{}
 	for _, name := range names {
@@ -337,8 +343,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		}
 		// secrets가 보는 이름(agent_env는 여기서 늘 비어 있다)에 gh CLI가 읽는 GH_TOKEN을 더해 자식 프로세스에서 지운다.
 		drop := []string{tokenEnv, "GH_TOKEN", jiraTokenEnv, apiKeyEnv, oauthTokenEnv}
-		if cfg.Notifier.URLEnv != "" {
-			drop = append(drop, cfg.Notifier.URLEnv)
+		for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
+			if name != "" {
+				drop = append(drop, name)
+			}
 		}
 		d.Runner = runner.Host{Drop: drop, AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
 	default:
@@ -417,6 +425,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, err
 	}
 	d.Notifier = notifier
+	if cfg.Heartbeat.URLEnv != "" && os.Getenv(cfg.Heartbeat.URLEnv) == "" {
+		return d, fmt.Errorf("heartbeat.url_env에 적은 환경변수 %s가 비어 있습니다", cfg.Heartbeat.URLEnv)
+	}
 
 	if len(cfg.Agent.Command) == 0 {
 		return d, errors.New("agent.command가 필요합니다")
@@ -699,9 +710,20 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 	if err != nil {
 		return err
 	}
+	cmd := args[0]
+	if cmd == "poll" && cfg.Heartbeat.URLEnv != "" {
+		// 저널 닫기보다 먼저 걸어 두어 닫기 오류까지 보고 보낸다.
+		defer func() {
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				return // 다른 factory가 돌고 있다. 그 poll이 끝날 때 보낸다
+			}
+			if hbErr := sendHeartbeat(ctx, os.Getenv(cfg.Heartbeat.URLEnv), err != nil); hbErr != nil {
+				deps.Logf("%v", hbErr)
+			}
+		}()
+	}
 	j := deps.Journal
 	defer func() { err = errors.Join(err, j.Close()) }()
-	cmd := args[0]
 	if cmd == "run" || cmd == "poll" {
 		// docker run -e 이름은 값이 없어도 오류 없이 컨테이너를 띄운다.
 		for _, name := range cfg.Sandbox.AgentEnv {
