@@ -177,6 +177,24 @@ func secrets(cfg config) map[string]string {
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
 const defaultMaxDuration = time.Hour
 
+// sandbox.memory·sandbox.cpus를 적지 않았을 때 Docker 컨테이너에 거는 상한. "0"을 적으면 걸지 않는다.
+const (
+	defaultMemory = "4g"
+	defaultCPUs   = "2"
+)
+
+// resourceLimit은 설정의 자원 상한 값을 docker run에 넘길 값으로 바꾼다. 비었으면 fallback, "0"이면 빈 값(상한 없음)이다.
+func resourceLimit(value, fallback string) string {
+	switch value {
+	case "":
+		return fallback
+	case "0":
+		return ""
+	default:
+		return value
+	}
+}
+
 // agent.retry_delay_seconds를 적지 않았을 때 일시 오류 뒤 다시 부르기까지 기다리는 시간.
 const defaultRetryDelay = time.Minute
 
@@ -339,9 +357,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, fmt.Errorf("sandbox.agent_env에 %s와 %s을 함께 넣을 수 없습니다 (claude -p는 API 키가 있으면 구독 토큰을 두고 API 키로 과금합니다)", apiKeyEnv, oauthTokenEnv)
 		}
 		d.Runner = runner.Docker{
-			Logf:  d.Logf,
-			Owner: fmt.Sprintf("%x", sha256.Sum256([]byte(stateDir(cfg, root))))[:16],
-			Image: cfg.Sandbox.Image, Memory: cfg.Sandbox.Memory, CPUs: cfg.Sandbox.CPUs,
+			Logf:   d.Logf,
+			Owner:  fmt.Sprintf("%x", sha256.Sum256([]byte(stateDir(cfg, root))))[:16],
+			Image:  cfg.Sandbox.Image,
+			Memory: resourceLimit(cfg.Sandbox.Memory, defaultMemory), CPUs: resourceLimit(cfg.Sandbox.CPUs, defaultCPUs),
 			AgentNetwork: cfg.Sandbox.AgentNetwork, AgentEnv: cfg.Sandbox.AgentEnv,
 			AgentAllow: cfg.Sandbox.AgentAllow, ProxyImage: cfg.Sandbox.ProxyImage,
 		}

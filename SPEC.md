@@ -226,7 +226,7 @@ Docker Runner는 명령마다 새 컨테이너를 쓴다.
 | 에이전트 | 기본 닫힘. `agent_allow`면 적은 호스트의 443 포트로만, `agent_network: true`면 전부 열림 | `agent_env`에 적은 이름만 |
 | 검증 | 닫힘 | 없음 |
 
-공통: 호스트 사용자 ID로 실행(루트 아님), `--cap-drop ALL`, `no-new-privileges`, 프로세스 수 상한(메모리·CPU 상한은 `memory`·`cpus`를 적었을 때만), 작업 폴더와 컨테이너용 홈 폴더만 마운트. 호스트의 Docker 소켓은 넘기지 않는다. push와 검토 요청에 쓰는 토큰은 컨테이너에 들어가지 않는다(`agent_env`에 `GITHUB_TOKEN`을 적으면 설정 오류다). `agent_env`에 `ANTHROPIC_API_KEY`와 `CLAUDE_CODE_OAUTH_TOKEN`을 함께 적는 것도 설정 오류다(`claude -p`는 API 키가 있으면 구독 토큰을 쓰지 않는다). `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. 멈출 때는 컨테이너를 직접 끝내고 지운다.
+공통: 호스트 사용자 ID로 실행(루트 아님), `--cap-drop ALL`, `no-new-privileges`, 프로세스 수 상한, 메모리·CPU 상한(`memory`·`cpus`. 적지 않으면 `4g`·`2`, `"0"`을 적으면 걸지 않는다), 작업 폴더와 컨테이너용 홈 폴더만 마운트. 호스트의 Docker 소켓은 넘기지 않는다. push와 검토 요청에 쓰는 토큰은 컨테이너에 들어가지 않는다(`agent_env`에 `GITHUB_TOKEN`을 적으면 설정 오류다). `agent_env`에 `ANTHROPIC_API_KEY`와 `CLAUDE_CODE_OAUTH_TOKEN`을 함께 적는 것도 설정 오류다(`claude -p`는 API 키가 있으면 구독 토큰을 쓰지 않는다). `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. 멈출 때는 컨테이너를 직접 끝내고 지운다.
 
 팩토리가 아는 비밀값은 `agent_env`에 적은 이름, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름의 값 중 8바이트 이상인 것이다. 올릴 내용에 이 값이 들어 있으면 멈추고(§2), 저널(실행과 단계의 사유), 코멘트, 알림, 실행 기록, 진행 로그(표준 오류)에서는 `***`로 가린다. 이진 파일 내용은 보지 않는다.
 

@@ -60,8 +60,8 @@ heartbeat: {url_env: FACTORY_HEARTBEAT}  # 선택. poll 한 바퀴가 끝날 때
 sandbox:
   kind: docker            # docker | host (host는 격리 없음)
   image: factory-agent    # 에이전트 명령과 빌드 도구가 든 이미지 (아래 「이미지」)
-  memory: 4g
-  cpus: "2"
+  memory: 4g             # 안 적으면 4g, "0"이면 상한 없음 (준비·에이전트·검증 컨테이너 공통)
+  cpus: "2"              # 안 적으면 2, "0"이면 상한 없음
   agent_allow: [api.anthropic.com]   # 에이전트는 이 호스트로만 나간다
   proxy_image: factory-proxy
   agent_env: [ANTHROPIC_API_KEY]
