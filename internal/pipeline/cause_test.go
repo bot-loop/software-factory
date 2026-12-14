@@ -76,6 +76,10 @@ func TestRun_RecordsCause(t *testing.T) {
 		{"에이전트 오류", func(t *testing.T, d *Deps, f *fakes) {
 			d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) { return "", os.ErrPermission })
 		}, core.CauseAgentError, true},
+		{"변경 파일 수 상한", func(t *testing.T, d *Deps, f *fakes) {
+			commitConfig(t, f.origin, "max_changed_files: 1\nverify:\n  - test -f hello.txt\n", "")
+			d.Agent = filesAgent(f, map[string]string{"hello.txt": "ok\n", "a.txt": "a\n"})
+		}, core.CauseTooLarge, false},
 		{"준비 명령 실패", func(t *testing.T, d *Deps, f *fakes) {
 			commitConfig(t, f.origin, "setup:\n  - \"false\"\nverify:\n  - test -f hello.txt\n", "")
 			d.Agent = writer(f, "ok\n")
@@ -145,7 +149,7 @@ func TestRun_RecordsCause(t *testing.T) {
 	for _, c := range cases {
 		seen[c.want] = true
 	}
-	if all := coreCauses(t); len(all) != 18 || !maps.Equal(seen, all) {
+	if all := coreCauses(t); len(all) != 19 || !maps.Equal(seen, all) {
 		t.Errorf("표가 본 원인 %v, core의 원인 %v", seen, all)
 	}
 	for _, c := range cases {

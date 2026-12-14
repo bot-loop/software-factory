@@ -50,6 +50,8 @@ type repoConfig struct {
 	VerifyBaseline bool `yaml:"verify_baseline"`
 	// 참이면 검증이 실패했을 때 같은 시도에서 한 번 더 돌린다
 	VerifyRerun bool `yaml:"verify_rerun"`
+	// 0보다 크면 에이전트가 바꾼 파일이 이보다 많을 때 다시 시키지 않고 멈춘다
+	MaxChangedFiles int `yaml:"max_changed_files"`
 }
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
@@ -78,6 +80,7 @@ type Workspace struct {
 	Runner    runner.Runner
 	Baseline  bool // 대상 레포 설정의 verify_baseline
 	Rerun     bool // 대상 레포 설정의 verify_rerun
+	MaxFiles  int  // 대상 레포 설정의 max_changed_files. 0이면 세지 않는다
 
 	afterSetup string          // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
@@ -144,7 +147,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 	w.refreshOn = cfg.RefreshSetupOn
-	w.Baseline, w.Rerun = cfg.VerifyBaseline, cfg.VerifyRerun
+	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
@@ -191,6 +194,9 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	}
 	if len(cfg.Verify) == 0 {
 		return cfg, fmt.Errorf("%w: %s의 verify가 비어 있습니다", ErrConfig, ConfigPath)
+	}
+	if cfg.MaxChangedFiles < 0 {
+		return cfg, fmt.Errorf("%w: %s의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)", ErrConfig, ConfigPath)
 	}
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {
