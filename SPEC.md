@@ -51,7 +51,7 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
       두 번째 리뷰어(`second_reviewer`)가 있으면 첫 리뷰어가 승인한 뒤에 부른다(단계 `review2`). 판정 처리는 첫 리뷰어와 같고 시도를 다 쓰면 원인은 `review_exhausted`다.
    9. 통과하면 반복을 끝낸다.
 6. 시도를 다 쓰면 `escalated`. 시간 상한(`max_minutes`, 적지 않으면 60분)을 넘겨도 `escalated`. 사람이 멈춰서(Ctrl-C, SIGTERM, SIGHUP) 죽은 명령은 실패로 보지 않고 실행을 열어 둔다(§3). 멈춘 뒤에는 구현 단계가 어떤 결과를 내도 실행을 열어 둔다.
-7. **올리기**: 3단계에서 모은 변경(검증·리뷰한 바로 그 내용)을 커밋해 `factory/<일감 ID>` 브랜치로 push → 검토 요청 열기 → 일감에 주소 코멘트 → 상태 `review` → 알림·기록 → `published`.
+7. **올리기**: 올릴 내용(재작업은 base 기준 전체)에 의존성 선언이나 잠금 파일(경로의 마지막 이름이 `go.mod`, `go.sum`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `Pipfile`, `Pipfile.lock`, `Cargo.toml`, `Cargo.lock`, `Gemfile`, `Gemfile.lock`, `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, `pom.xml`)이 있으면 검토 요청 본문 맨 앞에 `## 의존성 변경` 절(경고 한 줄과 경로 목록)을 둔다. 막지 않는다. 3단계에서 모은 변경(검증·리뷰한 바로 그 내용)을 커밋해 `factory/<일감 ID>` 브랜치로 push → 검토 요청 열기 → 일감에 주소 코멘트 → 상태 `review` → 알림·기록 → `published`.
 
 접수 뒤 멈춘 결과(`blocked`, `no_change`, `escalated`, `failed`)에서 일감 상태는 `in_progress`로 남는다. 사람이 사유를 보고 `ready`로 되돌려야 다시 시작한다.
 

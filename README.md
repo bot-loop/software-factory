@@ -372,6 +372,8 @@ kind: bug          # 선택. 결함을 고치는 일감
 
 검토 요청 본문에는 `테스트 변경:` 줄 다음에 `변경 크기: 파일 N개, 추가 A줄, 삭제 D줄 (테스트 파일 추가 a줄, 삭제 d줄)`이 붙는다. diff 글자로 세고(재작업은 base 기준 전체 변경), 이진 파일은 줄 0, 잠금 파일도 그대로 센다. 크기로 막거나 다시 시키지는 않는다.
 
+올릴 내용(재작업은 base 기준 전체)에 의존성 선언이나 잠금 파일이 있으면 본문이 `## 의존성 변경` 절로 시작한다. `의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.` 한 줄 뒤에 그 경로를 이름 순으로 늘어놓는다. 파일은 경로의 마지막 이름으로 고른다: `go.mod`, `go.sum`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `Pipfile`, `Pipfile.lock`, `Cargo.toml`, `Cargo.lock`, `Gemfile`, `Gemfile.lock`, `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, `pom.xml`. 준비 명령이 다시 쓴 잠금 파일과 지운 파일도 든다. 경로만 적고 바뀐 줄은 싣지 않으며 막지도 않는다. 잠금 파일 안의 바뀐 주소는 사람이 diff에서 본다.
+
 ## 상태 폴더
 
 `factory.yaml` 옆 `.factory/`에 저널(`journal.db`), 잠금, 작업 폴더가 생긴다. 저널은 SQLite 파일이라 `sqlite3 .factory/journal.db 'select * from steps'`로 볼 수 있다.

@@ -568,7 +568,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				continue
 			}
 		}
-		body := d.changeBody(task, attempt, tests, DiffSize(diff))
+		body := dependencyNote(files) + d.changeBody(task, attempt, tests, DiffSize(diff))
 		if baseNote != "" {
 			body += "\n\n" + baseNote
 		}
