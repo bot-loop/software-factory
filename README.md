@@ -70,6 +70,8 @@ agent:
 reviewer:
   command: ["claude", "-p"]
   criteria: true          # 선택. 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
+second_reviewer:          # 선택. 첫 리뷰어가 승인한 뒤 완료 조건 밖의 결함만 보는 리뷰어
+  command: ["claude", "-p", "--model", "<다른 모델>"]
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
@@ -86,6 +88,8 @@ record: {prompt_max_bytes: 65536}
 ```
 
 `reviewer.criteria: true`면 리뷰 지시에 완료 조건 항목을 `1. <항목>` 번호 목록으로 넣고 답의 JSON에 같은 순서의 `"criteria": [true, false, ...]`를 받는다. 거짓인 항목이 있으면 판정이 approve여도 `완료 조건 2번을 충족하지 못했습니다: <항목>`을 고칠 점 앞에 넣어 다음 시도로 넘기고, 길이가 항목 수와 다르면 판정을 읽지 못한 것(`failed`, 원인 `review_unreadable`)으로 본다. 항목은 접수 관문(`## 완료 조건`)과 같은 규칙으로 읽는다. 적지 않으면 리뷰 지시와 판정 읽기가 전과 같다.
+
+`second_reviewer.command`를 적으면 첫 리뷰어가 승인한 시도마다 그 명령을 한 번 더 부른다(저널 `review2` 단계). 받는 자료(일감, diff, 검증 출력, 테스트 변경 집계)와 답의 모양은 첫 리뷰어와 같고, 지시는 완료 조건 밖의 결함(입력 경계, 오류 처리, 자원 정리)만 고칠 점으로 삼는다. 첫 리뷰어의 답은 주지 않는다. 고칠 점이 나오면 첫 리뷰어와 같이 다음 시도로 넘기고, 판정을 읽지 못하면 `failed`다. 관점을 나눈 근거가 모델을 바꾼 근거보다 낫다는 조사(#103)에 따라 관점은 지시에 고정하고 모델은 명령으로 고른다. `reviewer.command` 없이 적으면 설정 오류다. `stats`의 리뷰 승인율은 첫 리뷰(`review`)만 센다.
 
 에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
 

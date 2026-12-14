@@ -22,6 +22,7 @@ const (
 	StepVerify       = "verify"
 	StepVerifyRerun  = "verify_rerun" // 검증이 실패해 같은 시도에서 한 번 더 돌린 것. ok면 다시 돌려 통과
 	StepReview       = "review"
+	StepReview2      = "review2"       // 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한 것
 	StepRepro        = "repro"         // 결함 일감에서 바뀐 테스트가 고치기 전 코드에서 실패하는지. ok면 실패함(재현됨)
 	StepRequireTests = "require_tests" // 테스트가 따라야 하는 경로를 바꾼 시도에 바뀐 테스트 파일이 있는지. ok면 있거나 그 경로를 바꾸지 않음
 	StepPush         = "push"          // Detail은 검토 요청 본문

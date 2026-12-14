@@ -35,6 +35,8 @@ type Deps struct {
 	Notifier  core.Notifier
 	Agent     core.Agent
 	Reviewer  core.Agent // nil이면 리뷰 단계를 건너뛴다
+	// SecondReviewer가 있으면 Reviewer가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 한 번 더 리뷰한다
+	SecondReviewer core.Agent
 	// ReviewCriteria가 참이면 리뷰어에게 완료 조건 항목마다 충족 여부를 받는다
 	ReviewCriteria bool
 	Memory         core.Memory // nil이면 문맥 없이 돈다
@@ -487,26 +489,38 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			testNote += "\n" + baseNote
 		}
 		if d.Reviewer != nil {
-			started = d.Now()
 			var criteria []string
 			if d.ReviewCriteria {
 				criteria = Criteria(task.Body)
 			}
-			prompt := ReviewPrompt(task, diff, tail(output, outputTail), testNote, criteria)
-			raw, err := d.Reviewer.Run(ctx, ws.Scratch, prompt)
-			answer := agent.Parse(raw)
-			if err != nil {
-				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), prompt, answer)
-				return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("리뷰 에이전트: %w", err)
+			verifyTail := tail(output, outputTail)
+			passes := []reviewPass{{journal.StepReview, d.Reviewer, ReviewPrompt(task, diff, verifyTail, testNote, criteria), criteria}}
+			if d.SecondReviewer != nil {
+				// 첫 리뷰어가 승인한 뒤에만 돈다. 첫 리뷰어의 답은 주지 않는다.
+				passes = append(passes, reviewPass{journal.StepReview2, d.SecondReviewer, SecondReviewPrompt(task, diff, verifyTail, testNote), nil})
 			}
-			review, err := ParseReviewCriteria(answer.Text, criteria)
-			if err != nil {
-				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), prompt, answer)
-				return work{attempts: attempt, cause: core.CauseReviewUnreadable}, err
+			issues := ""
+			for _, p := range passes {
+				started = d.Now()
+				raw, err := p.agent.Run(ctx, ws.Scratch, p.prompt)
+				answer := agent.Parse(raw)
+				if err != nil {
+					d.agentStep(run, attempt, p.step, started, false, err.Error(), p.prompt, answer)
+					return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("리뷰 에이전트: %w", err)
+				}
+				review, err := ParseReviewCriteria(answer.Text, p.criteria)
+				if err != nil {
+					d.agentStep(run, attempt, p.step, started, false, err.Error(), p.prompt, answer)
+					return work{attempts: attempt, cause: core.CauseReviewUnreadable}, err
+				}
+				joined := strings.Join(review.Issues, "\n- ")
+				d.agentStep(run, attempt, p.step, started, review.Verdict == VerdictApprove, joined, p.prompt, answer)
+				if review.Verdict == VerdictRequestChanges {
+					issues = joined
+					break
+				}
 			}
-			issues := strings.Join(review.Issues, "\n- ")
-			d.agentStep(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues, prompt, answer)
-			if review.Verdict == VerdictRequestChanges {
+			if issues != "" {
 				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), "- "+issues))
 				exhausted = core.CauseReviewExhausted
 				reason = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues
@@ -530,6 +544,14 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, exhausted, headEscalate, detail), nil
+}
+
+// reviewPass는 리뷰 한 번이다. 첫 리뷰어와 두 번째 리뷰어가 같은 길로 돈다.
+type reviewPass struct {
+	step     string
+	agent    core.Agent
+	prompt   string
+	criteria []string // 항목별 판정을 받을 완료 조건 항목. 없으면 판정만 읽는다
 }
 
 // secretLeak은 diff의 추가 줄에 비밀값이 들었으면 멈출 결과다. 에이전트가 바꾼 diff와 의존성 갱신으로 바뀐 diff를 모두 본다.

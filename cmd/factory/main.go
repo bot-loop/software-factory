@@ -95,6 +95,10 @@ type config struct {
 		// 참이면 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
 		Criteria bool `yaml:"criteria"`
 	} `yaml:"reviewer"`
+	// 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한다
+	SecondReviewer struct {
+		Command []string `yaml:"command"`
+	} `yaml:"second_reviewer"`
 	Memory struct {
 		Dir      string `yaml:"dir"`
 		MaxBytes int    `yaml:"max_bytes"`
@@ -430,6 +434,12 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("reviewer.criteria를 쓰려면 reviewer.command가 필요합니다")
 	}
 	d.ReviewCriteria = cfg.Reviewer.Criteria
+	if len(cfg.SecondReviewer.Command) > 0 {
+		if d.Reviewer == nil {
+			return d, errors.New("second_reviewer를 쓰려면 reviewer.command가 필요합니다 (첫 리뷰어가 승인한 뒤에 돕니다)")
+		}
+		d.SecondReviewer = command(cfg.SecondReviewer.Command)
+	}
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}

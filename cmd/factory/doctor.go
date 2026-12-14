@@ -64,7 +64,7 @@ func hostAPIKeyNotice(cfg config) string {
 	if cfg.Sandbox.Kind != "host" || os.Getenv(apiKeyEnv) == "" {
 		return ""
 	}
-	for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command} {
+	for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
 		if len(argv) > 0 && filepath.Base(argv[0]) == "claude" {
 			return fmt.Sprintf("알림\t환경변수 %s\t값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)", apiKeyEnv)
 		}
@@ -117,7 +117,7 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 
 	if canRun {
 		seen := map[string]bool{}
-		for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command} {
+		for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
 			if len(argv) == 0 || seen[argv[0]] {
 				continue
 			}
