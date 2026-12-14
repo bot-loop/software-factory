@@ -71,7 +71,7 @@ var DefaultProtected = []string{".github/", ".claude/", ConfigPath, "AGENTS.md",
 type Workspace struct {
 	Clean     string
 	Tree      string
-	Scratch   string // 빈 폴더. 리뷰어는 여기서 돌아 지시에 담긴 것만 본다
+	Scratch   string // 리뷰어가 도는 폴더. 리뷰마다 EmptyScratch로 비워 지시에 담긴 것만 보게 한다
 	Branch    string
 	Base      string
 	BaseSHA   string // 작업 폴더를 만들 때의 origin/<Base> 커밋
@@ -408,6 +408,15 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 		return "", nil, false, err
 	}
 	return diff, files, staged != "", nil
+}
+
+// EmptyScratch는 리뷰어가 돌 폴더(Scratch)를 비우고 그 경로를 돌려준다. 리뷰 한 번마다 부른다.
+// 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일을 다음 리뷰어가 보지 않게 한다.
+func (w *Workspace) EmptyScratch() (string, error) {
+	if err := RemoveAll(w.Scratch); err != nil {
+		return "", err
+	}
+	return w.Scratch, os.MkdirAll(w.Scratch, 0o755)
 }
 
 // Kept는 Collect가 스테이징한 변경에서 지우지 않은(더하거나 고친) 파일이다. 이름을 바꾼 파일은 새 이름만 들어간다.

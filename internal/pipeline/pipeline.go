@@ -519,8 +519,12 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			}
 			issues, rejected := "", false
 			for _, p := range passes {
+				scratch, err := ws.EmptyScratch()
+				if err != nil {
+					return work{attempts: attempt}, err
+				}
 				started = d.Now()
-				raw, err := p.agent.Run(ctx, ws.Scratch, p.prompt)
+				raw, err := p.agent.Run(ctx, scratch, p.prompt)
 				answer := agent.Parse(raw)
 				if err != nil {
 					d.agentStep(run, attempt, p.step, started, false, err.Error(), p.prompt, answer)

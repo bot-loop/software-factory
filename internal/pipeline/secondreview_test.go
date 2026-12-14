@@ -2,6 +2,9 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -136,5 +139,33 @@ func TestParseReview_DropsBlankIssues(t *testing.T) {
 	// 지적 목록이 아예 비면 지금처럼 읽지 못한 것이다 (testdata/golden.json).
 	if _, err := ParseReview(`{"verdict":"request_changes","issues":[]}`); err == nil {
 		t.Error("빈 지적 목록의 request_changes를 읽음")
+	}
+}
+
+// 리뷰어마다 빈 폴더에서 돈다. 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일을 보지 않는다.
+func TestRun_EachReviewGetsEmptyFolder(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.Agent = writer(f, "ok\n", "ok\n")
+	var seen []int
+	leave := func(answers ...string) core.Agent {
+		n := 0
+		return core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				return "", err
+			}
+			seen = append(seen, len(entries))
+			n++
+			return answers[min(n, len(answers))-1], os.WriteFile(filepath.Join(dir, fmt.Sprintf("note-%d.txt", len(seen))), []byte("의견"), 0o644)
+		})
+	}
+	d.Reviewer = leave(approveJSON)
+	d.SecondReviewer = leave(edgeJSON, approveJSON)
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if !slices.Equal(seen, []int{0, 0, 0, 0}) {
+		t.Errorf("리뷰어마다 본 폴더의 파일 수 = %v, 모두 0이어야 함", seen)
 	}
 }
