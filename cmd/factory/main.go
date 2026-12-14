@@ -89,6 +89,8 @@ type config struct {
 		Retries           int      `yaml:"retries"`
 		RetryDelaySeconds int      `yaml:"retry_delay_seconds"`
 		TransientPatterns []string `yaml:"transient_patterns"`
+		// 참이면 에이전트가 완료 조건만으로 정할 수 없는 선택을 FACTORY_QUESTION으로 묻고 멈출 수 있다
+		AskQuestions bool `yaml:"ask_questions"`
 	} `yaml:"agent"`
 	Reviewer struct {
 		Command []string `yaml:"command"`
@@ -428,6 +430,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			Retries: cfg.Agent.Retries, RetryDelay: delay, TransientPatterns: transient, Logf: d.Logf}
 	}
 	d.Agent = command(cfg.Agent.Command)
+	d.AskQuestions = cfg.Agent.AskQuestions
 	if len(cfg.Reviewer.Command) > 0 {
 		d.Reviewer = command(cfg.Reviewer.Command)
 	} else if cfg.Reviewer.Criteria {

@@ -67,6 +67,7 @@ sandbox:
 
 agent:
   command: ["claude", "-p", "--dangerously-skip-permissions"]  # 권한 확인을 끈다. 컨테이너 안이라서 쓴다
+  ask_questions: true     # 선택. 완료 조건만으로 정할 수 없는 선택이 있으면 질문을 남기고 멈추게 한다
 reviewer:
   command: ["claude", "-p"]
   criteria: true          # 선택. 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
@@ -347,6 +348,8 @@ kind: bug          # 선택. 결함을 고치는 일감
 
 - 비밀번호가 틀리면 401과 `invalid_credentials`를 돌려준다
 ```
+
+`agent.ask_questions: true`면 구현 지시 규칙에 한 줄이 더해진다. 완료 조건만으로 정할 수 없고 되돌리기 어려운 선택이 있으면 파일을 바꾸지 말고 줄마다 `FACTORY_QUESTION: <질문>`을 적으라는 것이다. 답에 그 줄이 있으면 `blocked`(원인 `question`)로 멈추고 일감 코멘트에 `질문` 머리말과 질문 목록을 남긴다. 사람이 일감 글에 답을 적고 `ready`로 되돌리면 처음부터 다시 한다. `FACTORY_BLOCKED:`가 함께 있으면 그쪽이 먼저다. 재작업에서는 쓰지 않는다. 모델이 모호한 일감을 잘 알아채지 못한다는 조사 결과(#104)가 있어 켜도 질문이 드물 수 있다. 적지 않으면 지시도 판정도 전과 같다.
 
 `kind: bug`(GitHub에서는 `bug` 레이블, Jira에서는 이슈 유형 Bug)인 일감은 고치는 것만으로 올라가지 않는다. 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 돌렸을 때 실패해야 한다. 테스트 없이 고쳤거나 고치기 전에도 통과하는 테스트면 다시 시킨다.
 

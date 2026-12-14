@@ -135,13 +135,31 @@ func BlockedReason(answer string) (string, bool) {
 	return "", false
 }
 
+// QuestionMarker는 에이전트가 완료 조건만으로 정할 수 없는 선택을 사람에게 묻고 멈출 때 쓰는 표시다 (agent.ask_questions).
+const QuestionMarker = "FACTORY_QUESTION:"
+
+// Questions는 에이전트 답에서 줄 맨 앞(공백 제외)의 질문 표시를 모두 읽는다. 표시 뒤가 빈 줄은 뺀다.
+func Questions(answer string) []string {
+	var out []string
+	for _, line := range strings.Split(answer, "\n") {
+		if q, ok := strings.CutPrefix(strings.TrimSpace(line), QuestionMarker); ok && strings.TrimSpace(q) != "" {
+			out = append(out, strings.TrimSpace(q))
+		}
+	}
+	return out
+}
+
 // ImplementPrompt는 구현 지시다. memo는 기억에서 고른 문맥, human은 사람이 검토 요청에 남긴 지적(재작업일 때),
-// feedback은 지난 시도의 실패 사유, protected는 바꾸면 안 되는 경로다.
+// feedback은 지난 시도의 실패 사유, protected는 바꾸면 안 되는 경로다. ask면 질문을 남기고 멈추는 규칙을 넣는다.
 // 일감 글, 문맥, 사람의 지적은 지시가 아니라 자료로 구분해 넣는다.
-func ImplementPrompt(t core.Task, memo, human, feedback string, protected []string) string {
+func ImplementPrompt(t core.Task, memo, human, feedback string, protected []string, ask bool) string {
 	scope := ""
 	if allowed := AllowedPaths(t.Body); len(allowed) > 0 {
 		scope = "- 일감이 정한 고쳐도 되는 경로 밖은 바꾸지 않는다: " + strings.Join(allowed, ", ") + "\n"
+	}
+	if ask {
+		scope += "- 완료 조건만으로 정할 수 없고 나중에 되돌리기 어려운 선택이 있으면 파일을 바꾸지 말고 답에 줄마다 `" + QuestionMarker +
+			" <질문>`을 적고 끝낸다. 질문은 세 개까지이고 답이 하나로 정해지게 구체적으로 쓴다.\n"
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# 작업 %s\n\n"+

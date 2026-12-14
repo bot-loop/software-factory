@@ -37,6 +37,8 @@ type Deps struct {
 	Reviewer  core.Agent // nil이면 리뷰 단계를 건너뛴다
 	// SecondReviewer가 있으면 Reviewer가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 한 번 더 리뷰한다
 	SecondReviewer core.Agent
+	// AskQuestions가 참이면 구현 에이전트가 완료 조건만으로 정할 수 없는 선택을 질문으로 남기고 멈출 수 있다. 재작업에는 쓰지 않는다
+	AskQuestions bool
 	// ReviewCriteria가 참이면 리뷰어에게 완료 조건 항목마다 충족 여부를 받는다
 	ReviewCriteria bool
 	Memory         core.Memory // nil이면 문맥 없이 돈다
@@ -93,6 +95,7 @@ const (
 	headWaiting  = "대기"
 	headEscalate = "사람 확인 필요"
 	headBlocked  = "요구사항 확인 필요"
+	headQuestion = "질문"
 	headFailed   = "실패"
 )
 
@@ -345,7 +348,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		d.Logf("%s 구현 %d/%d", task.ID, attempt, d.MaxAttempts)
 		started := d.Now()
-		prompt := ImplementPrompt(task, memo, human, feedback, ws.Protected)
+		ask := d.AskQuestions && human == "" // 재작업은 사람이 이미 지적을 남긴 실행이라 묻지 않는다
+		prompt := ImplementPrompt(task, memo, human, feedback, ws.Protected, ask)
 		raw, err := d.Agent.Run(ctx, ws.Tree, prompt)
 		answer := agent.Parse(raw)
 		if err != nil {
@@ -355,6 +359,10 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		d.agentStep(run, attempt, journal.StepAgent, started, true, "", prompt, answer)
 		if reason, blocked := BlockedReason(answer.Text); blocked {
 			return halted(attempt, core.OutcomeBlocked, core.CauseBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil
+		}
+		if questions := Questions(answer.Text); ask && len(questions) > 0 {
+			detail := "에이전트가 답이 필요한 질문을 남겼습니다. 일감 글에 답을 적고 ready로 되돌려 주세요.\n- " + strings.Join(questions, "\n- ")
+			return halted(attempt, core.OutcomeBlocked, core.CauseQuestion, headQuestion, detail), nil
 		}
 		diff, files, changed, err := ws.Collect(ctx)
 		if err != nil {

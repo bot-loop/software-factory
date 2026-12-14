@@ -84,6 +84,10 @@ func TestRun_RecordsCause(t *testing.T) {
 			commitConfig(t, f.origin, "require_tests_for:\n  - hello.txt\nverify:\n  - test -f hello.txt\n", "")
 			d.Agent = writer(f, "ok\n", "ok ok\n", "ok ok ok\n")
 		}, core.CauseTestsMissing, false},
+		{"질문", func(t *testing.T, d *Deps, f *fakes) {
+			d.AskQuestions = true
+			d.Agent = asking(f, "FACTORY_QUESTION: 어느 쪽인가요?\n")
+		}, core.CauseQuestion, false},
 		{"준비 명령 실패", func(t *testing.T, d *Deps, f *fakes) {
 			commitConfig(t, f.origin, "setup:\n  - \"false\"\nverify:\n  - test -f hello.txt\n", "")
 			d.Agent = writer(f, "ok\n")
@@ -153,7 +157,7 @@ func TestRun_RecordsCause(t *testing.T) {
 	for _, c := range cases {
 		seen[c.want] = true
 	}
-	if all := coreCauses(t); len(all) != 20 || !maps.Equal(seen, all) {
+	if all := coreCauses(t); len(all) != 21 || !maps.Equal(seen, all) {
 		t.Errorf("표가 본 원인 %v, core의 원인 %v", seen, all)
 	}
 	for _, c := range cases {
