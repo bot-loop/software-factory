@@ -12,6 +12,7 @@ import (
 )
 
 func TestAllowedPaths(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, body string
 		want       []string
@@ -56,6 +57,7 @@ func filesAgent(f *fakes, files map[string]string) core.Agent {
 }
 
 func TestRun_StopsOnChangesOutsideAllowedPaths(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, scoped("T-1", "`docs/`"))
 	d.Agent = filesAgent(f, map[string]string{"docs/a.md": "a\n", "app/b.txt": "b\n"})
 
@@ -74,6 +76,7 @@ func TestRun_StopsOnChangesOutsideAllowedPaths(t *testing.T) {
 
 // 패턴은 보호 경로와 같은 규칙이다. 폴더, 경로 전체 glob, 파일 이름 glob.
 func TestRun_ChangesInsideAllowedPathsArePublished(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, scoped("T-1", "`docs/`, `hello.txt`, `*.md`"))
 	d.Agent = filesAgent(f, map[string]string{"docs/sub/a.txt": "a\n", "hello.txt": "ok\n", "notes/b.md": "b\n"})
 
@@ -83,6 +86,7 @@ func TestRun_ChangesInsideAllowedPathsArePublished(t *testing.T) {
 }
 
 func TestRun_NoScopeSectionKeepsOldBehavior(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = filesAgent(f, map[string]string{"hello.txt": "ok\n", "app/b.txt": "b\n"})
 
@@ -96,6 +100,7 @@ func TestRun_NoScopeSectionKeepsOldBehavior(t *testing.T) {
 
 // 보호 경로 검사가 먼저다. 보호 경로와 범위 밖을 함께 바꾸면 보호 경로 사유로 멈춘다.
 func TestRun_ProtectedCheckComesBeforeScopeCheck(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, scoped("T-1", "`docs/`"))
 	d.Agent = filesAgent(f, map[string]string{"AGENTS.md": "x\n", "app/b.txt": "b\n"})
 
@@ -107,6 +112,7 @@ func TestRun_ProtectedCheckComesBeforeScopeCheck(t *testing.T) {
 
 // 준비 명령이 다시 쓴 잠금 파일은 범위 밖이어도 올라간다. 둘째 시도에서는 그 파일이 이미 작업 폴더에 있다.
 func TestRun_LockFileRewrittenBySetupSkipsScopeCheck(t *testing.T) {
+	t.Parallel()
 	d, f, _ := depsRepo(t, "")
 	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\nverify:\n  - grep -q locked-b deps.lock\n  - grep -q ok hello.txt\n", "deps/\n")
 	f.tracker.tasks["T-1"].Body += "\n## 범위\n\n- 고쳐도 되는 경로: `deps.txt`, `hello.txt`\n"
@@ -123,6 +129,7 @@ func TestRun_LockFileRewrittenBySetupSkipsScopeCheck(t *testing.T) {
 
 // 에이전트가 직접 바꾼 잠금 파일은 예외가 아니다.
 func TestRun_LockFileChangedByAgentIsOutsideScope(t *testing.T) {
+	t.Parallel()
 	d, f, _ := depsRepo(t, "refresh_setup_on:\n  - deps.txt\n  - deps.lock\n")
 	f.tracker.tasks["T-1"].Body += "\n## 범위\n\n- 고쳐도 되는 경로: `deps.txt`, `hello.txt`\n"
 	d.Agent = filesAgent(f, map[string]string{"deps.txt": "a\nb\n", "deps.lock": "agent\n", "hello.txt": "ok\n"})

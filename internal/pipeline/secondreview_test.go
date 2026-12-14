@@ -27,6 +27,7 @@ func answering(prompts *[]string, answers ...string) core.Agent {
 }
 
 func TestRun_SecondReviewerRequestsChangesThenApproves(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	d.Agent = writer(f, "ok\n", "ok\n")
@@ -57,6 +58,7 @@ func TestRun_SecondReviewerRequestsChangesThenApproves(t *testing.T) {
 
 // 첫 리뷰어가 고칠 점을 내면 두 번째 리뷰어는 부르지 않는다.
 func TestRun_SecondReviewerRunsOnlyAfterFirstApproves(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok\n")
 	var first, second []string
@@ -72,6 +74,7 @@ func TestRun_SecondReviewerRunsOnlyAfterFirstApproves(t *testing.T) {
 }
 
 func TestRun_SecondReviewerUnreadableFails(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	var first, second []string
@@ -86,6 +89,7 @@ func TestRun_SecondReviewerUnreadableFails(t *testing.T) {
 }
 
 func TestSecondReviewPrompt(t *testing.T) {
+	t.Parallel()
 	p := SecondReviewPrompt(ready("T-1"), "+ok", "verify 출력", "테스트 집계")
 	for _, want := range []string{"입력 경계", "오류 처리", "자원 정리", "완료 조건을 충족하는지는 다른 리뷰어가 본다", `"verdict"`} {
 		if !strings.Contains(p, want) {
@@ -99,6 +103,7 @@ func TestSecondReviewPrompt(t *testing.T) {
 
 // 리뷰 통과는 판정 값으로만 가른다. 빈 지적만 든 request_changes도 다음 시도로 가고, 지시에 대신 쓴 지적이 들어간다.
 func TestRun_BlankIssuesRequestChangesGoesToNextAttempt(t *testing.T) {
+	t.Parallel()
 	const blank = `{"verdict":"request_changes","issues":[""]}`
 	for _, second := range []bool{false, true} {
 		d, f := setup(t, ready("T-1"))
@@ -122,6 +127,7 @@ func TestRun_BlankIssuesRequestChangesGoesToNextAttempt(t *testing.T) {
 }
 
 func TestParseReview_DropsBlankIssues(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		answer string
 		issues []string
@@ -144,6 +150,7 @@ func TestParseReview_DropsBlankIssues(t *testing.T) {
 
 // 리뷰어마다 빈 폴더에서 돈다. 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일을 보지 않는다.
 func TestRun_EachReviewGetsEmptyFolder(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok\n")
 	var seen []int
@@ -172,6 +179,7 @@ func TestRun_EachReviewGetsEmptyFolder(t *testing.T) {
 
 // 두 번째 리뷰어에는 완료 조건 항목을 넘기지 않는다. 항목별 판정 없이 답해도 읽고, 지시에도 항목 목록이 없다.
 func TestRun_SecondReviewerGetsNoCriteria(t *testing.T) {
+	t.Parallel()
 	task := ready("T-1")
 	task.Body = twoCriteria
 	d, f := setup(t, task)

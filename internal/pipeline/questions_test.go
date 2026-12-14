@@ -13,6 +13,7 @@ import (
 )
 
 func TestQuestions(t *testing.T) {
+	t.Parallel()
 	answer := "살펴봤습니다.\nFACTORY_QUESTION: 응답은 JSON인가요?\n  FACTORY_QUESTION:   오류 코드는 무엇인가요?  \nFACTORY_QUESTION:\n문장 안의 FACTORY_QUESTION: 는 세지 않음\n"
 	if got, want := Questions(answer), []string{"응답은 JSON인가요?", "오류 코드는 무엇인가요?"}; !slices.Equal(got, want) {
 		t.Errorf("Questions = %q, 기대 %q", got, want)
@@ -23,6 +24,7 @@ func TestQuestions(t *testing.T) {
 }
 
 func TestImplementPrompt_Questions(t *testing.T) {
+	t.Parallel()
 	on := ImplementPrompt(ready("T-1"), "", "", "", []string{"AGENTS.md"}, true)
 	if !strings.Contains(on, "`FACTORY_QUESTION: <질문>`") {
 		t.Errorf("켠 지시에 질문 규칙이 없음:\n%s", on)
@@ -42,6 +44,7 @@ func asking(f *fakes, answer string) core.Agent {
 }
 
 func TestRun_AskQuestionsStopsAndCommentsQuestions(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.AskQuestions = true
 	d.Agent = asking(f, "FACTORY_QUESTION: 응답은 JSON인가요?\nFACTORY_QUESTION: 오류 코드는 무엇인가요?\n")
@@ -67,6 +70,7 @@ func TestRun_AskQuestionsStopsAndCommentsQuestions(t *testing.T) {
 
 // 끄면 질문 표시를 읽지 않고 전처럼 진행한다.
 func TestRun_AskQuestionsOffIgnoresMarker(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = asking(f, "FACTORY_QUESTION: 응답은 JSON인가요?\n")
 
@@ -80,6 +84,7 @@ func TestRun_AskQuestionsOffIgnoresMarker(t *testing.T) {
 
 // 멈춤 표시가 함께 있으면 멈춤이 먼저다.
 func TestRun_AskQuestionsBlockedMarkerComesFirst(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.AskQuestions = true
 	d.Agent = asking(f, "FACTORY_QUESTION: 응답은 JSON인가요?\nFACTORY_BLOCKED: 완료 조건이 모순\n")
@@ -94,6 +99,7 @@ func TestRun_AskQuestionsBlockedMarkerComesFirst(t *testing.T) {
 
 // 재작업은 사람이 이미 지적을 남긴 실행이라 켜 두어도 질문 규칙을 넣지 않고 질문 표시로 멈추지 않는다.
 func TestRework_AskQuestionsDoesNotApply(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
 		f.prompts = append(f.prompts, prompt)

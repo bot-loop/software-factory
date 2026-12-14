@@ -21,6 +21,7 @@ func (m pagesMemory) Record(context.Context, core.RunRecord) error { return nil 
 
 // 검토 요청 본문에 지시에 넣은 문맥 페이지와 상한 때문에 뺀 페이지를 한 줄씩 적는다. 재작업도 같다.
 func TestRun_BodyListsContextPages(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok ok\n")
 	d.Memory = pagesMemory{used: []string{"줄 끝 규칙.md", "runs/app--T-1.md"}, dropped: []string{"배포 절차.md"}}
@@ -43,6 +44,7 @@ func TestRun_BodyListsContextPages(t *testing.T) {
 
 // 넣은 페이지만 있으면 한 줄, 둘 다 없거나 기억이 없으면 본문은 전과 같다.
 func TestRun_BodyContextPagesOnlyWhenPresent(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		memory core.Memory
 		want   string

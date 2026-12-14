@@ -50,6 +50,7 @@ func fixer(f *fakes, tests ...string) core.Agent {
 
 // 결함 일감은 고치기만 해서는 올라가지 않는다. 고치기 전 코드에서 실패하는 테스트가 있어야 한다.
 func TestRun_BugTaskNeedsTestThatFailsBeforeFix(t *testing.T) {
+	t.Parallel()
 	d, f := bugRepo(t)
 	d.Agent = fixer(f, "", "grep -q good value.txt\n")
 
@@ -77,6 +78,7 @@ func TestRun_BugTaskNeedsTestThatFailsBeforeFix(t *testing.T) {
 
 // 고치기 전 코드에서도 통과하는 테스트는 결함을 드러내지 못한다.
 func TestRun_BugTaskWithTestPassingBeforeFixEscalates(t *testing.T) {
+	t.Parallel()
 	d, f := bugRepo(t)
 	d.MaxAttempts = 2
 	d.Agent = fixer(f, "test -f value.txt\n", "test -f value.txt\n")
@@ -90,6 +92,7 @@ func TestRun_BugTaskWithTestPassingBeforeFixEscalates(t *testing.T) {
 
 // 결함 일감이 아니면 테스트 없이 고쳐도 올라간다.
 func TestRun_OrdinaryTaskSkipsReproduction(t *testing.T) {
+	t.Parallel()
 	d, f := bugRepo(t)
 	f.tracker.tasks["T-1"].Bug = false
 	d.Agent = fixer(f)
@@ -123,6 +126,7 @@ func reproSteps(t *testing.T, db interface {
 
 // 결함 일감이 아니어도 테스트와 코드를 함께 바꾸면 바뀐 테스트를 고치기 전 코드에 얹어 돌리고 결과를 남긴다.
 func TestRun_ChecksNewTestsAgainstBaseForAllTasks(t *testing.T) {
+	t.Parallel()
 	d, f := bugRepo(t)
 	db := costJournal(t, &d)
 	f.tracker.tasks["T-1"].Bug = false
@@ -151,11 +155,13 @@ func TestRun_ChecksNewTestsAgainstBaseForAllTasks(t *testing.T) {
 
 // 문서만이나 테스트만 바꾼 변경은 고치기 전 코드에 얹어 보지 않는다.
 func TestRun_SkipsBaseCheckForDocsOnly(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string]map[string]string{
 		"문서만":  {"README.md": "설명\n"},
 		"테스트만": {"tests/check.sh": "true\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			d, f := bugRepo(t)
 			db := costJournal(t, &d)
 			f.tracker.tasks["T-1"].Bug = false
@@ -186,6 +192,7 @@ func TestRun_SkipsBaseCheckForDocsOnly(t *testing.T) {
 
 // 결함 일감이 아니면 새 테스트가 고치기 전 코드에서도 통과해도 다시 시키지 않고 올린다. 검토 요청에 그 사실을 적는다.
 func TestRun_BaseCheckDoesNotRetry(t *testing.T) {
+	t.Parallel()
 	d, f := bugRepo(t)
 	db := costJournal(t, &d)
 	f.tracker.tasks["T-1"].Bug = false

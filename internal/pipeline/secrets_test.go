@@ -15,6 +15,7 @@ const fakeSecret = "fake-secret-value-0123"
 
 // 에이전트가 비밀값을 파일에 쓰면 올리지 않고 멈춘다. 사유와 알림에는 이름만 남는다.
 func TestRun_StopsOnSecretInDiff(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Secrets = map[string]string{"GITHUB_TOKEN": fakeSecret, "OTHER": "unused-value-9876"}
 	d.Agent = writer(f, "ok\n"+fakeSecret+"\n")
@@ -38,6 +39,7 @@ func TestRun_StopsOnSecretInDiff(t *testing.T) {
 
 // 검증 출력에 든 비밀값은 코멘트, 알림, 실행 기록, 사유에서 가려진다.
 func TestRun_RedactsSecretsInStopDetail(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	cfg := "verify:\n  - echo token=" + fakeSecret + "; false\n"
 	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
@@ -68,6 +70,7 @@ func TestRun_RedactsSecretsInStopDetail(t *testing.T) {
 }
 
 func TestRedact_LongerValueFirst(t *testing.T) {
+	t.Parallel()
 	d := Deps{Secrets: map[string]string{"A": "abcdefgh", "B": "abcdefgh-longer", "C": ""}}
 	if got := d.redact("x abcdefgh-longer y abcdefgh"); got != "x *** y ***" {
 		t.Errorf("가린 글 = %q", got)

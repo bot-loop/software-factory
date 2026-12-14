@@ -12,6 +12,7 @@ import (
 
 // 작업 폴더를 만든 실행마다 팩토리 버전과 에이전트 버전을 적는다. 에이전트 버전은 리뷰 폴더에서 잰다.
 func TestRun_RecordsVersions(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := withJournalFile(t, &d)
 	d.Agent = writer(f, "ok\n")
@@ -35,6 +36,7 @@ func TestRun_RecordsVersions(t *testing.T) {
 
 // 에이전트 버전을 읽지 못해도 실행은 이어 가고 빈 값을 적는다.
 func TestRun_AgentVersionFailureIsLogged(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := withJournalFile(t, &d)
 	d.Agent = writer(f, "ok\n")

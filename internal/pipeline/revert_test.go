@@ -66,6 +66,7 @@ func revertSetup(t *testing.T, days int) (Deps, *revertFakes, func(time.Duration
 
 // 병합을 확인한 poll부터 날수 안에서 되돌림을 묻고, 되돌려졌으면 한 번 적고 알린다.
 func TestPoll_RecordsRevertOnce(t *testing.T) {
+	t.Parallel()
 	d, r, advance := revertSetup(t, 14)
 	ctx := context.Background()
 	if _, err := Poll(ctx, d, 0); err != nil || len(r.asked) != 1 || !r.asked[0].Equal(d.Now()) {
@@ -97,6 +98,7 @@ func TestPoll_RecordsRevertOnce(t *testing.T) {
 
 // 날수가 지나면 묻지 않는다.
 func TestPoll_RevertWatchEnds(t *testing.T) {
+	t.Parallel()
 	d, r, advance := revertSetup(t, 14)
 	if _, err := Poll(context.Background(), d, 0); err != nil {
 		t.Fatal(err)
@@ -109,6 +111,7 @@ func TestPoll_RevertWatchEnds(t *testing.T) {
 
 // 키를 적지 않으면 병합 커밋을 적지도 묻지도 않는다.
 func TestPoll_RevertWatchOffByDefault(t *testing.T) {
+	t.Parallel()
 	d, r, _ := revertSetup(t, 0)
 	if _, err := Poll(context.Background(), d, 0); err != nil || len(r.asked) != 0 {
 		t.Errorf("물음 %d회, 오류 %v", len(r.asked), err)
@@ -120,6 +123,7 @@ func TestPoll_RevertWatchOffByDefault(t *testing.T) {
 
 // 병합 커밋을 묻다가 실패하면 다음 poll에서 다시 묻고, 알게 되면 되돌림을 본다.
 func TestPoll_AsksMergeCommitAgain(t *testing.T) {
+	t.Parallel()
 	d, r, _ := revertSetup(t, 14)
 	r.mergeErr = errors.New("서버 오류")
 	r.reverted = true
@@ -135,6 +139,7 @@ func TestPoll_AsksMergeCommitAgain(t *testing.T) {
 
 // 병합 없이 닫힌 검토 요청은 병합 커밋을 묻지 않는다.
 func TestPoll_ClosedDoesNotAskMergeCommit(t *testing.T) {
+	t.Parallel()
 	d, r, _ := revertSetup(t, 14)
 	r.settled = map[string]string{"factory/T-1": core.ReviewClosed}
 	if _, err := Poll(context.Background(), d, 0); err != nil || r.merges != 0 || len(r.asked) != 0 {
@@ -144,6 +149,7 @@ func TestPoll_ClosedDoesNotAskMergeCommit(t *testing.T) {
 
 // 되돌림은 병합한 때 뒤의 커밋에서 찾는다. 병합을 확인하기 전에 되돌린 커밋도 보인다.
 func TestPoll_RevertSinceMergedAt(t *testing.T) {
+	t.Parallel()
 	d, r, _ := revertSetup(t, 14)
 	r.mergedAt = d.Now().Add(-30 * time.Minute)
 	if _, err := Poll(context.Background(), d, 0); err != nil || len(r.asked) != 1 || !r.asked[0].Equal(r.mergedAt) {

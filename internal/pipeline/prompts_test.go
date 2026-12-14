@@ -10,6 +10,7 @@ import (
 // .github/ISSUE_TEMPLATE/agent-task.md로 쓴 이슈는 준비 조건(SpecProblem)을 통과한다.
 // 채우지 않은 양식 그대로도 통과한다. 막지 않는 것은 정한 일이고, 사람이 ready를 붙이는 것이 관문이다.
 func TestSpecProblem_AgentTaskTemplate(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "ISSUE_TEMPLATE", "agent-task.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +38,7 @@ func TestSpecProblem_AgentTaskTemplate(t *testing.T) {
 
 // 대상 레포가 required_sections로 정한 절은 제목에 그 낱말이 든 줄이 있어야 한다. 완료 조건과 같은 부분 일치이고 대소문자를 가리지 않는다.
 func TestSpecProblem_RequiredSections(t *testing.T) {
+	t.Parallel()
 	const criteria = "## 완료 조건\n\n- [ ] 로그에 상한이 찍힘\n"
 	cases := []struct {
 		name, body string

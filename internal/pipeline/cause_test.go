@@ -55,6 +55,7 @@ func always(content string) core.Agent {
 
 // 멈춘 자리마다 정해 둔 원인이 저널에 남는다.
 func TestRun_RecordsCause(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		prepare func(t *testing.T, d *Deps, f *fakes)
@@ -162,6 +163,7 @@ func TestRun_RecordsCause(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			d, f := setup(t, ready("T-1"))
 			c.prepare(t, &d, f)
 			if _, err := Run(context.Background(), d, "T-1"); (err != nil) != c.fails {
@@ -177,6 +179,7 @@ func TestRun_RecordsCause(t *testing.T) {
 
 // 올라간 실행은 원인이 빈 값이라 원인 집계에 나오지 않는다.
 func TestRun_PublishedHasNoCause(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {

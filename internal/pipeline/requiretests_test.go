@@ -54,6 +54,7 @@ func stepResults(t *testing.T, db *sql.DB, name string) []bool {
 const requireTestsConfig = "require_tests_for:\n  - app/\nverify:\n  - \"true\"\n"
 
 func TestRun_RequireTestsAsksForTestsThenPublishes(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	commitConfig(t, f.origin, requireTestsConfig, "")
@@ -77,6 +78,7 @@ func TestRun_RequireTestsAsksForTestsThenPublishes(t *testing.T) {
 }
 
 func TestRun_RequireTestsExhaustedRecordsCause(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	commitConfig(t, f.origin, requireTestsConfig, "")
 	d.Agent = attemptsAgent(f, map[string]string{"app/b.go": "package app\n"})
@@ -96,6 +98,7 @@ func TestRun_RequireTestsExhaustedRecordsCause(t *testing.T) {
 
 // 패턴에 맞는 파일이 없으면(문서만 바꿈) 테스트를 요구하지 않는다.
 func TestRun_RequireTestsIgnoresFilesOutsidePatterns(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	commitConfig(t, f.origin, requireTestsConfig, "")
@@ -111,6 +114,7 @@ func TestRun_RequireTestsIgnoresFilesOutsidePatterns(t *testing.T) {
 
 // 키를 적지 않으면 지금처럼 테스트 없이 올라가고 단계도 남기지 않는다.
 func TestRun_RequireTestsOffByDefault(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	commitConfig(t, f.origin, "verify:\n  - \"true\"\n", "")
@@ -126,6 +130,7 @@ func TestRun_RequireTestsOffByDefault(t *testing.T) {
 
 // 지운 테스트 파일은 바뀐 테스트 파일로 세지 않는다. 관계없는 테스트를 지우기만 해서는 관문을 지나지 못한다.
 func TestRun_RequireTestsIgnoresDeletedTests(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	if err := os.MkdirAll(filepath.Join(f.origin, "other"), 0o755); err != nil {
@@ -160,6 +165,7 @@ func TestRun_RequireTestsIgnoresDeletedTests(t *testing.T) {
 
 // require_tests_for의 폴더 이름, **, 하위 폴더 규칙이 실제로 테스트를 요구한다. 전에는 모두 테스트 없이 올라갔다.
 func TestRun_RequireTestsPathShapes(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		rule, file string
 		asks       bool
@@ -188,6 +194,7 @@ func TestRun_RequireTestsPathShapes(t *testing.T) {
 // 준비 명령이 다시 쓴 잠금 파일은 require_tests_for에 맞아도 에이전트가 바꾼 코드로 세지 않는다.
 // 둘째 시도에서는 그 파일이 이미 작업 폴더에 있어 바뀐 파일 목록에 들어온다.
 func TestRun_RequireTestsSkipsLockFileRewrittenBySetup(t *testing.T) {
+	t.Parallel()
 	d, f, _ := depsRepo(t, "")
 	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\nrequire_tests_for:\n  - deps.lock\nverify:\n  - grep -q locked-b deps.lock\n  - grep -q ok hello.txt\n", "deps/\n")
 	d.Agent = depsAgent(f, [2]string{"a\nb\n", "no\n"}, [2]string{"a\nb\n", "ok\n"})
@@ -200,6 +207,7 @@ func TestRun_RequireTestsSkipsLockFileRewrittenBySetup(t *testing.T) {
 
 // require_tests 단계의 detail에는 테스트 없이 바뀐 파일이 남는다.
 func TestRun_RequireTestsStepDetailListsFiles(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	commitConfig(t, f.origin, requireTestsConfig, "")

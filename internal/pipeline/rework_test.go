@@ -13,6 +13,7 @@ import (
 )
 
 func TestRework_AppliesRequestedChangesOnSameBranch(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
 		f.prompts = append(f.prompts, prompt)
@@ -61,6 +62,7 @@ func TestRework_AppliesRequestedChangesOnSameBranch(t *testing.T) {
 }
 
 func TestRework_NoChangeLeavesBranchAlone(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok\n")
 	ctx := context.Background()
@@ -82,6 +84,7 @@ func TestRework_NoChangeLeavesBranchAlone(t *testing.T) {
 // 재작업의 Tree는 지난 실행의 에이전트가 올린 브랜치에서 만든다. 그 에이전트가 준비 명령이 부르는 스크립트를 고쳤어도
 // 준비 단계에서 실행되는 것은 base의 스크립트여야 한다. 브랜치의 변경은 에이전트가 보는 폴더에 그대로 이어진다.
 func TestRework_SetupRunsBaseFilesNotBranch(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	if err := os.WriteFile(filepath.Join(f.origin, "prepare.sh"), []byte("mkdir -p deps && echo base > deps/made\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -130,6 +133,7 @@ func TestRework_SetupRunsBaseFilesNotBranch(t *testing.T) {
 
 // 준비 폴더에는 base의 파일이 통째로 있다. 브랜치가 지운 base의 파일이 거기서 에이전트의 폴더나 검증 폴더로 되돌아오면 안 된다.
 func TestRework_FileDeletedOnBranchStaysDeleted(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	if err := os.WriteFile(filepath.Join(f.origin, "old.txt"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -165,6 +169,7 @@ func TestRework_FileDeletedOnBranchStaysDeleted(t *testing.T) {
 
 // 준비 명령이 만든 것을 에이전트의 폴더로 옮길 때, 브랜치에 올라와 있는 심볼릭 링크를 따라가 작업 폴더 밖에 쓰면 안 된다.
 func TestRework_SetupArtifactsDoNotFollowSymlinkFromBranch(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	commitConfig(t, f.origin, "setup:\n  - mkdir -p deps && echo base > deps/made\nverify:\n  - grep -q ok hello.txt\n", "")
 	outside := t.TempDir()
@@ -200,6 +205,7 @@ func TestRework_SetupArtifactsDoNotFollowSymlinkFromBranch(t *testing.T) {
 }
 
 func TestScout_FailedCheckBecomesOneDraftTask(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t)
 	cfg := "verify:\n  - \"true\"\nchecks:\n  - name: 낡은 파일\n    run: test ! -f stale.txt\n  - name: 설정 있음\n    run: test -f .factory.yaml\n"
 	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
@@ -245,6 +251,7 @@ func (l *laggy) Create(context.Context, string, string) (string, bool, error) {
 }
 
 func TestScout_DoesNotCreateTwiceWhenTrackerLags(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t)
 	commitConfig(t, f.origin, "verify:\n  - \"true\"\nchecks:\n  - {name: 라이선스, run: test -f LICENSE}\n", "")
 	tracker := &laggy{memTracker: f.tracker}

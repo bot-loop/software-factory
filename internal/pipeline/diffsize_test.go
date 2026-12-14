@@ -9,6 +9,7 @@ import (
 )
 
 func TestDiffSize(t *testing.T) {
+	t.Parallel()
 	diff := strings.Join([]string{
 		"diff --git a/main.go b/main.go",
 		"--- a/main.go",
@@ -45,6 +46,7 @@ func TestDiffSize(t *testing.T) {
 
 // 검토 요청 본문의 테스트 변경 줄 바로 다음에 변경 크기 줄이 온다.
 func TestRun_BodyShowsDiffSize(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {

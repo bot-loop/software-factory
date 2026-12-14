@@ -32,6 +32,7 @@ func startedRun(t *testing.T, d Deps, taskID string, at time.Time) {
 
 // 오늘 이미 상한만큼 실행을 시작했으면 poll은 새 일감을 시작하지 않고 그 사실을 로그에 남긴다.
 func TestPoll_StopsAtDailyRunLimit(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	d.MaxRunsPerDay = 2
@@ -55,6 +56,7 @@ func TestPoll_StopsAtDailyRunLimit(t *testing.T) {
 
 // 「오늘」은 Now의 시간대로 오늘 0시부터다. 어제 23시에 시작한 실행은 세지 않는다.
 func TestPoll_DailyLimitCountsFromLocalMidnight(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	kst := time.FixedZone("KST", 9*60*60)
 	d.Now = func() time.Time { return time.Date(2026, 12, 8, 9, 0, 0, 0, kst) }
@@ -72,6 +74,7 @@ func TestPoll_DailyLimitCountsFromLocalMidnight(t *testing.T) {
 
 // 재작업도 하루 상한에 든다. 상한에 닿으면 수정 요청이 있어도 반영하지 않는다.
 func TestPoll_DailyLimitStopsRework(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok ok\n")
 	ctx := context.Background()

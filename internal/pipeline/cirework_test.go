@@ -41,6 +41,7 @@ func ciSetup(t *testing.T, maxCI int) (Deps, *ciFakes) {
 }
 
 func TestRework_StartsOnFailedChecks(t *testing.T) {
+	t.Parallel()
 	d, c := ciSetup(t, 2)
 	results, err := Rework(context.Background(), d)
 	if err != nil || results["T-1"].Outcome != core.OutcomePublished || len(c.prompts) != 2 {
@@ -69,6 +70,7 @@ func TestRework_StartsOnFailedChecks(t *testing.T) {
 
 // 같은 head 커밋의 check 실패로는 한 번만 재작업한다.
 func TestRework_SameHeadOnce(t *testing.T) {
+	t.Parallel()
 	d, c := ciSetup(t, 3)
 	for i := 0; i < 2; i++ {
 		if _, err := Rework(context.Background(), d); err != nil {
@@ -82,6 +84,7 @@ func TestRework_SameHeadOnce(t *testing.T) {
 
 // 상한에 닿으면 재작업하지 않고 head 커밋마다 한 번 알린다.
 func TestRework_CILimitNotifiesOnce(t *testing.T) {
+	t.Parallel()
 	d, c := ciSetup(t, 1)
 	if _, err := Rework(context.Background(), d); err != nil {
 		t.Fatal(err)
@@ -105,6 +108,7 @@ func TestRework_CILimitNotifiesOnce(t *testing.T) {
 
 // 상한을 적지 않으면 check를 보지 않는다.
 func TestRework_CIOffByDefault(t *testing.T) {
+	t.Parallel()
 	d, c := ciSetup(t, 0)
 	if results, err := Rework(context.Background(), d); err != nil || len(results) != 0 || len(c.prompts) != 1 {
 		t.Errorf("결과 = %+v, 오류 = %v, 에이전트 호출 %d회", results, err, len(c.prompts))
@@ -113,6 +117,7 @@ func TestRework_CIOffByDefault(t *testing.T) {
 
 // CI 재작업이 사용량 한도로 멈추면(interrupted) 처리한 것으로 세지 않고 다음에 같은 head로 다시 한다.
 func TestRework_CIReworkInterruptedRunsAgain(t *testing.T) {
+	t.Parallel()
 	d, c := ciSetup(t, 2)
 	next := d.Agent
 	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {

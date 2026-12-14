@@ -45,6 +45,7 @@ func depsAgent(f *fakes, attempts ...[2]string) core.Agent {
 }
 
 func TestRun_DependencyChangeRerunsSetupOnce(t *testing.T) {
+	t.Parallel()
 	d, f, setups := depsRepo(t, "refresh_setup_on:\n  - deps.txt\n")
 	// 첫 시도는 의존성은 맞게 더했지만 검증에서 떨어진다. 둘째 시도는 선언이 그대로라 준비 명령을 다시 돌리지 않는다.
 	d.Agent = depsAgent(f, [2]string{"a\nb\n", "no\n"}, [2]string{"a\nb\n", "ok\n"})
@@ -60,6 +61,7 @@ func TestRun_DependencyChangeRerunsSetupOnce(t *testing.T) {
 
 // 다시 돌리는 준비 명령은 base의 파일에 선언 파일만 얹은 폴더에서 돈다. 에이전트가 고친 준비 스크립트는 실행되지 않는다.
 func TestRun_DependencyRefreshRunsBaseScript(t *testing.T) {
+	t.Parallel()
 	d, f, _ := depsRepo(t, "refresh_setup_on:\n  - deps.txt\n")
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
 		f.prompts = append(f.prompts, prompt)
@@ -80,6 +82,7 @@ func TestRun_DependencyRefreshRunsBaseScript(t *testing.T) {
 }
 
 func TestRun_DependencyChangeWithoutOptInKeepsBaseDependencies(t *testing.T) {
+	t.Parallel()
 	d, f, setups := depsRepo(t, "")
 	d.Agent = depsAgent(f, [2]string{"a\nb\n", "ok\n"})
 
@@ -93,6 +96,7 @@ func TestRun_DependencyChangeWithoutOptInKeepsBaseDependencies(t *testing.T) {
 }
 
 func TestRun_FailedDependencyRefreshGoesBackToAgent(t *testing.T) {
+	t.Parallel()
 	d, f, _ := depsRepo(t, "refresh_setup_on:\n  - deps.txt\n")
 	d.Agent = depsAgent(f, [2]string{"bad\n", "ok\n"}, [2]string{"a\nb\n", "ok\n"})
 
@@ -107,6 +111,7 @@ func TestRun_FailedDependencyRefreshGoesBackToAgent(t *testing.T) {
 
 // 네트워크가 닫힌 에이전트는 잠금 파일을 만들지 못한다. 준비 명령이 다시 쓴 잠금 파일이 올릴 내용에 들어가야 한다.
 func TestRun_LockFileRewrittenBySetupIsPublished(t *testing.T) {
+	t.Parallel()
 	d, f, setups := depsRepo(t, "")
 	commitConfig(t, f.origin, "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\nverify:\n  - grep -q locked-b deps.lock\n  - grep -q ok hello.txt\n", "deps/\n")
 	// 둘째 시도에서도 선언은 그대로다. 가져온 잠금 파일 때문에 준비 명령을 또 돌리면 안 된다.

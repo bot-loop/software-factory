@@ -57,6 +57,7 @@ func usages(t *testing.T, db *sql.DB) (steps []stepUsage, runCost int64) {
 
 // 에이전트 출력이 claude -p --output-format json처럼 JSON 객체 하나이면 비용과 턴 수를 단계에 남기고, 실행을 닫을 때 합을 적는다.
 func TestRun_RecordsCostFromJSONOutput(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
@@ -80,6 +81,7 @@ func TestRun_RecordsCostFromJSONOutput(t *testing.T) {
 
 // 에이전트 출력이 JSON이 아니면 지금처럼 글자 그대로 쓰고 비용과 턴 수는 0이다.
 func TestRun_PlainOutputKeepsZeroCost(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	d.Agent = writer(f, "ok\n")
@@ -93,6 +95,7 @@ func TestRun_PlainOutputKeepsZeroCost(t *testing.T) {
 
 // 멈춤 표시는 JSON의 result 안에서 읽는다.
 func TestRun_BlockedMarkerInsideJSONResult(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {

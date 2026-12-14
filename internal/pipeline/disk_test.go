@@ -14,6 +14,7 @@ import (
 
 // 남은 공간이 min_free_mb보다 적으면 poll은 새 일감을 시작하지 않고, 알림은 부족해질 때마다 한 번 보낸다.
 func TestPoll_LowDisk(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	d.MinFreeBytes = 100 << 20
@@ -56,6 +57,7 @@ func TestPoll_LowDisk(t *testing.T) {
 
 // MinFreeBytes가 0이면 남은 공간을 재지 않는다.
 func TestPoll_DiskCheckOff(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	d.FreeBytes = func() (uint64, error) { t.Fatal("하한이 없는데 남은 공간을 쟀습니다"); return 0, nil }
@@ -66,6 +68,7 @@ func TestPoll_DiskCheckOff(t *testing.T) {
 
 // Clean은 결말이 난 일감의 작업 폴더만 지운다.
 func TestClean(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t)
 	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	finished := func(id, outcome string) int64 {
@@ -141,6 +144,7 @@ func TestClean(t *testing.T) {
 
 // 작업 폴더가 아직 없으면 지울 것이 없다.
 func TestClean_NoWorkRoot(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t)
 	if removed, err := Clean(context.Background(), d); err != nil || len(removed) != 0 {
 		t.Errorf("지운 폴더 = %v, 오류 = %v", removed, err)
@@ -149,6 +153,7 @@ func TestClean_NoWorkRoot(t *testing.T) {
 
 // 남은 공간이 하한과 같으면 부족으로 보지 않는다.
 func TestPoll_DiskAtLimitStarts(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	d.MinFreeBytes = 100 << 20
@@ -160,6 +165,7 @@ func TestPoll_DiskAtLimitStarts(t *testing.T) {
 
 // 남은 공간이 부족하면 재작업도 시작하지 않는다.
 func TestRework_LowDisk(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok ok\n")
 	ctx := context.Background()
@@ -181,6 +187,7 @@ func TestRework_LowDisk(t *testing.T) {
 
 // 결말이 난 일감 이름의 파일과 심볼릭 링크는 작업 폴더가 아니므로 두고, 링크 너머도 건드리지 않는다.
 func TestClean_SkipsNonDirectories(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t)
 	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	for _, id := range []string{"FILE", "LINK", "DONE"} {

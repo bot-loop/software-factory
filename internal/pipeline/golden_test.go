@@ -28,6 +28,7 @@ type golden struct {
 }
 
 func TestGolden(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../testdata/golden.json")
 	if err != nil {
 		t.Fatal(err)

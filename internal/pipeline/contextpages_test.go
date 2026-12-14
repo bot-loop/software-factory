@@ -14,6 +14,7 @@ import (
 
 // 실행마다 구현 지시에 넣은 문맥 페이지와 상한 때문에 뺀 페이지를 저널 context_pages에 한 줄씩 남긴다.
 func TestRun_RecordsContextPages(t *testing.T) {
+	t.Parallel()
 	task := ready("T-1")
 	task.Title = "가 배포, 배포 절차와 배포 확인 고치기"
 	d, f := setup(t, task)
@@ -56,6 +57,7 @@ func TestRun_RecordsContextPages(t *testing.T) {
 
 // 기억이 설정되지 않으면 줄이 없다.
 func TestRun_NoContextPagesWithoutMemory(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := costJournal(t, &d)
 	d.Memory = nil

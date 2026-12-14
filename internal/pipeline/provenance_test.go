@@ -34,6 +34,7 @@ func withJournalFile(t *testing.T, d *Deps) *sql.DB {
 
 // 에이전트 단계마다 모델과 지시 글의 해시를, 실행에 base 커밋을 적는다.
 func TestRun_RecordsProvenance(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	db := withJournalFile(t, &d)
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
@@ -66,6 +67,7 @@ func TestRun_RecordsProvenance(t *testing.T) {
 
 // 상한을 적으면 지시 글을 비밀값을 가리고 UTF-8 글자 경계에서 잘라 남긴다. 0이면 남기지 않는다.
 func TestRun_SavesPromptWithinCap(t *testing.T) {
+	t.Parallel()
 	task := ready("T-1")
 	task.Body = "가나다 비밀 sekret-value-123\n" + task.Body
 	run := func(maxBytes int) (dir string, prompt string) {

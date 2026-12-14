@@ -39,6 +39,7 @@ func secretRows(t *testing.T, db *sql.DB) []string {
 
 // 저널에 적는 모든 사유(실행과 단계)와 결과의 사유에서 비밀값을 가린다.
 func TestRun_RedactsSecretsInJournal(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		prepare func(d *Deps, f *fakes)
@@ -61,6 +62,7 @@ func TestRun_RedactsSecretsInJournal(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			d, f := setup(t, ready("T-1"))
 			db := costJournal(t, &d)
 			d.Secrets = map[string]string{"GITHUB_TOKEN": fakeSecret}

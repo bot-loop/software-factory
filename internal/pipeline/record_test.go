@@ -23,6 +23,7 @@ func reviewerSays(answers ...string) core.Agent {
 }
 
 func TestRun_RecordsReviewIssuesPerAttempt(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	dir := t.TempDir()
 	d.Memory = localmd.Memory{Dir: dir}
@@ -52,6 +53,7 @@ func TestRun_RecordsReviewIssuesPerAttempt(t *testing.T) {
 }
 
 func TestRun_RecordsReviewIssuesWhenStopped(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok\n", "ok\n")
 	d.Reviewer = reviewerSays(`{"verdict":"request_changes","issues":["아직 아님"]}`)
@@ -70,6 +72,7 @@ func TestRun_RecordsReviewIssuesWhenStopped(t *testing.T) {
 }
 
 func TestRework_RecordsHumanFeedback(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok ok\n")
 	ctx := context.Background()
@@ -94,6 +97,7 @@ func TestRework_RecordsHumanFeedback(t *testing.T) {
 }
 
 func TestRunNote_ClipsAt2000Chars(t *testing.T) {
+	t.Parallel()
 	note := runNote("사람의 수정 요청:", strings.Repeat("가", 3000))
 	if n := utf8.RuneCountInString(note); n != 2001 || !strings.HasSuffix(note, "가…") {
 		t.Errorf("메모 길이 = %d, 끝 = %q", n, note[len(note)-10:])

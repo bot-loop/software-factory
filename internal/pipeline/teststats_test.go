@@ -7,6 +7,7 @@ import (
 )
 
 func TestCountTestChanges_HarnessFiles(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		diff string
@@ -75,6 +76,7 @@ func TestCountTestChanges_HarnessFiles(t *testing.T) {
 }
 
 func TestCountTestChanges_HarnessEdgeCases(t *testing.T) {
+	t.Parallel()
 	// pytest 설정과 무관한 pyproject.toml 변경은 세지 않는다.
 	if c := CountTestChanges("diff --git a/pyproject.toml b/pyproject.toml\n--- a/pyproject.toml\n+++ b/pyproject.toml\n-version = \"1.0\"\n+version = \"1.1\"\n"); c.HarnessFiles != 0 || c.Weakened() {
 		t.Errorf("버전만 바꾼 pyproject.toml을 셈: %+v", c)
@@ -100,6 +102,7 @@ func TestCountTestChanges_HarnessEdgeCases(t *testing.T) {
 }
 
 func TestTestChangeSummary_HarnessFiles(t *testing.T) {
+	t.Parallel()
 	c := TestChange{Files: 1, SkipsAdded: 1, HarnessFiles: 2, HarnessPaths: []string{"conftest.py", "Makefile"}}
 	want := "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 1줄, 단언 줄 +0/-0, 테스트 실행 설정 파일 2개 변경 (conftest.py, Makefile)"
 	if got := c.Summary(); got != want {

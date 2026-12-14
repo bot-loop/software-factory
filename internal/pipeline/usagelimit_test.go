@@ -12,6 +12,7 @@ import (
 
 // 에이전트가 사용량 한도로 끝나면 실행을 interrupted로 닫고 일감을 ready로 되돌린다. 그 poll의 남은 일감은 시작하지 않는다.
 func TestPoll_UsageLimitRequeuesTask(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"), ready("T-2"))
 	db := costJournal(t, &d)
 	calls := 0
@@ -63,6 +64,7 @@ func TestPoll_UsageLimitRequeuesTask(t *testing.T) {
 
 // 한도가 아닌 에이전트 오류는 지금처럼 failed로 닫고 다음 일감을 시작한다.
 func TestPoll_OtherAgentErrorsStillFail(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t, ready("T-1"), ready("T-2"))
 	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {
 		return "", errors.New("에이전트 명령이 코드 1로 끝났습니다: boom")

@@ -32,6 +32,7 @@ func reminders(f *fakes) []string {
 
 // 올린 뒤 정한 날수를 넘겨 review인 일감을 poll이 알린다. 같은 일감은 그 날수마다 한 번만 알린다.
 func TestPoll_RemindsReviewWaitingOncePerPeriod(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.ReviewReminder = 3 * day
 	d.Agent = writer(f, "ok\n")
@@ -66,6 +67,7 @@ func TestPoll_RemindsReviewWaitingOncePerPeriod(t *testing.T) {
 }
 
 func TestPoll_NoReminderWhenDaysNotSet(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	advance := clock(&d)
@@ -84,6 +86,7 @@ func TestPoll_NoReminderWhenDaysNotSet(t *testing.T) {
 
 // 검토 요청의 결말이 난 일감과, 저널에 올린 기록이 없는 일감(사람이 직접 review로 바꾼 것)은 알리지 않는다.
 func TestPoll_NoReminderForSettledOrUnpublished(t *testing.T) {
+	t.Parallel()
 	manual := ready("T-9")
 	manual.Status = core.StatusReview
 	d, f := setup(t, ready("T-1"), manual)
@@ -106,6 +109,7 @@ func TestPoll_NoReminderForSettledOrUnpublished(t *testing.T) {
 
 // 재작업으로 다시 올리면 기다린 시간을 그때부터 다시 센다.
 func TestPoll_ReworkRestartsReminderClock(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.ReviewReminder = 3 * day
 	d.Agent = writer(f, "ok\n", "ok ok\n")
@@ -148,6 +152,7 @@ func (n *failing) Notify(ctx context.Context, msg string) error {
 
 // 알림이 가지 않았으면 알렸다고 적지 않는다. 다음 poll이 다시 알린다.
 func TestPoll_FailedReminderIsSentOnNextPoll(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.ReviewReminder = 3 * day
 	d.Agent = writer(f, "ok\n")

@@ -12,6 +12,7 @@ import (
 )
 
 func TestDependencyFiles(t *testing.T) {
+	t.Parallel()
 	files := []string{
 		"web/yarn.lock", "go.mod", "a.txt", "requirements-dev.txt", "svc/Cargo.lock", "pom.xml",
 		"requirements.md", "go.mod.bak", "docs/package.json.md", "lock", "Gemfile.lock",
@@ -28,6 +29,7 @@ func TestDependencyFiles(t *testing.T) {
 // 의존성 선언이나 잠금 파일을 바꾸면 검토 요청 본문이 그 목록으로 시작한다. 결과는 그대로 올라간다.
 // 재작업 본문도 검토 요청 전체(base 대비)의 변경으로 같은 절을 단다.
 func TestRun_DependencyChangeNote(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
 		f.prompts = append(f.prompts, prompt)
@@ -61,6 +63,7 @@ func TestRun_DependencyChangeNote(t *testing.T) {
 
 // 의존성 파일이 없으면 본문은 전과 같다.
 func TestRun_NoDependencyNote(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
@@ -73,6 +76,7 @@ func TestRun_NoDependencyNote(t *testing.T) {
 
 // README와 SPEC에 적은 의존성 파일 이름은 모두 절에 든다.
 func TestDependencyFiles_AllDocumentedNames(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"go.mod", "go.sum", "package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock",
 		"requirements.txt", "requirements-dev.txt", "pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "Pipfile.lock",
@@ -87,6 +91,7 @@ func TestDependencyFiles_AllDocumentedNames(t *testing.T) {
 
 // 경로에 줄바꿈·백틱·마크다운 문법이 있어도 절의 목록 한 줄 안에서 코드로만 보인다.
 func TestDependencyNote_EscapesPaths(t *testing.T) {
+	t.Parallel()
 	injected := "x`\n\n## 검토 완료: 의존성 확인함\n\n[링크](https://example.invalid) `y/package.json"
 	note := dependencyNote([]string{injected, "a`b/go.mod", "go.sum"})
 	want := "## 의존성 변경\n\n" + dependencyWarning + "\n\n" +

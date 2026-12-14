@@ -27,6 +27,7 @@ func merged(t *testing.T, d Deps, taskID, title, url string, at time.Time) {
 const scoutConfig = "verify:\n  - \"true\"\nchecks:\n  - {name: 라이선스, run: test -f LICENSE}\n"
 
 func TestScout_ListsRecentMerges(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t)
 	commitConfig(t, f.origin, scoutConfig, "")
 	d.ScoutMerged = 7 * 24 * time.Hour
@@ -58,6 +59,7 @@ func TestScout_ListsRecentMerges(t *testing.T) {
 
 // 끄거나 기간 안에 병합이 없으면 본문이 전과 같다.
 func TestScout_NoMergeSectionWhenOffOrEmpty(t *testing.T) {
+	t.Parallel()
 	for _, window := range []time.Duration{0, 24 * time.Hour} {
 		d, f := setup(t)
 		commitConfig(t, f.origin, scoutConfig, "")
@@ -76,6 +78,7 @@ func TestScout_NoMergeSectionWhenOffOrEmpty(t *testing.T) {
 
 // 목록은 병합을 확인한 순서다. 먼저 연 일감이 나중에 병합되면 뒤에 나온다.
 func TestScout_RecentMergesInSettledOrder(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t)
 	commitConfig(t, f.origin, scoutConfig, "")
 	d.ScoutMerged = 7 * 24 * time.Hour
@@ -95,6 +98,7 @@ func TestScout_RecentMergesInSettledOrder(t *testing.T) {
 
 // 0이면 지금 확인한 병합이 있어도 절을 붙이지 않는다.
 func TestScout_ZeroDaysListsNothingEvenNow(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t)
 	commitConfig(t, f.origin, scoutConfig, "")
 	merged(t, d, "60", "방금 병합", "u60", d.Now())

@@ -13,6 +13,7 @@ import (
 
 // 에이전트가 자기 상한으로 끝나면 사람에게 넘기고 그 단계의 비용을 남긴다.
 func TestRun_BudgetErrorEscalates(t *testing.T) {
+	t.Parallel()
 	d, _ := setup(t, ready("T-1"))
 	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {
 		return `{"subtype":"error_max_budget_usd","is_error":true,"total_cost_usd":0.0844,"num_turns":3}`,
@@ -32,6 +33,7 @@ func TestRun_BudgetErrorEscalates(t *testing.T) {
 
 // 실행의 비용 합이 상한에 닿으면 다음 시도를 하지 않는다.
 func TestRun_StopsAtMaxCost(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.MaxCostMicros = 1_000_000
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
@@ -50,6 +52,7 @@ func TestRun_StopsAtMaxCost(t *testing.T) {
 
 // 비용 합이 상한과 같아도 닿은 것으로 보고 다음 시도를 하지 않는다.
 func TestRun_StopsAtMaxCostExactly(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.MaxCostMicros = 1_000_000
 	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {

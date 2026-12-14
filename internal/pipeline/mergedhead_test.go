@@ -10,6 +10,7 @@ import (
 
 // 올린 커밋 SHA를 저널에 적고, 병합 시점 head가 그것과 같으면 same, 다르면 changed, 모르면 빈 값을 적는다.
 func TestSettle_RecordsWhetherMergedHeadMatches(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"), ready("T-2"), ready("T-3"))
 	db := costJournal(t, &d)
 	d.Agent = writer(f, "ok\n", "ok\n", "ok\n")

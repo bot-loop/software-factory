@@ -28,6 +28,7 @@ func countedVerify(t *testing.T, f *fakes, passFrom int, rerun bool) {
 
 // 첫 실행에서만 실패하는 검증은 다시 돌려 통과하면 시도를 쓰지 않고 올린다.
 func TestRun_RerunsFailedVerifyOnce(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	countedVerify(t, f, 2, true)
 	d.Agent = writer(f, "ok\n")
@@ -43,6 +44,7 @@ func TestRun_RerunsFailedVerifyOnce(t *testing.T) {
 
 // 다시 돌려도 실패하면 지금처럼 다음 시도로 간다.
 func TestRun_RerunStillFailingUsesNextAttempt(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	countedVerify(t, f, 3, true)
 	d.Agent = writer(f, "ok\n", "ok!\n")
@@ -58,6 +60,7 @@ func TestRun_RerunStillFailingUsesNextAttempt(t *testing.T) {
 
 // 키를 적지 않으면 지금처럼 다시 돌리지 않고 다음 시도로 간다.
 func TestRun_RerunOffByDefault(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	countedVerify(t, f, 2, false)
 	d.Agent = writer(f, "ok\n", "ok!\n")

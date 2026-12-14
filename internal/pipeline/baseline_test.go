@@ -22,6 +22,7 @@ func baselineRepo(t *testing.T, f *fakes) {
 }
 
 func TestRun_BaselineFailureStopsBeforeAgent(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	baselineRepo(t, f)
 	d.Agent = writer(f, "ok\n")
@@ -40,6 +41,7 @@ func TestRun_BaselineFailureStopsBeforeAgent(t *testing.T) {
 
 // 점검이 만든 일감은 base 실패가 전제라 기준선 검증을 하지 않는다.
 func TestRun_BaselineSkipsCheckTask(t *testing.T) {
+	t.Parallel()
 	task := ready("T-1")
 	task.Title = checkTitlePrefix + "기본 브랜치 테스트"
 	d, f := setup(t, task)
@@ -53,6 +55,7 @@ func TestRun_BaselineSkipsCheckTask(t *testing.T) {
 
 // 키를 적지 않은 레포는 지금처럼 에이전트를 부른다.
 func TestRun_BaselineOffByDefault(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 
@@ -77,6 +80,7 @@ func countedBaseline(t *testing.T, f *fakes, passFrom int) {
 
 // verify_rerun을 켜면 기준선 검증이 실패해도 한 번 다시 돌린다. 다시 돌려 통과하면 플래키로 보고 에이전트를 부른다.
 func TestRun_BaselineRerunsFlakyVerify(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	countedBaseline(t, f, 2)
 	d.Agent = writer(f, "ok\n")
@@ -88,6 +92,7 @@ func TestRun_BaselineRerunsFlakyVerify(t *testing.T) {
 
 // 다시 돌려도 실패하면 지금처럼 base_broken으로 멈춘다.
 func TestRun_BaselineRerunStillFailing(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	countedBaseline(t, f, 99)
 	d.Agent = writer(f, "ok\n")
@@ -103,6 +108,7 @@ func TestRun_BaselineRerunStillFailing(t *testing.T) {
 
 // 재작업은 처음 실행에서 기준선을 지났으므로 기준선 검증을 하지 않는다.
 func TestRun_BaselineSkippedOnRework(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	if err := os.WriteFile(filepath.Join(f.origin, "hello.txt"), []byte("ok\n"), 0o644); err != nil {
 		t.Fatal(err)

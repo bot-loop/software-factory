@@ -48,6 +48,7 @@ func conflictSetup(t *testing.T, on bool) (Deps, *conflictFakes) {
 
 // 검토 요청이 base와 충돌하면 head 커밋마다 한 번 알린다. 묻다가 오류가 나도 poll은 계속한다.
 func TestPoll_NotifiesConflictOncePerHead(t *testing.T) {
+	t.Parallel()
 	d, c := conflictSetup(t, true)
 	ctx := context.Background()
 	for i := 0; i < 2; i++ {
@@ -71,6 +72,7 @@ func TestPoll_NotifiesConflictOncePerHead(t *testing.T) {
 
 // 키를 적지 않으면 묻지 않는다.
 func TestPoll_ConflictsOffByDefault(t *testing.T) {
+	t.Parallel()
 	d, c := conflictSetup(t, false)
 	if _, err := Poll(context.Background(), d, 0); err != nil || c.asked != 0 || len(conflicts(c.fakes)) != 0 {
 		t.Errorf("물은 횟수 %d, 알림 %q, 오류 %v", c.asked, conflicts(c.fakes), err)
