@@ -398,7 +398,11 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		if len(ws.RequireTests) > 0 {
 			// 검증 전에 본다. 테스트를 더해야 하는 시도에 검증 시간을 쓰지 않는다.
 			started = d.Now()
-			untested := untestedCode(ws.RequireTests, files, refreshed)
+			kept, err := ws.Kept(ctx)
+			if err != nil {
+				return work{attempts: attempt}, err
+			}
+			untested := untestedCode(ws.RequireTests, files, kept, refreshed)
 			d.step(run, attempt, journal.StepRequireTests, started, len(untested) == 0, strings.Join(untested, ", "))
 			if len(untested) > 0 {
 				exhausted = core.CauseTestsMissing
@@ -584,10 +588,11 @@ const (
 	baseCheckPassed = "변경 전 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹어도 검증 명령이 통과했습니다. 새 테스트가 이번 변경을 확인하는지 봐 주세요."
 )
 
-// untestedCode는 테스트를 요구하는 규칙에 맞게 바뀐 파일이다. 바뀐 테스트 파일이 하나라도 있으면 빈 값이다.
+// untestedCode는 테스트를 요구하는 규칙에 맞게 바뀐 파일이다. 더하거나 고친 테스트 파일(kept 중)이 하나라도 있으면 빈 값이다.
+// 지운 테스트 파일은 세지 않는다. 테스트를 지우는 것으로는 바꾼 코드를 확인하지 못한다.
 // 테스트 파일 자체와 준비 명령이 다시 쓴 잠금 파일은 에이전트가 바꾼 코드로 세지 않는다.
-func untestedCode(patterns, files, refreshed []string) []string {
-	tests := TestFiles(files)
+func untestedCode(patterns, files, kept, refreshed []string) []string {
+	tests := TestFiles(kept)
 	if len(tests) > 0 {
 		return nil
 	}

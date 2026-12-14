@@ -122,3 +122,37 @@ func TestRun_RequireTestsOffByDefault(t *testing.T) {
 		t.Errorf("require_tests 단계 = %v, 없어야 함", got)
 	}
 }
+
+// 지운 테스트 파일은 바뀐 테스트 파일로 세지 않는다. 관계없는 테스트를 지우기만 해서는 관문을 지나지 못한다.
+func TestRun_RequireTestsIgnoresDeletedTests(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	db := costJournal(t, &d)
+	if err := os.MkdirAll(filepath.Join(f.origin, "other"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.origin, "other", "x_test.go"), []byte("package other\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitConfig(t, f.origin, requireTestsConfig, "")
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		if len(f.prompts) > 1 {
+			return "", os.WriteFile(filepath.Join(dir, "app", "b_test.go"), []byte("package app\n"), 0o644)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "app"), 0o755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "app", "b.go"), []byte("package app\n"), 0o644); err != nil {
+			return "", err
+		}
+		return "", os.Remove(filepath.Join(dir, "other", "x_test.go"))
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if got := stepResults(t, db, journal.StepRequireTests); len(got) != 2 || got[0] || !got[1] {
+		t.Errorf("require_tests 단계 = %v, [false true]여야 함", got)
+	}
+}

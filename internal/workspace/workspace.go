@@ -400,6 +400,22 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 	return diff, files, staged != "", nil
 }
 
+// Kept는 Collect가 스테이징한 변경에서 지우지 않은(더하거나 고친) 파일이다. 이름을 바꾼 파일은 새 이름만 들어간다.
+// Collect 뒤에 부른다.
+func (w *Workspace) Kept(ctx context.Context) ([]string, error) {
+	return w.stagedNames(ctx, "--no-renames", "--diff-filter=d")
+}
+
+// stagedNames는 base 대비 스테이징된 변경의 파일 이름이다. -z 없이는 ASCII가 아닌 경로가 따옴표로 바뀐다.
+func (w *Workspace) stagedNames(ctx context.Context, opts ...string) ([]string, error) {
+	args := append(append([]string{"diff", "--cached", "--name-only", "-z"}, opts...), "origin/"+w.Base)
+	out, err := gitx.Run(ctx, w.Clean, args...)
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
+}
+
 // RemoveAll은 쓰기 권한이 없는 폴더가 섞인 트리도 지운다.
 // `go mod download`처럼 준비 명령이 읽기 전용 폴더를 남기면 os.RemoveAll만으로는 지워지지 않는다.
 func RemoveAll(root string) error {
