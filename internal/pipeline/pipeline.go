@@ -336,8 +336,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 	}
 	memo := ""
+	var used, dropped []string // 지시에 넣은 문맥 페이지와 상한 때문에 뺀 페이지. 저널과 검토 요청 본문에 적는다
 	if d.Memory != nil {
-		var used, dropped []string
 		if memo, used, dropped, err = d.Memory.Context(ctx, task); err != nil {
 			return work{}, fmt.Errorf("문맥 읽기: %w", err)
 		}
@@ -568,7 +568,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				continue
 			}
 		}
-		body := dependencyNote(files) + d.changeBody(task, attempt, tests, DiffSize(diff))
+		body := dependencyNote(files) + d.changeBody(task, attempt, tests, DiffSize(diff)) + contextNote(used, dropped)
 		if baseNote != "" {
 			body += "\n\n" + baseNote
 		}
