@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -722,5 +724,22 @@ func TestBuild_MinFreeMBOverflow(t *testing.T) {
 	deps, err := build(cfg, root, nil, "")
 	if err == nil || !strings.Contains(err.Error(), "limits.min_free_mb") {
 		t.Errorf("오류 = %v, MinFreeBytes = %d", err, deps.MinFreeBytes)
+	}
+}
+
+// doctor 출력에 host 알림 줄이 붙는다.
+func TestDoctor_HostAccessNotice(t *testing.T) {
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	_ = doctor(context.Background(), &out, cfg, d, t.TempDir())
+	if !strings.Contains(out.String(), hostAccessNotice(cfg)+"\n") {
+		t.Errorf("doctor 출력에 host 알림이 없음:\n%s", out.String())
 	}
 }
