@@ -416,6 +416,12 @@ func (w *Workspace) Kept(ctx context.Context) ([]string, error) {
 	return w.stagedNames(ctx, "--no-renames", "--diff-filter=d")
 }
 
+// Counted는 Collect가 스테이징한 변경을 셀 때 쓰는 파일 이름이다. git이 이름 바꾸기로 알아본 것은 새 이름 하나로 들어간다.
+// 보호 경로와 범위 검사는 원래 이름도 봐야 해서 Collect의 목록(--no-renames)을 쓴다. Collect 뒤에 부른다.
+func (w *Workspace) Counted(ctx context.Context) ([]string, error) {
+	return w.stagedNames(ctx, "--find-renames")
+}
+
 // stagedNames는 base 대비 스테이징된 변경의 파일 이름이다. -z 없이는 ASCII가 아닌 경로가 따옴표로 바뀐다.
 func (w *Workspace) stagedNames(ctx context.Context, opts ...string) ([]string, error) {
 	args := append(append([]string{"diff", "--cached", "--name-only", "-z"}, opts...), "origin/"+w.Base)

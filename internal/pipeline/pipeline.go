@@ -385,8 +385,12 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			}
 		}
 		if ws.MaxFiles > 0 {
+			counted, err := ws.Counted(ctx)
+			if err != nil {
+				return work{attempts: attempt}, err
+			}
 			// 준비 명령이 다시 쓴 잠금 파일은 에이전트가 바꾼 것이 아니라서 세지 않는다.
-			n := len(slices.DeleteFunc(slices.Clone(files), func(f string) bool { return slices.Contains(refreshed, f) }))
+			n := len(slices.DeleteFunc(counted, func(f string) bool { return slices.Contains(refreshed, f) }))
 			if n > ws.MaxFiles {
 				detail := fmt.Sprintf("에이전트가 파일 %d개를 바꿔 상한 %d개(max_changed_files)를 넘었습니다. 일감을 더 작게 나눠 주세요.", n, ws.MaxFiles)
 				return halted(attempt, core.OutcomeEscalated, core.CauseTooLarge, headEscalate, detail), nil

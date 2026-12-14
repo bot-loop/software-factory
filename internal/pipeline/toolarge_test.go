@@ -2,6 +2,8 @@ package pipeline
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +65,24 @@ func TestPrepare_RejectsNegativeMaxChangedFiles(t *testing.T) {
 
 	res, err := Run(context.Background(), d, "T-1")
 	if err != nil || res.Outcome != core.OutcomeEscalated || !strings.Contains(res.Detail, "max_changed_files는 0 이상") {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+}
+
+// 이름 바꾸기 한 건은 파일 하나로 센다. 보호 경로 검사는 지금처럼 원래 이름도 본다.
+func TestRun_RenameCountsAsOneFile(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	if err := os.WriteFile(filepath.Join(f.origin, "old.txt"), []byte("같은 내용\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitConfig(t, f.origin, "max_changed_files: 1\nverify:\n  - \"true\"\n", "")
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, prompt string) (string, error) {
+		f.prompts = append(f.prompts, prompt)
+		return "", os.Rename(filepath.Join(dir, "old.txt"), filepath.Join(dir, "new.txt"))
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 1 {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
 }
