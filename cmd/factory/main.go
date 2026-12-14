@@ -335,7 +335,12 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if cfg.Sandbox.AgentNetwork || len(cfg.Sandbox.AgentAllow) > 0 || len(cfg.Sandbox.AgentEnv) > 0 {
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
-		d.Runner = runner.Host{}
+		// secrets가 보는 이름(agent_env는 여기서 늘 비어 있다)에 gh CLI가 읽는 GH_TOKEN을 더해 자식 프로세스에서 지운다.
+		drop := []string{tokenEnv, "GH_TOKEN", jiraTokenEnv, apiKeyEnv, oauthTokenEnv}
+		if cfg.Notifier.URLEnv != "" {
+			drop = append(drop, cfg.Notifier.URLEnv)
+		}
+		d.Runner = runner.Host{Drop: drop, AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
 	default:
 		return d, fmt.Errorf("sandbox.kind %q를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다", cfg.Sandbox.Kind)
 	}

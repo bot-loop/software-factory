@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,21 +46,42 @@ func run(cmd *exec.Cmd, stdin string) (string, int, error) {
 	}
 }
 
-// Host는 격리 없이 이 컴퓨터에서 실행한다. 이 프로세스의 환경변수가 그대로 넘어간다.
-type Host struct{}
+// Host는 격리 없이 이 컴퓨터에서 실행한다. 이 프로세스의 환경변수에서 Drop에 적은 이름만 빼고 넘긴다.
+// 에이전트 단계는 AgentKeep에 적은 이름을 지우지 않는다.
+// 이름만 지울 뿐 파일 시스템과 이 컴퓨터의 로그인 정보(키체인, gh 로그인)는 막지 못한다.
+type Host struct {
+	Drop      []string // 자식 프로세스에 넘기지 않을 환경변수 이름
+	AgentKeep []string // Drop에 있어도 에이전트 단계에는 넘길 이름
+}
 
-func (Host) Run(ctx context.Context, dir string, _ Phase, argv []string, stdin string) (string, int, error) {
+func (h Host) Run(ctx context.Context, dir string, phase Phase, argv []string, stdin string) (string, int, error) {
 	if len(argv) == 0 {
 		return "", -1, errors.New("실행할 명령이 비어 있습니다")
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
+	if len(h.Drop) > 0 {
+		cmd.Env = h.env(phase)
+	}
 	cmd.WaitDelay = killWait // 죽인 명령의 자식이 출력을 쥐고 있어도 기다리다 멈추지 않게 한다
 	out, exit, err := run(cmd, stdin)
 	if ctx.Err() != nil { // 멈춰서 죽인 명령을 "명령이 실패로 끝남"으로 읽지 않게 한다
 		return out, -1, ctx.Err()
 	}
 	return out, exit, err
+}
+
+// env는 이 프로세스의 환경변수에서 phase에 넘기지 않을 이름을 뺀 목록이다.
+func (h Host) env(phase Phase) []string {
+	out := []string{} // nil이면 exec가 이 프로세스의 환경을 그대로 넘긴다
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if slices.Contains(h.Drop, name) && (phase != PhaseAgent || !slices.Contains(h.AgentKeep, name)) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
 }
 
 // Docker는 명령마다 새 컨테이너에서 실행한다. dir만 /work로 보이고, 이 컴퓨터의 다른 파일과 환경변수는 보이지 않는다.

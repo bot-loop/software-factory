@@ -272,6 +272,13 @@ agent:
 알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)
 ```
 
+격리 없는 방식도 명령에 넘기는 환경변수에서 팩토리가 아는 비밀값 이름을 지운다. 이름이 같으면 값의 길이와 상관없이 지우고, 그 밖의 환경변수(`PATH`, `HOME`, `GOCACHE` 등)는 그대로 넘긴다.
+
+- 준비·검증 단계: `GITHUB_TOKEN`, `GH_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`에 적은 이름을 지운다.
+- 에이전트·리뷰어 단계: 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘긴다.
+- git push는 팩토리 프로세스가 직접 하므로 `GITHUB_TOKEN`은 셸에 그대로 둔다.
+- 환경변수 이름만 지운다. host 방식은 파일 시스템과 이 컴퓨터의 로그인 정보(키체인, `gh` 로그인)를 막지 못하고 네트워크도 열려 있다.
+
 #### 격리 없는 방식에서 토큰을 환경변수로 주기
 
 cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 그래서 `examples/personal/`의 예시는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.

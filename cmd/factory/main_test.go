@@ -14,6 +14,7 @@ import (
 	"software-factory/internal/core"
 	"software-factory/internal/github"
 	"software-factory/internal/journal"
+	"software-factory/internal/runner"
 )
 
 // 그대로 build를 통과하는 설정이다. 각 테스트는 여기서 sandbox 부분만 바꿔 쓴다.
@@ -647,5 +648,28 @@ func TestDigest(t *testing.T) {
 	}
 	if got := sent(); !strings.Contains(got, "app-c: 읽지 못함") || !strings.Contains(got, "app-a: 올라감 1") {
 		t.Errorf("보낸 글:\n%s", got)
+	}
+}
+
+// host 방식 runner는 검증 단계에 GitHub 토큰을 넘기지 않고, 에이전트 단계에는 Claude 인증만 넘긴다.
+func TestBuild_HostDropsSecrets(t *testing.T) {
+	t.Setenv(tokenEnv, "dummy-token-1234")
+	t.Setenv("GH_TOKEN", "dummy-token-5678")
+	t.Setenv(oauthTokenEnv, "dummy-oauth-1234")
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := `test -z "$GITHUB_TOKEN" && test -z "$GH_TOKEN"`
+	if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), runner.PhaseVerify, []string{"sh", "-c", check}, ""); err != nil || exit != 0 {
+		t.Errorf("검증 단계에 토큰이 넘어감: exit=%d err=%v out=%q", exit, err, out)
+	}
+	agentCheck := check + ` && test "$CLAUDE_CODE_OAUTH_TOKEN" = dummy-oauth-1234`
+	if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), runner.PhaseAgent, []string{"sh", "-c", agentCheck}, ""); err != nil || exit != 0 {
+		t.Errorf("에이전트 단계 환경이 다름: exit=%d err=%v out=%q", exit, err, out)
 	}
 }
