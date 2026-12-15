@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestMemory_SelectsPagesByTitleAndRecordsRuns(t *testing.T) {
 	ctx := context.Background()
 	task := core.Task{ID: "T-1", Title: "kafka 토픽 추가", Body: "수신 API에 종류를 더한다"}
 
-	got, err := m.Context(ctx, task)
+	got, _, err := m.Context(ctx, task)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestMemory_SelectsPagesByTitleAndRecordsRuns(t *testing.T) {
 	if err := m.Record(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
-	got, err = m.Context(ctx, task)
+	got, _, err = m.Context(ctx, task)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,10 +103,10 @@ func TestMemory_SelectsPagesByTitleAndRecordsRuns(t *testing.T) {
 	}
 
 	small := Memory{Dir: dir, MaxBytes: 10}
-	if got, err := small.Context(ctx, task); err != nil || got != "" {
+	if got, _, err := small.Context(ctx, task); err != nil || got != "" {
 		t.Errorf("상한을 넘는 페이지를 넣음: %q, %v", got, err)
 	}
-	if got, err := (Memory{Dir: filepath.Join(dir, "없음")}).Context(ctx, task); err != nil || got != "" {
+	if got, _, err := (Memory{Dir: filepath.Join(dir, "없음")}).Context(ctx, task); err != nil || got != "" {
 		t.Errorf("폴더가 없을 때 = %q, %v", got, err)
 	}
 }
@@ -184,11 +185,11 @@ func TestMemory_ProjectsDoNotShareRunRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := server.Context(context.Background(), core.Task{ID: "1", Title: "다른 일감"})
+	got, _, err := server.Context(context.Background(), core.Task{ID: "1", Title: "다른 일감"})
 	if err != nil || got != "" {
 		t.Errorf("다른 프로젝트의 기록이 문맥에 들어옴: %q, 오류 = %v", got, err)
 	}
-	got, err = web.Context(context.Background(), core.Task{ID: "1", Title: "제목"})
+	got, _, err = web.Context(context.Background(), core.Task{ID: "1", Title: "제목"})
 	if err != nil || !strings.Contains(got, "runs/app-web--1.md") || !strings.Contains(got, "웹에서 생긴 일") {
 		t.Errorf("자기 프로젝트의 기록이 없음: %q, 오류 = %v", got, err)
 	}
@@ -200,7 +201,7 @@ func TestMemory_SkipsSupersededPages(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "옛 배포 절차.md"), "---\ntitle: 옛 배포 절차\nsuperseded_by: 배포 절차\n---\n낡은 내용\n")
 	writeFile(t, filepath.Join(dir, "배포 절차.md"), "---\ntitle: 배포 절차\n---\n지금 내용\n")
 
-	got, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: "옛 배포 절차와 배포 절차 정리"})
+	got, _, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: "옛 배포 절차와 배포 절차 정리"})
 	if err != nil || strings.Contains(got, "낡은 내용") || !strings.Contains(got, "지금 내용") {
 		t.Errorf("문맥 = %q, 오류 = %v", got, err)
 	}
@@ -211,12 +212,12 @@ func TestMemory_UnreadableFrontmatterIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "옛 배포 절차.md"), "---\ntitle: 옛 배포 절차\napproved_by: @me\nsuperseded_by: 배포 절차\n---\n낡은 내용\n")
 
-	got, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: "옛 배포 절차 정리"})
+	got, _, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: "옛 배포 절차 정리"})
 	if err == nil || !strings.Contains(err.Error(), "옛 배포 절차.md") || got != "" {
 		t.Errorf("문맥 = %q, 오류 = %v", got, err)
 	}
 	// 일감과 관련 없는 페이지는 읽지 않으므로 다른 일감을 막지 않는다.
-	if _, err := (Memory{Dir: dir}).Context(context.Background(), core.Task{ID: "2", Title: "다른 일"}); err != nil {
+	if _, _, err := (Memory{Dir: dir}).Context(context.Background(), core.Task{ID: "2", Title: "다른 일"}); err != nil {
 		t.Errorf("관련 없는 일감에서 오류 = %v", err)
 	}
 }
@@ -244,13 +245,47 @@ func TestMemory_MatchesDecomposedFileNames(t *testing.T) {
 		t.Skip("이 파일 시스템은 자모가 풀린 이름을 그대로 두지 않습니다")
 	}
 
-	got, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: composed + " 고치기", Body: "배 한 척"})
+	got, _, err := Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "1", Title: composed + " 고치기", Body: "배 한 척"})
 	if err != nil || !strings.Contains(got, "금요일에는 배포하지 않는다") || strings.Contains(got, "한 글자 제목") {
 		t.Errorf("조합형 일감 글과 풀린 파일 이름: 문맥 = %q, 오류 = %v", got, err)
 	}
 	// 반대로 일감 글의 자모가 풀려 있어도(풀린 이름을 붙여 넣은 글) 조합형 이름의 페이지를 찾는다.
-	got, err = Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "2", Title: "롤백 절차"})
+	got, _, err = Memory{Dir: dir}.Context(context.Background(), core.Task{ID: "2", Title: "롤백 절차"})
 	if err != nil || !strings.Contains(got, "되돌릴 때는 이전 태그로") {
 		t.Errorf("풀린 일감 글과 조합형 파일 이름: 문맥 = %q, 오류 = %v", got, err)
 	}
+}
+
+// 한 페이지가 상한을 넘겨도 이름순으로 뒤에 오는 짧은 페이지는 들어간다. 빠진 페이지는 이름으로 알린다.
+func TestMemory_SkipsOnlyPagesOverTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "가 배포.md"), "가 배포는 금요일에 하지 않는다")
+	writeFile(t, filepath.Join(dir, "배포 절차.md"), strings.Repeat("배포 절차의 긴 줄\n", 500)) // 12,500바이트
+	writeFile(t, filepath.Join(dir, "배포 확인.md"), "배포 뒤 상태 확인 주소를 연다")
+	task := core.Task{ID: "1", Title: "가 배포, 배포 절차와 배포 확인 고치기"}
+
+	got, dropped, err := Memory{Dir: dir, MaxBytes: 8000}.Context(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "금요일에 하지 않는다") || !strings.Contains(got, "상태 확인 주소를 연다") || strings.Contains(got, "긴 줄") {
+		t.Errorf("문맥에 든 절 = %q", headings(got))
+	}
+	if !reflect.DeepEqual(dropped, []string{"배포 절차.md"}) {
+		t.Errorf("빠졌다고 알린 페이지 = %q", dropped)
+	}
+	// 상한이 없으면 모두 들어가고 빠진 것이 없다.
+	if got, dropped, err := (Memory{Dir: dir}).Context(context.Background(), task); err != nil || len(headings(got)) != 3 || dropped != nil {
+		t.Errorf("상한 없음: 절 %q, 빠진 것 %q, 오류 = %v", headings(got), dropped, err)
+	}
+}
+
+func headings(memo string) []string {
+	var out []string
+	for _, line := range strings.Split(memo, "\n") {
+		if strings.HasPrefix(line, "## ") {
+			out = append(out, line)
+		}
+	}
+	return out
 }

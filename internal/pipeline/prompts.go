@@ -26,6 +26,7 @@ func SpecProblem(body string) string {
 	for _, line := range strings.Split(body, "\n") {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
+			// llm-wiki의 tools/lint.py가 같은 절 제목을 쓴다(TASK_HEADINGS). 바꾸면 그쪽도 고친다.
 			inSection = strings.Contains(title, "완료 조건") || strings.Contains(title, "acceptance criteria")
 			found = found || inSection
 			continue

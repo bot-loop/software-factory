@@ -57,6 +57,7 @@ reviewer:
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
+# memory.max_bytes: 지시에 넣는 문맥의 상한. 넣으면 상한을 넘는 페이지는 그것만 빼고 진행 로그에 이름을 남긴다. 한글은 한 글자가 3바이트다
 # max_in_review: 검토를 기다리는 일감이 이만큼 쌓이면 새 일감을 시작하지 않는다. 안 적으면 제한 없음
 # review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
 ```
@@ -329,6 +330,7 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 
 확인함 (2026-12-10, 자모가 풀린 이름의 문맥 페이지, 로컬 md 일감·격리 없이)
 - 문맥 폴더에 이름의 자모가 풀린 `배포 규칙.md`를 두고 제목이 "배포 규칙 고치기"인 일감을 실행: 고치기 전 바이너리는 에이전트가 받은 지시에 그 페이지가 없었고, 고친 바이너리는 `## 배포 규칙.md` 아래에 본문이 들어 있었다.
+- 문맥 상한: `max_bytes: 8000`에서 이름순으로 짧은 규범, 12,500바이트 규범, 짧은 규범을 두고 셋의 제목이 모두 나오는 일감을 실행. 고치기 전 바이너리는 첫 규범만 지시에 넣고 아무것도 알리지 않았고, 고친 바이너리는 첫째와 셋째를 넣고 `T-8 문맥 상한(memory.max_bytes)을 넘어 지시에 넣지 못한 페이지: 배포 절차.md`를 진행 로그에 남겼다.
 
 확인함 (2026-12-09, 여러 프로젝트 요약, 로컬 md 일감·격리 없이)
 - 프로젝트 둘에 일감 넷을 `poll`로 돌린 뒤 `-C projects digest -since 7d`: 10일 전으로 옮긴 실행은 빠지고 올라간 것 2건과 `escalated` 1건이 `projects/digest.log`에 한 덩어리로 쌓임. 프로젝트의 `notify.log`는 줄 수가 그대로.

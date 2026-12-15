@@ -196,8 +196,12 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	memo := ""
 	if d.Memory != nil {
-		if memo, err = d.Memory.Context(ctx, task); err != nil {
+		var dropped []string
+		if memo, dropped, err = d.Memory.Context(ctx, task); err != nil {
 			return work{}, fmt.Errorf("문맥 읽기: %w", err)
+		}
+		if len(dropped) > 0 {
+			d.Logf("%s 문맥 상한(memory.max_bytes)을 넘어 지시에 넣지 못한 페이지: %s", task.ID, strings.Join(dropped, ", "))
 		}
 	}
 

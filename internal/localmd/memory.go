@@ -28,7 +28,8 @@ type Memory struct {
 }
 
 const (
-	runsDir       = "runs"
+	runsDir = "runs"
+	// llm-wiki의 tools/lint.py가 같은 값을 쓴다(MIN_NORM_TITLE). 바꾸면 그쪽도 고친다.
 	minTitleRunes = 2
 )
 
@@ -63,13 +64,14 @@ func superseded(raw []byte) (bool, error) {
 }
 
 // Context는 일감과 관련된 페이지를 제목순으로 이어 붙인다. 대체된 페이지는 뺀다.
-func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
+// 넣으면 MaxBytes를 넘는 페이지는 그것만 건너뛰고 뒤의 페이지를 계속 담는다. 건너뛴 페이지의 이름은 dropped로 돌려준다.
+func (m Memory) Context(_ context.Context, t core.Task) (memo string, dropped []string, err error) {
 	entries, err := os.ReadDir(m.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return "", nil, nil
 	}
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	// macOS의 Finder로 만든 파일은 이름의 자모가 풀려 있다(NFD). 양쪽을 조합형(NFC)으로 맞춰 견준다.
 	text := strings.ToLower(norm.NFC.String(t.Title + "\n" + t.Body))
@@ -95,21 +97,22 @@ func (m Memory) Context(_ context.Context, t core.Task) (string, error) {
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		rel, _ := filepath.Rel(m.Dir, path)
 		if old, err := superseded(raw); err != nil {
-			return "", fmt.Errorf("%s의 머리말을 읽지 못했습니다: %w", rel, err)
+			return "", nil, fmt.Errorf("%s의 머리말을 읽지 못했습니다: %w", rel, err)
 		} else if old {
 			continue
 		}
 		section := fmt.Sprintf("## %s\n\n%s\n\n", rel, strings.TrimSpace(string(raw)))
 		if m.MaxBytes > 0 && b.Len()+len(section) > m.MaxBytes {
-			break
+			dropped = append(dropped, rel)
+			continue
 		}
 		b.WriteString(section)
 	}
-	return strings.TrimSpace(b.String()), nil
+	return strings.TrimSpace(b.String()), dropped, nil
 }
 
 // Record는 실행 결과를 그 일감의 기록 파일에 덧붙인다.

@@ -124,7 +124,8 @@ type RunRecord struct {
 
 // Memory는 기억이다: 일감에 맞는 문맥을 주고, 실행 결과를 받아 쌓는다.
 type Memory interface {
-	Context(ctx context.Context, t Task) (string, error)
+	// Context는 일감에 맞는 문맥이다. dropped는 맞는 것인데 크기 상한 때문에 문맥에 넣지 못한 것의 이름이다.
+	Context(ctx context.Context, t Task) (memo string, dropped []string, err error)
 	Record(ctx context.Context, r RunRecord) error
 }
 
