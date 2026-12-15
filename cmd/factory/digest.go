@@ -89,7 +89,7 @@ func readDigest(cfgPath string, since time.Time) (d journal.Digest, settles bool
 }
 
 // digestMessage는 요약 글을 만든다. 어느 프로젝트에도 소식이 없고 읽지 못한 프로젝트도 없으면 ok가 false다.
-// 프로젝트별 건수 줄을 모두 앞에 두고 일감 목록을 뒤에 둔다. 글자 수 상한이 있는 창구에서 뒤가 잘려도 건수는 남는다.
+// 프로젝트별 건수 줄을 모두 앞에 두고 일감 목록을 뒤에 둔다. Discord처럼 긴 글을 여러 메시지로 나누거나 자르는 창구에서도 건수는 첫 메시지에 남는다.
 func digestMessage(since, now time.Time, projects []projectDigest) (msg string, ok bool) {
 	type section struct {
 		head    string
