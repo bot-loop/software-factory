@@ -68,6 +68,23 @@ func hostAPIKeyNotice(cfg config) string {
 	return fmt.Sprintf("알림\t환경변수 %s\t값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌리거나 agent.auth: subscription을 적습니다)", apiKeyEnv)
 }
 
+// hostOpenAIKeyNotices는 격리 없는 방식에서 codex가 ChatGPT 로그인을 두고 API 키로 과금할 수 있는 환경이면 값이 있는 이름마다 알릴 글을 돌려준다.
+// codex가 키와 로그인 가운데 무엇을 먼저 쓰는지는 문서에 없어 "할 수 있습니다"로 쓴다.
+// 환경변수는 있는지만 본다. 값은 글에 넣지 않는다.
+// agent.auth가 subscription이면 키가 codex에 넘어가지 않으므로 알리지 않는다.
+func hostOpenAIKeyNotices(cfg config) []string {
+	if cfg.Sandbox.Kind != "host" || cfg.Agent.Auth == subscriptionAuth || len(codexCommands(cfg)) == 0 {
+		return nil
+	}
+	var notices []string
+	for _, name := range []string{openaiKeyEnv, codexKeyEnv} {
+		if os.Getenv(name) != "" {
+			notices = append(notices, fmt.Sprintf("알림\t환경변수 %s\t값이 있습니다. codex가 ChatGPT 로그인을 두고 이 키로 과금할 수 있습니다 (ChatGPT로 돌리려면 이 변수를 지운 셸에서 돌리거나 agent.auth: subscription을 적습니다)", name))
+		}
+	}
+	return notices
+}
+
 // hostAccessNotice는 host 방식이면 같은 사용자의 비밀값을 막지 못한다는 알림 글을 돌려준다.
 // 자식 환경에서 이름을 지워도 같은 사용자의 프로세스 환경(ps -E, /proc/<pid>/environ)과 gh 로그인·키체인은 읽힌다.
 func hostAccessNotice(cfg config) string {
@@ -140,7 +157,7 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 		}
 	}
 
-	for _, notice := range []string{hostAccessNotice(cfg), hostAPIKeyNotice(cfg)} {
+	for _, notice := range append([]string{hostAccessNotice(cfg), hostAPIKeyNotice(cfg)}, hostOpenAIKeyNotices(cfg)...) {
 		if notice != "" {
 			say(out, "%s", notice)
 		}

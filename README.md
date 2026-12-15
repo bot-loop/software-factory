@@ -325,6 +325,7 @@ second_reviewer:
 - 구현 에이전트로 쓸 때는 `-s workspace-write`로 작업 폴더에 쓰게 한다.
 - `OPENAI_API_KEY`, `CODEX_API_KEY`는 비밀값이다. 가림과 올릴 내용 검사에 쓰고, 격리 없는 방식의 준비·검증 단계에서 지운다. 에이전트 단계에는 넘긴다.
 - `agent.auth: subscription`이면 이 둘과 `OPENAI_BASE_URL`도 모든 단계에서 지운다. `run`·`poll`·`doctor`는 codex 명령마다 `codex login status`를 에이전트 단계 환경으로 돌려 `Logged in using ChatGPT` 줄이 없으면 멈춘다(`doctor`는 「ChatGPT 로그인」 줄). API 키 로그인의 출력에는 키 일부가 있어 오류에 넣지 않는다.
+- 격리 없는 방식에서 `agent.auth`가 subscription이 아니고 codex 명령이 있는데 셸에 `OPENAI_API_KEY`나 `CODEX_API_KEY` 값이 있으면 `doctor`가 이름마다 `알림	환경변수 <이름>	...` 줄을 찍는다. codex가 ChatGPT 로그인을 두고 그 키로 과금할 수 있다는 알림이고 실패로 세지 않는다. 값은 글에 넣지 않는다.
 - Docker 방식에서 `agent.auth: subscription`이면 codex를 쓸 수 없다. 컨테이너는 이 컴퓨터의 ChatGPT 로그인(`~/.codex/auth.json`이나 키체인)을 읽지 못한다.
 - `-c forced_login_method="chatgpt"`는 Codex가 ChatGPT 로그인이 아니면 스스로 멈추게 하는 설정이다(https://learn.chatgpt.com/docs/auth).
 - Codex의 사용량 한도 문구는 문서에 없어 기본 패턴에 넣지 않았다. 알게 되면 `agent.limit_patterns`에 적는다.
