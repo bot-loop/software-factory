@@ -76,10 +76,34 @@ const (
 	ReviewClosed = "closed" // 병합 없이 닫힘
 )
 
+// CheckReader는 검토 요청 브랜치의 CI 결과를 읽을 수 있는 결과물 창구다. 로컬 기록처럼 CI가 없는 창구는 구현하지 않는다.
+type CheckReader interface {
+	// FailedChecks는 그 브랜치의 열린 검토 요청 head 커밋과 그 커밋에서 실패한 check다.
+	// 열린 검토 요청이 없으면 head가 빈 값이다. 끝나지 않은 check가 하나라도 있으면 실패 목록은 비어 있다.
+	FailedChecks(ctx context.Context, branch string) (head string, failed []Feedback, err error)
+}
+
+// ConflictChecker는 검토 요청이 base와 충돌하는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
+type ConflictChecker interface {
+	// Conflicted는 그 브랜치의 열린 검토 요청이 base와 충돌해 병합할 수 없는지와 그 head 커밋이다.
+	// 열린 검토 요청이 없거나 아직 계산되지 않았으면 거짓이다.
+	Conflicted(ctx context.Context, branch string) (conflicted bool, head string, err error)
+}
+
+// RevertWatcher는 병합된 검토 요청의 병합 커밋과 그 커밋이 base에서 되돌려졌는지 알 수 있는 결과물 창구다.
+// Settler의 시그니처를 두고 따로 둔다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
+type RevertWatcher interface {
+	// MergeCommit은 그 브랜치의 가장 최근 검토 요청이 병합됐으면 그 병합 커밋의 SHA와 병합한 때다. 아니면 빈 값이다.
+	MergeCommit(ctx context.Context, branch string) (sha string, mergedAt time.Time, err error)
+	// Reverted는 since 뒤로 base에 mergeSHA를 되돌린 커밋이 있는지다.
+	Reverted(ctx context.Context, base, mergeSHA string, since time.Time) (bool, error)
+}
+
 // Settler는 검토 요청이 어떻게 끝났는지 알 수 있는 결과물 창구다. 로컬 기록처럼 알 수 없는 창구는 구현하지 않는다.
 type Settler interface {
 	// Settled는 그 브랜치의 가장 최근 검토 요청의 결말이다. 아직 열려 있거나 검토 요청이 없으면 빈 값이다.
-	Settled(ctx context.Context, branch string) (string, error)
+	// head는 병합됐을 때 병합 시점 브랜치 머리의 커밋 SHA다. 모르면 빈 값이다.
+	Settled(ctx context.Context, branch string) (result, head string, err error)
 }
 
 // Notifier는 알림 창구다 (Slack, Discord, 로컬 로그).
@@ -111,6 +135,32 @@ const (
 	OutcomeInterrupted = "interrupted" // 도중에 멈춘 실행. 올린 것이 없어 처음부터 다시 한다
 )
 
+// 실행이 멈춘 원인. 코드가 갈라지는 자리마다 하나로 정해 저널(runs.cause)에 적는다.
+// 올라간 실행과 이어 가기가 닫은 실행은 원인이 빈 값이다.
+const (
+	CauseConfig           = "config_invalid"    // 대상 레포 설정이 없거나 잘못됨
+	CauseSetup            = "setup_failed"      // 처음 준비 명령 실패
+	CauseBlocked          = "blocked"           // 에이전트의 멈춤 표시
+	CauseNoChange         = "no_change"         // 에이전트가 파일을 바꾸지 않음
+	CauseProtected        = "protected_path"    // 보호 경로를 바꿈
+	CauseOutOfScope       = "out_of_scope"      // 일감이 정한 범위 밖을 바꿈
+	CauseVerifyExhausted  = "verify_exhausted"  // 시도 소진. 마지막 시도가 검증에서 짐
+	CauseReviewExhausted  = "review_exhausted"  // 시도 소진. 마지막 시도가 리뷰에서 짐
+	CauseReproExhausted   = "repro_exhausted"   // 시도 소진. 마지막 시도가 결함 재현 확인에서 짐
+	CauseRefreshExhausted = "refresh_exhausted" // 시도 소진. 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐
+	CauseTimeout          = "timeout"           // 시간 상한
+	CauseAgentError       = "agent_error"       // 구현·리뷰 에이전트 명령 실패
+	CauseReviewUnreadable = "review_unreadable" // 리뷰 판정을 읽지 못함
+	CauseUsageLimit       = "usage_limit"       // 에이전트 사용량 한도
+	CauseError            = "error"             // 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기)
+	CauseSecretLeak       = "secret_leak"       // 바뀐 내용에 팩토리가 아는 비밀값이 들어 있음
+	CauseBudget           = "budget"            // 에이전트의 자기 상한이나 실행당 비용 상한
+	CauseBaseBroken       = "base_broken"       // 에이전트를 부르기 전 base에서 검증이 이미 실패함
+	CauseTooLarge         = "too_large"         // 바꾼 파일 수가 대상 레포가 정한 상한을 넘음
+	CauseTestsMissing     = "tests_missing"     // 시도 소진. 마지막 시도가 테스트가 따라야 하는 경로를 바꾸고 테스트를 바꾸지 않음
+	CauseQuestion         = "question"          // 에이전트가 답이 필요한 질문을 남김 (agent.ask_questions)
+)
+
 // RunRecord는 실행 한 번의 결과다. 기억(Memory)에 원본으로 쌓인다.
 type RunRecord struct {
 	TaskID   string
@@ -124,8 +174,8 @@ type RunRecord struct {
 
 // Memory는 기억이다: 일감에 맞는 문맥을 주고, 실행 결과를 받아 쌓는다.
 type Memory interface {
-	// Context는 일감에 맞는 문맥이다. dropped는 맞는 것인데 크기 상한 때문에 문맥에 넣지 못한 것의 이름이다.
-	Context(ctx context.Context, t Task) (memo string, dropped []string, err error)
+	// Context는 일감에 맞는 문맥이다. used는 문맥에 넣은 것의 이름, dropped는 맞는 것인데 크기 상한 때문에 넣지 못한 것의 이름이다.
+	Context(ctx context.Context, t Task) (memo string, used, dropped []string, err error)
 	Record(ctx context.Context, r RunRecord) error
 }
 

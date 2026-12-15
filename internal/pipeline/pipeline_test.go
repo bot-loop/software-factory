@@ -92,6 +92,7 @@ type fakes struct {
 	openErr  error // 있으면 다음 Open 한 번이 이 오류로 실패한다
 	feedback []core.Feedback
 	settled  map[string]string // 브랜치 → 검토 요청의 결말
+	heads    map[string]string // 브랜치 → 병합 시점 head SHA
 	asked    []time.Time       // ChangesRequested가 받은 since
 	dropped  []string          // Context가 상한 때문에 뺐다고 알릴 페이지
 }
@@ -117,8 +118,8 @@ func (f *fakes) Notify(_ context.Context, msg string) error {
 	return nil
 }
 
-func (f *fakes) Context(context.Context, core.Task) (string, []string, error) {
-	return "기억: 줄 끝은 LF", f.dropped, nil
+func (f *fakes) Context(context.Context, core.Task) (string, []string, []string, error) {
+	return "기억: 줄 끝은 LF", nil, f.dropped, nil
 }
 
 func (f *fakes) Record(_ context.Context, r core.RunRecord) error {
@@ -140,12 +141,6 @@ func git(t *testing.T, dir string, args ...string) string {
 // setup은 검증 명령이 "hello.txt가 있고 내용이 ok"인 대상 레포와 대역을 만든다.
 func setup(t *testing.T, tasks ...core.Task) (Deps, *fakes) {
 	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	for _, kv := range []string{"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com"} {
-		k, v, _ := strings.Cut(kv, "=")
-		t.Setenv(k, v)
-	}
 	origin := filepath.Join(t.TempDir(), "origin")
 	if err := os.MkdirAll(origin, 0o755); err != nil {
 		t.Fatal(err)
@@ -195,6 +190,7 @@ func ready(id string) core.Task {
 }
 
 func TestRun_PublishesAfterVerifyPasses(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 
@@ -227,6 +223,7 @@ func TestRun_PublishesAfterVerifyPasses(t *testing.T) {
 
 // 문맥 상한 때문에 지시에 들어가지 못한 페이지는 실행 로그에 이름을 남긴다.
 func TestRun_LogsPagesDroppedFromContext(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"), ready("T-2"))
 	d.Agent = writer(f, "ok\n", "ok\n")
 	var logged []string
@@ -257,6 +254,7 @@ func TestRun_LogsPagesDroppedFromContext(t *testing.T) {
 }
 
 func TestRun_RetriesWithVerifyFeedback(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "bad\n", "ok\n")
 
@@ -273,6 +271,7 @@ func TestRun_RetriesWithVerifyFeedback(t *testing.T) {
 }
 
 func TestRun_EscalatesAfterMaxAttempts(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "bad\n", "bad\n", "bad\n")
 
@@ -295,6 +294,7 @@ func TestRun_EscalatesAfterMaxAttempts(t *testing.T) {
 }
 
 func TestRun_ReviewRequestsChangesThenApproves(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n", "ok ok\n")
 	answers := []string{
@@ -323,6 +323,7 @@ func TestRun_ReviewRequestsChangesThenApproves(t *testing.T) {
 }
 
 func TestRun_UnreadableReviewFailsInsteadOfPassing(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	d.Reviewer = core.AgentFunc(func(context.Context, string, string) (string, error) { return "좋아 보입니다", nil })
@@ -340,6 +341,7 @@ func TestRun_UnreadableReviewFailsInsteadOfPassing(t *testing.T) {
 }
 
 func TestRun_SkipsTaskWithoutCriteriaAndReportsOnce(t *testing.T) {
+	t.Parallel()
 	task := ready("T-1")
 	task.Body = "완료 조건 없이 설명만"
 	d, f := setup(t, task)
@@ -362,6 +364,7 @@ func TestRun_SkipsTaskWithoutCriteriaAndReportsOnce(t *testing.T) {
 }
 
 func TestRun_WaitsForBlockers(t *testing.T) {
+	t.Parallel()
 	blocked := ready("T-2")
 	blocked.BlockedBy = []string{"T-1"}
 	blocker := ready("T-1")
@@ -385,6 +388,7 @@ func TestRun_WaitsForBlockers(t *testing.T) {
 }
 
 func TestRun_NoChange(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "")
 
@@ -395,6 +399,7 @@ func TestRun_NoChange(t *testing.T) {
 }
 
 func TestRun_EscalatesWhenRepoHasNoConfig(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	git(t, f.origin, "rm", "--quiet", ".factory.yaml")
 	git(t, f.origin, "commit", "--quiet", "-m", "설정 삭제")
@@ -407,6 +412,7 @@ func TestRun_EscalatesWhenRepoHasNoConfig(t *testing.T) {
 }
 
 func TestPoll_OrdersByPriorityAndCountsOnlyAccepted(t *testing.T) {
+	t.Parallel()
 	low, high, bad := ready("T-1"), ready("T-2"), ready("T-0")
 	low.Priority, high.Priority, bad.Priority = 4, 2, 1
 	bad.Body = "완료 조건 없음"
@@ -427,6 +433,7 @@ func TestPoll_OrdersByPriorityAndCountsOnlyAccepted(t *testing.T) {
 
 // 검토를 기다리는 일감이 상한만큼 쌓이면 새 일감을 시작하지 않는다. 방금 올린 것도 센다.
 func TestPoll_StopsWhenReviewQueueIsFull(t *testing.T) {
+	t.Parallel()
 	waiting := ready("T-0")
 	waiting.Status = core.StatusReview
 	d, f := setup(t, waiting, ready("T-1"), ready("T-2"))
@@ -445,12 +452,13 @@ func TestPoll_StopsWhenReviewQueueIsFull(t *testing.T) {
 	}
 }
 
-func (f *fakes) Settled(_ context.Context, branch string) (string, error) {
-	return f.settled[branch], nil
+func (f *fakes) Settled(_ context.Context, branch string) (string, string, error) {
+	return f.settled[branch], f.heads[branch], nil
 }
 
 // poll은 올린 검토 요청이 병합됐는지 닫혔는지 저널에 적는다. 아직 열려 있는 것은 그대로 둔다.
 func TestPoll_RecordsHowReviewsEnded(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"), ready("T-2"), ready("T-3"))
 	d.Agent = writer(f, "ok\n", "ok\n", "ok\n")
 	if _, err := Poll(context.Background(), d, 0); err != nil {
@@ -472,6 +480,7 @@ func TestPoll_RecordsHowReviewsEnded(t *testing.T) {
 
 // poll은 병합을 확인한 때를 저널에 적는다. 요약은 올린 때가 아니라 그때로 기간 안의 병합을 고른다.
 func TestPoll_RecordsWhenMergeWasSeen(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	d.Agent = writer(f, "ok\n")
 	advance := clock(&d)
@@ -496,6 +505,7 @@ func TestPoll_RecordsWhenMergeWasSeen(t *testing.T) {
 
 // 대상 레포 base의 .factory.yaml이 정한 절이 일감에 없으면 상태를 바꾸기 전에 건너뛴다.
 func TestRun_SkipsTaskMissingRequiredSection(t *testing.T) {
+	t.Parallel()
 	d, f := setup(t, ready("T-1"))
 	cfg := "verify:\n  - test -f hello.txt\nrequired_sections: [검증]\n"
 	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {

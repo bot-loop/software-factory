@@ -2,9 +2,13 @@
 # cron은 셸 설정을 읽지 않는다. factory, claude, gh, git과 검증 명령(go, golangci-lint, python3)이 있는 폴더를 PATH에 적는다.
 # me는 이 컴퓨터의 사용자 이름으로 바꾼다 (이 줄에서는 ~와 $HOME이 풀리지 않는다).
 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/Users/me/.local/bin:/Users/me/go/bin
+# claude의 자동 업데이트와 텔레메트리를 끈다.
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
 # GitHub 토큰은 파일에 적지 않고 실행할 때 gh에서 받는다. 같은 폴더로 둘이 겹치면 뒤의 것이 거절되므로 겹쳐도 된다.
-*/10 * * * *  cd ~/factory-projects && GITHUB_TOKEN=$(gh auth token) factory -C . poll >> poll.log 2>&1
-0 7 * * 1     cd ~/factory-projects && GITHUB_TOKEN=$(gh auth token) factory -C . scout >> scout.log 2>&1
+# poll은 claude를 부른다. poll.sh가 권한 600 파일의 구독 토큰을 CLAUDE_CODE_OAUTH_TOKEN으로 넘긴다.
+# cron에서 키체인 로그인을 읽는지는 확인되지 않아 토큰을 환경변수로 준다. launchd로 돌리면 이 줄은 지운다(launchd/).
+*/10 * * * *  sh ~/factory-projects/poll.sh
+0 7 * * 1     cd ~/factory-projects && GITHUB_TOKEN=$(gh auth token -u <계정>) factory -C . scout >> scout.log 2>&1
 # 한 주 요약. 웹훅 주소는 저장소 밖의 권한 600 파일에 두고 읽는다 (digest.yaml을 {kind: log}로 두면 필요 없다).
-0 9 * * 1     cd ~/factory-projects && GITHUB_TOKEN=$(gh auth token) DIGEST_WEBHOOK=$(cat ~/.config/factory/digest-webhook) factory -C . digest -since 7d >> digest-cron.log 2>&1
+0 9 * * 1     cd ~/factory-projects && GITHUB_TOKEN=$(gh auth token -u <계정>) DIGEST_WEBHOOK=$(cat ~/.config/factory/digest-webhook) factory -C . digest -since 7d >> digest-cron.log 2>&1

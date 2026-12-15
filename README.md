@@ -26,7 +26,19 @@ verify:
   - go vet ./...
   - go test ./...
 required_sections: [검증, 범위]  # 선택. 일감 설명에 있어야 하는 절
+verify_baseline: true          # 선택. 에이전트를 부르기 전에 base 그대로 검증을 한 번 돌린다
+verify_rerun: true             # 선택. 검증이 실패하면 같은 시도에서 한 번 더 돌린다
+max_changed_files: 20          # 선택. 에이전트가 이보다 많은 파일을 바꾸면 멈춘다
+require_tests_for: [internal/] # 선택. 이 경로의 파일을 바꾸면 테스트 파일도 함께 바꿔야 한다
 ```
+
+`verify_baseline: true`면 새 실행마다 준비 명령 뒤, 첫 에이전트 호출 전에 base 그대로 검증 명령을 돌린다(저널 `baseline` 단계). 실패하면 에이전트를 부르지 않고 `escalated`(원인 `base_broken`, 시도 0회)로 멈추고 사유에 실패한 명령과 출력 끝부분을 적는다. 재작업과 제목이 `[점검] `으로 시작하는 일감(점검이 만든 일감)은 건너뛴다. `verify_rerun: true`도 적었으면 기준선이 실패했을 때 한 번 더 돌려 통과하면 이어 간다. 검증 한 번만큼 시간이 더 든다. 적지 않으면 돌리지 않는다.
+
+`verify_rerun: true`면 검증이 실패했을 때 새 검증 폴더에서 한 번 더 돌린다(저널 `verify_rerun` 단계). 다시 돌려 통과하면 그 시도를 이어 가고 검토 요청 본문에 `` 검증 명령 `<명령>`이 첫 실행에서 실패했고 다시 돌려 통과했습니다. ``를 적는다. 플래키인지 코드 결함인지는 사람이 본다. 다시 돌려도 실패하면 전처럼 다음 시도로 간다. 실패한 검증마다 시간이 한 번 더 든다.
+
+`max_changed_files: N`이면 에이전트가 바꾼 파일이 N개를 넘을 때 다시 시키지 않고 `escalated`(원인 `too_large`)로 멈추고 사유에 `` 에이전트가 파일 5개를 바꿔 상한 2개(max_changed_files)를 넘었습니다. 일감을 더 작게 나눠 주세요. ``를 적는다. 보호 경로와 범위 검사 다음에 세고, 준비 명령이 다시 쓴 잠금 파일은 세지 않는다. git이 이름 바꾸기로 알아본 것은 1개로 센다. 적당한 수를 받치는 실험 자료는 찾지 못했다(#100). 적지 않거나 0이면 세지 않는다.
+
+`require_tests_for`에 경로 패턴(보호 경로와 같은 규칙. `app`, `app/`, `app/**`, `app/**/*.go`, `**/x`를 받고 읽을 수 없는 규칙은 설정 오류)을 적으면 바뀐 파일 중 그 패턴에 맞는 것이 있는데 바뀐 테스트 파일이 없을 때 검증 전에 그 시도를 끝내고 다음 시도에 테스트를 더하라고 시킨다(저널 `require_tests` 단계). 시도를 다 쓰면 `escalated`(원인 `tests_missing`). 테스트 파일은 결함 일감과 같은 경로 규칙으로 고르고, 더하거나 고친 테스트 파일이 하나라도 있으면 통과다(지운 테스트 파일은 세지 않는다). 그 테스트가 무엇을 확인하는지는 보지 않는다. 적지 않으면 검사하지 않는다.
 
 `required_sections`에 적은 낱말마다 일감 설명에 그 낱말이 든 제목 줄(`#`~`######`)이 있어야 한다. `## 완료 조건`과 같은 방식으로 대소문자를 가리지 않고 부분 일치로 찾고, 절 안의 항목 수는 보지 않는다. 빠지면 일감 상태를 바꾸지 않고 `skipped`로 두며 사유(`` 설명에 `## 검증` 절이 없습니다. ``)를 코멘트로 남긴다. 여럿 빠지면 첫 번째 하나만 적는다. 이 키는 실행마다 base 브랜치를 얕게 받아 읽는다.
 
@@ -43,30 +55,48 @@ tracker:
   allowed_authors: [me]   # github에서는 필수
 publisher: {kind: github} # local | github
 notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | webhook
+heartbeat: {url_env: FACTORY_HEARTBEAT}  # 선택. poll 한 바퀴가 끝날 때마다 이 주소(Healthchecks식)로 성공, 오류면 <주소>/fail
 
 sandbox:
   kind: docker            # docker | host (host는 격리 없음)
   image: factory-agent    # 에이전트 명령과 빌드 도구가 든 이미지 (아래 「이미지」)
-  memory: 4g
-  cpus: "2"
+  memory: 4g             # 안 적으면 4g, "0"이면 상한 없음 (준비·에이전트·검증 컨테이너 공통)
+  cpus: "2"              # 안 적으면 2, "0"이면 상한 없음
   agent_allow: [api.anthropic.com]   # 에이전트는 이 호스트로만 나간다
   proxy_image: factory-proxy
   agent_env: [ANTHROPIC_API_KEY]
 
 agent:
   command: ["claude", "-p", "--dangerously-skip-permissions"]  # 권한 확인을 끈다. 컨테이너 안이라서 쓴다
+  ask_questions: true     # 선택. 완료 조건만으로 정할 수 없는 선택이 있으면 질문을 남기고 멈추게 한다
 reviewer:
   command: ["claude", "-p"]
+  criteria: true          # 선택. 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
+second_reviewer:          # 선택. 첫 리뷰어가 승인한 뒤 완료 조건 밖의 결함만 보는 리뷰어
+  command: ["claude", "-p", "--model", "<다른 모델>"]
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
+# memory 실행 기록: 실행마다 runs/<일감>.md에 결과, 일감, 시도 횟수, 검토 요청 주소, 멈춘 사유를 덧붙인다. 재작업 실행은 사람의 수정 요청을, 리뷰가 고칠 점을 낸 시도는 시도마다 그 지적을 함께 남긴다(메모 하나는 2000자까지). 검증 출력은 남기지 않는다. 팩토리가 아는 비밀값(`agent_env`의 값, `GITHUB_TOKEN`, `JIRA_API_TOKEN`, Claude 인증, 웹훅 주소, 살아 있음 신호 주소)은 `***`로 가린다. 같은 일감의 다음 실행 문맥에는 기록을 넣되 수정 요청과 리뷰 지적 메모는 뺀다
 # memory.max_bytes: 지시에 넣는 문맥의 상한. 넣으면 상한을 넘는 페이지는 그것만 빼고 진행 로그에 이름을 남긴다. 한글은 한 글자가 3바이트다
+# memory 검토 요청 본문: 지시에 넣은 문맥 페이지와 상한 때문에 뺀 페이지의 이름을 한 줄씩 적는다(`지시에 넣은 문맥 페이지: `줄 끝 규칙.md``). 둘 다 없으면 줄이 없다
 # max_in_review: 검토를 기다리는 일감이 이만큼 쌓이면 새 일감을 시작하지 않는다. 안 적으면 제한 없음
 # max_runs_per_day: 오늘(기계 시간대 0시부터) 시작한 실행이 이만큼이면 poll이 새 일감과 재작업을 시작하지 않는다. 이어 가기는 세지 않고 계속한다. 프로젝트마다 따로 센다. 안 적거나 0이면 제한 없음
 # review_reminder_days: 올린 지 이 날수를 넘기고도 review인 일감을 poll이 알린다. 같은 일감은 이 날수마다 한 번. 안 적으면 알리지 않음
+# max_cost_usd: 실행 하나의 에이전트 비용 상한(미국 달러, 소수). 시도마다 에이전트를 부르기 전에 이 실행의 비용 합을 보고 닿았으면 다음 시도 없이 escalated(원인 budget). 에이전트 명령이 --output-format json으로 비용을 낼 때만 뜻이 있다. 안 적거나 0이면 상한 없음
+# revert_watch_days: GitHub PR이 병합된 뒤 이 날수 동안 poll마다 base에서 병합한 때 뒤에 그 병합 커밋을 되돌린 커밋(git revert 기본 문구 This reverts commit <SHA>)이 생겼는지 보고 생기면 [되돌림] 알림을 한 번 보낸다. stats에 병합 뒤 되돌림: R/M. 안 적거나 0이면 보지 않음
+# min_free_mb: 상태 폴더가 있는 파일 시스템의 남은 공간이 이 MB보다 적으면 poll이 새 일감과 재작업을 시작하지 않고, 부족해질 때마다 한 번 알린다. 이어 가기와 결말 확인은 계속한다. 의존성 폴더가 큰 레포라면 5000 정도를 권함. 안 적거나 0이면 보지 않음. 바이트로 바꿔 넘치는 값(2^44 이상)은 설정 오류
+# scout_merged_days: scout가 점검 실패로 만드는 일감 본문 끝에 이 날수 안에 병합을 확인한 팩토리 검토 요청(일감 ID, 제목, 주소)을 `## 최근 병합한 팩토리 검토 요청` 절로 붙인다. 원인인지는 보지 않고 후보만 보인다. 병합은 GitHub PR일 때만 저널에 남는다. 안 적거나 0이면 붙이지 않음
+# max_ci_reworks: GitHub PR의 check가 다 끝났고 실패가 있으면 사람의 수정 요청이 없을 때 그 실패를 지적으로 재작업한다. 같은 head 커밋에는 한 번, 일감마다 이 수까지. 상한에 닿으면 알림만 보낸다. 켠다면 2~3을 권함. 안 적거나 0이면 check를 보지 않음
+record: {prompt_max_bytes: 65536}
+# record.prompt_max_bytes: 에이전트 단계마다 지시 글을 <상태 폴더>/prompts/<실행>-<시도>-<단계>.txt에 이 바이트까지 남긴다(넘으면 앞부분만, 끝에 …(잘림)). 비밀값은 가린다. 지우는 것은 사람 몫이다. 안 적거나 0이면 남기지 않음(지시 글의 해시는 늘 저널에 적는다)
 ```
 
-에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
+`reviewer.criteria: true`면 리뷰 지시의 일감 태그 안 끝에 완료 조건 항목을 `1. <항목>` 번호 목록으로 넣고 답의 JSON에 같은 순서의 `"criteria": [true, false, ...]`를 받는다. 거짓인 항목이 있으면 판정이 approve여도 `완료 조건 2번을 충족하지 못했습니다: <항목>`을 고칠 점 앞에 넣어 다음 시도로 넘기고, 길이가 항목 수와 다르면 판정을 읽지 못한 것(`failed`, 원인 `review_unreadable`)으로 본다. 항목은 접수 관문(`## 완료 조건`)과 같은 규칙으로 읽는다. 적지 않으면 리뷰 지시와 판정 읽기가 전과 같다.
+
+`second_reviewer.command`를 적으면 첫 리뷰어가 승인한 시도마다 그 명령을 한 번 더 부른다(저널 `review2` 단계). 받는 자료(일감, diff, 검증 출력, 테스트 변경 집계)와 답의 모양은 첫 리뷰어와 같고, 지시는 완료 조건 밖의 결함(입력 경계, 오류 처리, 자원 정리)만 고칠 점으로 삼는다. 첫 리뷰어의 답은 주지 않는다. 고칠 점이 나오면 첫 리뷰어와 같이 다음 시도로 넘기고, 판정을 읽지 못하면 `failed`다. 관점을 나눈 근거가 모델을 바꾼 근거보다 낫다는 조사(#103)에 따라 관점은 지시에 고정하고 모델은 명령으로 고른다. `reviewer.command` 없이 적으면 설정 오류다. `stats`의 리뷰 승인율은 첫 리뷰(`review`)만 센다.
+
+에이전트와 리뷰어 명령에 `--output-format json`을 주면(`["claude", "-p", "--output-format", "json"]`) 실행마다 든 비용과 턴 수가 저널에 남는다. 출력 전체가 JSON 객체 하나이고 `result`가 글자이면 `result`를 답으로 읽고 `total_cost_usd`를 `steps.cost_micros`(미국 달러 × 1,000,000)에, `num_turns`를 `steps.turns`에 적는다. 실행을 닫을 때 그 단계들의 합을 `runs.cost_micros`에 적고, `stats`가 `올라간 실행당 평균 비용 $0.05`처럼 보인다. 비용이 적힌 올라간 실행이 없으면 그 줄은 나오지 않는다. 그 밖의 출력은 전처럼 글자 그대로 읽고 두 값은 0이다. JSON 출력에 `modelUsage`가 있으면 모델 이름도 `steps.model`에 적는다. 지시 글의 SHA-256(`steps.prompt_sha`)과 작업 폴더를 만든 base 커밋(`runs.base_sha`)은 출력 모양과 상관없이 늘 적는다. 실행마다 팩토리 바이너리의 빌드 커밋(`runs.factory_version`, 더러운 트리에서 빌드했으면 `-dirty`)과 에이전트 명령의 첫 낱말에 `--version`을 붙여 돌린 출력의 첫 줄(`runs.agent_version`, 예: `2.1.332 (Claude Code)`)도 적는다. Docker 방식이면 이미지 안의 명령, host 방식이면 이 컴퓨터의 명령의 버전이다. 버전 명령이 30초 안에 끝나지 않거나 실패하면 빈 값을 적고 실행은 이어 간다. 결과가 갑자기 달라졌을 때 바이너리나 에이전트 CLI가 바뀌었는지 이 두 열로 가른다. 구독 인증에서 `total_cost_usd`가 무엇을 뜻하는지(API 요금 환산값으로 짐작함)는 확인하지 못했다.
 
 GitHub 토큰은 환경변수 `GITHUB_TOKEN`으로 준다. 컨테이너에는 들어가지 않는다.
 
@@ -76,12 +106,15 @@ factory list        # 준비된 일감 (읽기만)
 factory run 42      # 일감 하나
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 검토를 오래 기다린 일감 알림 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
+factory clean       # 결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율, 병합률(GitHub PR일 때)
 factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다. 병합률도 그 실행들의 것이다 (그 주에 결말이 난 것은 digest가 싣는다)
 factory stats -since 4w   # 온 주 넷과 이번 주. 28일 전이 든 주의 월요일 0시부터라 주의 어느 날에 돌려도 같다. 0w는 이번 주 월요일부터
 factory -C projects digest -since 7d   # 프로젝트들의 지난 7일을 메시지 하나로 모아 보낸다 (아래 「레포 여러 개」)
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
+
+GitHub PR이면 `stats`와 `digest`의 병합 수 옆에 `(손대지 않음 M)`이 붙는다. 팩토리가 올린 커밋의 SHA와 병합 시점 PR head의 SHA가 같은 병합의 수다. 사람이 커밋을 더하거나 rebase만 해도 손댄 것으로 센다. 병합 시점 head를 아는 병합이 없으면(로컬 기록, 이 기록이 생기기 전의 병합) 이 말은 붙지 않는다.
 
 ### Jira를 일감 창구로
 
@@ -149,6 +182,8 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 0 9 * * 1     cd ~/factory-projects && factory -C . digest -since 7d >> digest-cron.log 2>&1
 ```
 
+cron이 아예 돌지 않거나(컴퓨터가 잠듦, 등록이 풀림) `poll`이 매번 오류로 끝나도 `poll.log`를 열기 전에는 모른다. 프로젝트의 `factory.yaml`에 `heartbeat: {url_env: FACTORY_HEARTBEAT}`를 적고 Healthchecks.io 같은 서비스의 ping 주소를 그 환경변수로 주면, `poll` 한 바퀴가 끝날 때마다 성공은 주소 그대로, 오류는 `<주소>/fail`(주소에 `?rid=` 같은 쿼리가 있으면 경로 끝에 붙이고 쿼리는 그대로)로 GET 한 번을 보낸다. `-C`로 여러 프로젝트를 돌리면 모든 프로젝트가 끝난 뒤 주소마다 한 번 보내고, 같은 주소를 쓰는 프로젝트 중 하나라도 오류면 `/fail`이다. 정해 둔 시간 안에 성공 신호가 없으면 그 서비스가 알린다. 신호를 보내지 못해도 `poll`의 결과는 그대로이고, 다른 `poll`이 돌고 있어 시작하지 못한 `poll`은 보내지 않는다. 한 바퀴가 에이전트 실행만큼 길 수 있으니 유예 시간은 `max_minutes`보다 넉넉히 둔다. 주소는 비밀값으로 다룬다.
+
 #### 프로젝트 폴더 예시
 
 `examples/personal/`은 레포 셋(software-factory, llm-wiki, ontology)을 GitHub 이슈와 PR로 맡기는 `-C` 폴더다. 프로젝트마다 `factory.yaml`이 있고, 한 주 요약을 보낼 곳을 적은 `digest.yaml`과 cron에 붙일 `crontab`이 함께 들어 있다.
@@ -156,7 +191,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 ```sh
 cp -R examples/personal ~/factory-projects
 grep -rl '<계정>' ~/factory-projects | xargs sed -i '' 's/<계정>/me/g'   # me는 GitHub 계정 이름. GNU sed는 -i 뒤의 ''를 뺀다
-GITHUB_TOKEN=$(gh auth token) factory -C ~/factory-projects doctor
+GITHUB_TOKEN=$(gh auth token -u <계정>) factory -C ~/factory-projects doctor
 ```
 
 - 켜 둔 것은 격리 없는 방식(`sandbox: {kind: host}`)이고 이 컴퓨터에 로그인된 Claude Code를 쓴다. Docker 격리 쪽은 같은 파일에 주석으로 있다.
@@ -200,6 +235,8 @@ app-web: 읽지 못함 (github를 쓰려면 환경변수 GITHUB_TOKEN가 필요�
 
 GitHub에서 PR에 "Request changes" 리뷰를 내면 다음 `poll`이 같은 브랜치에서 고쳐 커밋을 하나 더 올린다. `allowed_authors`(일감 창구가 GitHub가 아니면 `publisher.reviewers`)에 있는 사람의 수정 요청만 받는다. 의견만 남긴 리뷰는 무시한다.
 
+`publisher.notify_conflicts: true`면 `poll`이 검토 대기 알림 다음에 검토를 기다리는 PR마다 `mergeable`을 읽어 `false`(base와 충돌)면 `[base와 충돌] <ID> <제목>` 알림을 보낸다. 같은 head 커밋에서는 한 번만 알리고 rebase나 재작업으로 head가 바뀌면 다시 알린다. 고치는 것은 사람 몫이다. 켜면 검토 중인 PR마다 `poll`마다 API를 두 번 더 부른다. 적지 않으면 묻지 않는다.
+
 ### 점검으로 일감 만들기
 
 대상 레포의 `.factory.yaml`에 `checks`를 적으면 `scout`가 실패한 점검을 일감으로 만든다. 만든 일감은 `draft`라서 접수 레이블을 붙이기 전에는 돌지 않는다.
@@ -234,14 +271,83 @@ agent:
 - `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. cron처럼 셸 설정을 읽지 않는 곳에서 돌리기 전에 `doctor`로 본다.
 - 구독 인증은 구매자 본인의 사용이 전제다. 다른 사람의 요청을 대신 보내는 용도에는 API 키를 쓴다.
 
-격리 없는 방식(`sandbox: {kind: host}`)에서는 이 컴퓨터에 로그인된 Claude Code가 그대로 쓰인다. 이때 `factory`를 돌리는 셸에 `ANTHROPIC_API_KEY`가 있으면 `claude -p`는 로그인된 구독을 두고 그 키로 과금한다. 에이전트나 리뷰어 명령이 `claude`면 `doctor`가 알린다. 키로 돌리려는 것일 수도 있어서 실패로 세지는 않는다.
+격리 없는 방식(`sandbox: {kind: host}`)에서는 이 컴퓨터에 로그인된 Claude Code가 그대로 쓰인다. 다만 셸에 `ANTHROPIC_API_KEY` 같은 다른 인증이 있으면 `claude -p`는 로그인된 구독을 두고 그쪽을 쓴다. API 요금 없이 구독으로만 돌리려면 `agent.auth: subscription`을 적는다(`examples/personal/`의 예시가 이렇게 한다).
+
+```yaml
+sandbox: {kind: host}
+agent:
+  command: ["claude", "-p", "--permission-mode", "dontAsk", "--allowedTools", "Read,Edit,Write,Glob,Grep"]
+  auth: subscription
+```
+
+- 모든 단계에서 `claude`가 구독을 두고 다른 인증이나 주소로 가게 하는 환경변수를 지운다: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`. 에이전트·리뷰어 단계에는 구독 토큰 `CLAUDE_CODE_OAUTH_TOKEN`만 남긴다.
+- 설정 파일의 `apiKeyHelper`나 `/login`이 저장한 API 키는 환경변수로 막을 수 없다. 그래서 `run`과 `poll`은 일감을 받기 전에 `claude` 명령마다 `claude auth status`를 에이전트 단계 환경으로 돌린다. `authMethod`가 `claude.ai`(로그인)나 `oauth_token`(setup-token 토큰)이 아니면 멈춘다. 오류에는 인증 방식 이름만 적고 계정 같은 출력은 적지 않는다.
+- `doctor`도 같은 확인을 한 줄로 보고한다. 이때 API 키 알림은 붙지 않는다(키가 넘어가지 않는다).
+- Docker 방식에서는 `agent_env`에 `CLAUDE_CODE_OAUTH_TOKEN`이 있어야 하고 위 이름이 있으면 설정 오류다. 컨테이너는 이 컴퓨터의 키체인을 읽지 못한다.
+- 에이전트·리뷰어 명령 가운데 `claude`가 없으면 설정 오류다.
+- 인증 우선순위와 `claude auth status`는 Claude Code 문서(https://code.claude.com/docs/en/authentication, https://code.claude.com/docs/en/cli-reference, 2026-12-15)에서 확인했고 실제 `claude`로는 돌려 보지 않았다.
 
 ```
 통과	명령 claude
-알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)
+통과	Claude 구독 로그인
 ```
 
+`agent.auth`를 적지 않으면 셸의 인증을 그대로 쓴다. 이때 셸에 `ANTHROPIC_API_KEY`가 있고 에이전트나 리뷰어 명령이 `claude`면 `doctor`가 알린다. 키로 돌리려는 것일 수도 있어서 실패로 세지는 않는다.
+
+```
+알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌리거나 agent.auth: subscription을 적습니다)
+```
+
+격리 없는 방식도 명령에 넘기는 환경변수에서 팩토리가 아는 비밀값 이름을 지운다. 이름이 같으면(대소문자 구분) 값의 길이와 상관없이 지우고, 그 밖의 환경변수(`PATH`, `HOME`, `GOCACHE` 등)는 그대로 넘긴다. Docker 방식은 반대로 넘길 이름만 적는 허용 목록이다(검증 단계는 환경변수 없음, 에이전트는 `agent_env`만).
+
+- 준비·검증 단계: `GITHUB_TOKEN`, gh CLI가 읽는 `GH_TOKEN`·`GH_ENTERPRISE_TOKEN`·`GITHUB_ENTERPRISE_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름을 지운다. 가림과 올릴 내용 검사에 쓰는 비밀값 이름과 같은 목록이다.
+- 에이전트·리뷰어 단계: 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘긴다. `agent.auth: subscription`이면 `CLAUDE_CODE_OAUTH_TOKEN`만 넘긴다.
+- git push는 팩토리 프로세스가 직접 하므로 `GITHUB_TOKEN`은 셸에 그대로 둔다.
+
+이름 지우기는 테스트가 환경변수를 찍거나 로그에 남기는 식으로 실수로 새는 경우를 줄이는 장치이고, 같은 사용자의 비밀값을 막지는 못한다. 에이전트와 검증 명령은 이 컴퓨터 사용자 권한으로 돌아서 다음을 읽을 수 있다.
+
+- 팩토리 프로세스가 시작할 때 받은 환경변수(macOS `ps -E`, Linux `/proc/<pid>/environ`). 팩토리가 시작한 뒤 `os.Unsetenv`로 지워도 시작 때의 값이 보인다.
+- `gh auth token`, `~/.config/gh`, 키체인, `SSH_AUTH_SOCK`으로 닿는 ssh 키 같은 이 컴퓨터의 로그인 정보와 파일 시스템. 네트워크도 열려 있다.
+
+그래서 믿지 못하는 사람이 일감 글을 쓸 수 있는 저장소는 Docker 방식으로 돌린다. host 방식이면 `doctor`가 「에이전트와 검증 명령이 이 컴퓨터 사용자의 토큰과 로그인 정보를 읽을 수 있습니다. 믿지 못하는 일감 글이 들어오는 저장소는 docker 방식으로 돌립니다」를 `알림` 줄로 붙인다(실패로 세지 않는다).
+
+#### 격리 없는 방식에서 토큰을 환경변수로 주기
+
+cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 못 읽으면 `agent.auth: subscription`의 확인이 「로그인돼 있지 않습니다」로 `poll`을 멈춘다. 그때는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.
+
+- 토큰은 `claude setup-token`으로 받아 저장소 밖의 권한 600 파일(`~/.config/factory/claude-oauth-token`)에 둔다. 파일이 없으면 `examples/personal/poll.sh`는 토큰 없이 이 컴퓨터의 로그인을 쓴다.
+- `examples/personal/poll.sh`가 그 파일이 있으면 읽어 토큰을 넘기고 `GITHUB_TOKEN`은 `gh auth token -u <계정>`에서 받는다(gh에 계정이 여럿이면 계정을 적지 않은 명령은 활성 계정의 토큰을 낸다). `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끄고, `ANTHROPIC_API_KEY`는 지운다.
+- cron은 `examples/personal/crontab`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부른다. 토큰 값은 crontab과 plist 어디에도 적지 않는다.
+- 명령에 `--bare`를 함께 쓰면 `claude`가 `CLAUDE_CODE_OAUTH_TOKEN`을 읽지 않는다.
+- 에이전트 명령은 `--permission-mode dontAsk --allowedTools <목록>`이다. `dontAsk`는 목록에 없는 도구 호출을 묻지 않고 거부하고 실행은 계속한다. 목록에는 파일 읽기·편집 도구와 검증 명령(`Bash(go test:*)` 등)만 둔다. `acceptEdits`는 셸 명령을 허용하지 않아 에이전트가 테스트를 돌리지 못하고, `bypassPermissions`는 격리가 없는 방식에서 범위가 너무 넓다. 리뷰어는 `Read,Glob,Grep`만 쓴다.
+
 위 내용은 Claude Code 문서(code.claude.com, 2026-12-09)에서 확인했고, 구독 토큰으로 실제 실행은 아직 못 했다.
+
+#### 사용량 한도에 걸렸을 때
+
+에이전트나 리뷰어 명령이 0이 아닌 코드로 끝나고 출력의 한 줄이 한도 패턴에 맞으면 사용량 한도로 본다. 그 실행은 시도 수를 세지 않고 `interrupted`로 닫고, 일감을 `ready`로 되돌린다(재작업이면 `review` 그대로이고 다음 `poll`이 같은 수정 요청을 다시 반영한다). 그 `poll`은 남은 이어 가기, 재작업, 새 일감을 시작하지 않고 결말 확인과 검토 알림만 한다. 진행 로그에 `사용량 한도로 멈춤: <맞은 줄>`을 남기고 알림은 하루 한 번 보낸다. 한도가 아닌 에이전트 오류는 전처럼 `failed`다.
+
+```yaml
+agent:
+  command: [...]
+  limit_patterns: ['(?i)hit your (session|weekly|usage) limit']   # 적지 않으면 이 값
+```
+
+기본 패턴은 Claude Code 문서의 대화형 메시지(`You've hit your session limit`, `You've hit your weekly limit`)에서 골랐고, `claude -p`가 한도에 걸렸을 때 실제로 무엇을 내는지는 확인하지 못했다. 직접 확인하려면 한도에 걸린 날 `poll.log`의 `실패:` 줄이나 `sqlite3 .factory/journal.db "select detail from steps where name = 'agent' and ok = 0 order by id desc limit 1"`의 글을 보고, 한도를 가리키는 줄에 맞게 `limit_patterns`를 고친다.
+
+#### 일시 오류로 끝났을 때
+
+`agent.retries`를 적으면 에이전트나 리뷰어 명령이 0이 아닌 코드로 끝나고 출력이 일시 오류 패턴에 맞을 때 같은 작업 폴더에서 같은 지시로 다시 부른다. 사용량 한도와 자기 상한(`error_max_budget_usd`, `error_max_turns`)은 다시 부르지 않는다. 다시 부를 때마다 진행 로그에 `에이전트 명령이 일시 오류로 끝나 1m0s 뒤 다시 부릅니다 (1/2): <맞은 줄>`을 남긴다. 다 써도 실패하면 전처럼 `failed`이고 오류에 `(일시 오류로 N번 다시 불렀음)`을 붙인다. 패턴은 JSON이 아닌 줄(표준 오류 등)과 JSON 오류 결과(`"is_error": true`)의 `subtype`·`errors`에만 맞춘다. 에이전트가 쓴 답 글(`result`)에 `overloaded` 같은 낱말이 있어도 다시 부르지 않는다. 실패한 호출의 비용과 턴 수는 마지막 출력에 더해 그 단계에 적고 `max_cost_usd` 셈에 넣는다. 마지막 출력이 JSON 객체가 아니면 더할 자리가 없어 앞 호출 몫이 남지 않는다.
+
+```yaml
+agent:
+  command: [...]
+  retries: 2                  # 적지 않으면 0 (다시 부르지 않음)
+  retry_delay_seconds: 60     # 적지 않으면 60
+  transient_patterns: ['(?i)overloaded', '(?i)api error: 5\d\d', '(?i)(econnreset|etimedout|socket hang up)']   # 적지 않으면 이 값
+```
+
+기본 패턴은 Anthropic API의 과부하(529 `overloaded_error`)와 5xx, 연결 끊김 오류 이름에서 골랐고 `claude -p`의 실제 출력으로는 확인하지 못했다.
 
 ### 이미지
 
@@ -254,6 +360,8 @@ docker build -t factory-agent-go --build-arg GO_VERSION=1.27.4 --build-arg GOLAN
 docker build -t factory-agent-python --build-arg PYTHON=3 images/agent                                                # + python3
 ```
 
+Claude Code는 빌드 인자 `CLAUDE_CODE_VERSION`(기본 `2.1.332`, 2026-12-14의 npm stable 태그)으로 고정한다. 올릴 때는 `--build-arg CLAUDE_CODE_VERSION=<새 버전>`으로 빌드해 일감 몇 개를 돌려 본 뒤 Dockerfile의 기본값을 고친다.
+
 빌드 인자는 함께 줄 수 있다. 대상 레포의 검증 명령이 부르는 도구가 이미지에 있어야 한다. `doctor`는 에이전트와 리뷰어 명령만 확인하고 검증 명령은 확인하지 않는다.
 
 - `GO_VERSION`은 대상 레포 `go.mod`의 `go` 줄 이상으로 준다. 낮으면 Go가 그 버전의 도구 모음을 내려받으려 한다.
@@ -261,6 +369,7 @@ docker build -t factory-agent-python --build-arg PYTHON=3 images/agent          
 - `PYTHON=3`은 Debian의 `python3` 패키지를 넣는다.
 
 일감 본문에는 `## 완료 조건` 절과 목록 항목이 있어야 한다. 없으면 접수하지 않고 사유를 코멘트로 남긴다.
+일감 본문의 `## 범위` 절(제목에 `범위`나 `scope`)에 `고쳐도 되는 경로` 또는 `allowed paths`로 시작하는 항목을 두면 에이전트가 그 밖을 고쳤을 때 올리지 않고 `escalated`로 멈춘다. 패턴은 그 줄에서 백틱으로 감싼 값만 읽는다(``- 고쳐도 되는 경로: `docs/`, `README.md` ``). 고쳐도 되는 경로의 패턴은 보호 경로와 같은 모양을 읽되 넓히지 않는다(`/`로 끝나면 그 폴더 아래 전부, 그 밖은 경로 전체와 맞을 때만. `/`가 있으면 맨 위부터 맞추는 경로 glob, 없으면 어느 폴더에 있든 그 이름의 파일, `**`는 폴더 0개 이상. `internal/*`는 `internal/a.go`만 허용한다. SPEC §2의 5). 준비 명령이 다시 쓴 잠금 파일은 범위 밖이어도 멈추지 않는다. 항목이 없으면 검사하지 않는다.
 이 저장소의 GitHub 이슈는 「에이전트 일감」 양식(`.github/ISSUE_TEMPLATE/agent-task.md`)으로 쓴다. 구현 세션이 이슈만 보고 일할 수 있게 목적, 배경과 사실, 완료 조건, 범위, 검증, 멈춤 조건 같은 절을 미리 둔다. 채우지 않은 양식도 접수 조건은 통과하므로 `ready`를 붙이기 전에 사람이 채웠는지 본다.
 
 ### 로컬 md 일감
@@ -282,11 +391,21 @@ kind: bug          # 선택. 결함을 고치는 일감
 - 비밀번호가 틀리면 401과 `invalid_credentials`를 돌려준다
 ```
 
+`agent.ask_questions: true`면 구현 지시 규칙에 한 줄이 더해진다. 완료 조건만으로 정할 수 없고 되돌리기 어려운 선택이 있으면 파일을 바꾸지 말고 줄마다 `FACTORY_QUESTION: <질문>`을 적으라는 것이다. 답에 그 줄이 있으면 `blocked`(원인 `question`)로 멈추고 일감 코멘트에 `질문` 머리말과 질문 목록을 남긴다. 사람이 일감 글에 답을 적고 `ready`로 되돌리면 처음부터 다시 한다. `FACTORY_BLOCKED:`가 함께 있으면 그쪽이 먼저다. 재작업에서는 쓰지 않는다. 모델이 모호한 일감을 잘 알아채지 못한다는 조사 결과(#104)가 있어 켜도 질문이 드물 수 있다. 적지 않으면 지시도 판정도 전과 같다.
+
 `kind: bug`(GitHub에서는 `bug` 레이블, Jira에서는 이슈 유형 Bug)인 일감은 고치는 것만으로 올라가지 않는다. 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 돌렸을 때 실패해야 한다. 테스트 없이 고쳤거나 고치기 전에도 통과하는 테스트면 다시 시킨다.
+
+결함 일감이 아니어도 테스트 파일과 그 밖의 파일을 함께 바꾸면 검증 통과 뒤 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 한 번 더 돌린다. 결과는 저널의 `repro` 단계와 검토 요청 본문, 리뷰 지시에 `변경 전 확인: ...` 한 줄로 남기고, 통과해도 다시 시키지 않는다. 새 기능의 테스트는 고치기 전 코드에서 컴파일조차 안 돼 「실패했습니다」로 나오므로 약한 신호다. 검증 명령 한 번만큼 시간이 더 든다.
+
+검토 요청 본문에는 `테스트 변경:` 줄 다음에 `변경 크기: 파일 N개, 추가 A줄, 삭제 D줄 (테스트 파일 추가 a줄, 삭제 d줄)`이 붙는다. diff 글자로 세고(재작업은 base 기준 전체 변경), 이진 파일은 줄 0, 잠금 파일도 그대로 센다. 크기로 막거나 다시 시키지는 않는다.
+
+올릴 내용(재작업은 base 기준 전체)에 의존성 선언이나 잠금 파일이 있으면 본문이 `## 의존성 변경` 절로 시작한다. `의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.` 한 줄 뒤에 그 경로를 이름 순으로 늘어놓는다. 파일은 경로의 마지막 이름으로 고른다: `go.mod`, `go.sum`, `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `requirements*.txt`, `pyproject.toml`, `uv.lock`, `poetry.lock`, `Pipfile`, `Pipfile.lock`, `Cargo.toml`, `Cargo.lock`, `Gemfile`, `Gemfile.lock`, `build.gradle`, `build.gradle.kts`, `gradle.lockfile`, `pom.xml`. 준비 명령이 다시 쓴 잠금 파일과 지운 파일도 든다. 경로는 한 줄에 하나씩 인라인 코드로 적는다. 경로에 줄바꿈 같은 출력되지 않는 문자가 있으면 Go 따옴표 표기(`"x\n## y/package.json"`)로 바꾸고, 백틱이 있으면 더 긴 백틱으로 감싸 경로가 제목이나 링크로 보이지 않게 한다. 경로만 적고 바뀐 줄은 싣지 않으며 막지도 않는다. 잠금 파일 안의 바뀐 주소는 사람이 diff에서 본다.
 
 ## 상태 폴더
 
 `factory.yaml` 옆 `.factory/`에 저널(`journal.db`), 잠금, 작업 폴더가 생긴다. 저널은 SQLite 파일이라 `sqlite3 .factory/journal.db 'select * from steps'`로 볼 수 있다.
+
+작업 폴더(`.factory/work/<일감>/`)에는 일감마다 clone 하나, 사본 둘, 의존성 폴더가 남는다. 실행이 끝나도 저절로 지우지 않으므로 `factory clean`으로 결말이 난 일감의 폴더를 지운다. 검토 요청이 병합되거나 닫혔다고 저널에 적힌 일감만 지우고, 검토를 기다리거나 사람에게 넘어간 일감의 폴더는 두므로 사유를 볼 수 있다. 결말은 GitHub PR일 때만 적혀서 로컬 기록 창구에서는 지우는 것이 없다. cron에 걸어도 된다(`factory -C . clean`).
 
 ## 확인한 것과 못 한 것
 

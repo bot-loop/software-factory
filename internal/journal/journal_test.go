@@ -111,7 +111,7 @@ func TestOpen_AddsColumnsToOlderJournal(t *testing.T) {
 	if p, ok, err := j.PendingReview("T-1"); err != nil || !ok || !p.Reminded.IsZero() {
 		t.Errorf("옛 실행의 검토 대기 = %+v %v, 오류 = %v", p, ok, err)
 	}
-	if err := j.Settle("T-1", "merged", time.UnixMilli(3)); err != nil {
+	if err := j.Settle("T-1", "merged", "", time.UnixMilli(3)); err != nil {
 		t.Fatal(err)
 	}
 	if d, err := j.Digest(time.UnixMilli(0)); err != nil || len(d.Merged) != 1 {
@@ -157,7 +157,7 @@ func TestPendingReview_RemembersReminderAcrossOpen(t *testing.T) {
 	if p, ok, err := j.PendingReview("T-1"); err != nil || !ok || !p.Reminded.Equal(reminded) {
 		t.Fatalf("다시 연 뒤 = %+v %v %v", p, ok, err)
 	}
-	if err := j.Settle("T-1", "merged", t0); err != nil {
+	if err := j.Settle("T-1", "merged", "", t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := j.PendingReview("T-1"); err != nil || ok {
@@ -201,7 +201,7 @@ func TestStats_Since(t *testing.T) {
 		}
 	}
 	for _, task := range []string{"T-1", "T-3"} {
-		if err := j.Settle(task, "merged", since); err != nil {
+		if err := j.Settle(task, "merged", "", since); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -252,7 +252,7 @@ func TestDigest(t *testing.T) {
 	}
 	settle := func(task, result string, at time.Time) {
 		t.Helper()
-		if err := j.Settle(task, result, at); err != nil {
+		if err := j.Settle(task, result, "", at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -372,5 +372,229 @@ func TestOpen_AddsCostColumnsToOlderJournal(t *testing.T) {
 	}
 	if st, serr := j.Stats(time.Time{}); err != nil || serr != nil || st.PublishedCostMicros != 5 {
 		t.Errorf("집계 = %+v, 오류 = %v %v", st, err, serr)
+	}
+}
+
+// context_pages 표가 생기기 전에 만든 저널을 열면 표가 생긴다.
+func TestOpen_AddsContextPagesToOldJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.db.Exec(`DROP TABLE IF EXISTS context_pages`); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	var n int
+	if err := j.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('context_pages', 'context_pages_run')`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("표와 색인 %d개, 오류 = %v", n, err)
+	}
+}
+
+// 문맥 페이지 행마다 key(id)가 따로 있고, 실행의 시작 시각을 같이 적어 기간으로 거를 수 있다.
+func TestContextPages_RecordsIDAndRunStart(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(1234))
+	if err == nil {
+		err = j.ContextPages(run, []string{"a.md"}, []string{"b.md"})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := j.db.Query(`SELECT c.id, c.started_at, r.started_at FROM context_pages c JOIN runs r ON r.id = c.run_id ORDER BY c.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id, at, runAt int64
+		if err := rows.Scan(&id, &at, &runAt); err != nil {
+			t.Fatal(err)
+		}
+		ids[id] = true
+		if at != runAt || at != 1234 {
+			t.Errorf("행 %d의 started_at = %d, 실행의 started_at = %d", id, at, runAt)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 {
+		t.Errorf("서로 다른 id %d개, 기대 2개", len(ids))
+	}
+	if err := j.ContextPages(run+1, []string{"a.md"}, nil); err == nil {
+		t.Error("저널에 없는 실행의 문맥 페이지를 오류 없이 넘김")
+	}
+}
+
+// started_at 열이 생기기 전의 context_pages가 있는 저널을 열면 열이 더해지고 그 뒤로 시각을 적는다.
+func TestOpen_AddsContextPagesStartedAtToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.db.Exec(`DROP TABLE context_pages;
+CREATE TABLE context_pages (
+	run_id  INTEGER NOT NULL REFERENCES runs(id),
+	page    TEXT    NOT NULL,
+	dropped INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX context_pages_run ON context_pages(run_id);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(77))
+	if err == nil {
+		err = j.ContextPages(run, []string{"a.md"}, nil)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at int64
+	if err := j.db.QueryRow(`SELECT started_at FROM context_pages`).Scan(&at); err != nil || at != 77 {
+		t.Errorf("started_at = %d, 오류 = %v", at, err)
+	}
+}
+
+// 손대지 않은 병합은 일감마다 마지막으로 올린 실행으로 센다. 재작업 전에 올린 실행의 SHA는 병합 시점 head와 견주지 않는다.
+func TestStats_CountsUntouchedMerges(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	at := time.UnixMilli(1000)
+	publish := func(task, sha string) {
+		t.Helper()
+		run, err := j.Start(task, "x", false, at)
+		if err == nil {
+			err = j.Pushed(run, sha)
+		}
+		if err == nil {
+			err = j.Finish(run, core.OutcomePublished, 1, "", "", at)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish("T-1", "a1")
+	publish("T-1", "a2") // 재작업
+	publish("T-2", "b1")
+	publish("T-3", "c1")
+	publish("T-4", "") // 이 열이 생기기 전에 올린 실행
+	for task, head := range map[string]string{"T-1": "a2", "T-2": "b9", "T-3": "", "T-4": "d1"} {
+		if err := j.Settle(task, core.ReviewMerged, head, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := j.db.Query(`SELECT task_id, merged_head FROM runs ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var task, head string
+		if err := rows.Scan(&task, &head); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, task+"="+head)
+	}
+	_ = rows.Close()
+	if want := []string{"T-1=", "T-1=same", "T-2=changed", "T-3=", "T-4="}; !reflect.DeepEqual(got, want) {
+		t.Errorf("merged_head = %q, 기대 %q", got, want)
+	}
+	st, err := j.Stats(time.Time{})
+	if err != nil || st.Merged != 4 || st.MergedKnown != 2 || st.MergedUntouched != 1 {
+		t.Errorf("집계 = %+v, 오류 = %v", st, err)
+	}
+	d, err := j.Digest(time.Time{})
+	if err != nil || len(d.Merged) != 4 || d.Merged[0].MergedHead != "same" || d.Merged[1].MergedHead != "changed" {
+		t.Errorf("요약의 병합 = %+v, 오류 = %v", d.Merged, err)
+	}
+}
+
+func TestOpen_AddsMergedHeadColumnsToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"pushed_sha", "merged_head"} {
+		if _, err := j.db.Exec(`ALTER TABLE runs DROP COLUMN ` + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if j, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(1))
+	if err == nil {
+		err = j.Pushed(run, "a1")
+	}
+	if err != nil {
+		t.Errorf("옛 저널에 SHA를 적지 못함: %v", err)
+	}
+}
+
+// 버전 열이 없던 저널을 열면 두 열을 더하고 값을 적을 수 있다.
+func TestOpen_AddsVersionColumnsToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := j.Start("T-0", "x", false, time.UnixMilli(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"factory_version", "agent_version"} {
+		if _, err := j.db.Exec(`ALTER TABLE runs DROP COLUMN ` + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if j, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	run, err := j.Start("T-1", "x", false, time.UnixMilli(2))
+	if err == nil {
+		err = j.Versions(run, "abc123", "9.9.9 (Fake)")
+	}
+	if err != nil {
+		t.Fatalf("옛 저널에 버전을 적지 못함: %v", err)
+	}
+	for id, want := range map[int64][2]string{old: {"", ""}, run: {"abc123", "9.9.9 (Fake)"}} {
+		var factory, agent string
+		if err := j.db.QueryRow(`SELECT factory_version, agent_version FROM runs WHERE id = ?`, id).Scan(&factory, &agent); err != nil || factory != want[0] || agent != want[1] {
+			t.Errorf("실행 %d: 팩토리 %q, 에이전트 %q, 오류 %v", id, factory, agent, err)
+		}
 	}
 }

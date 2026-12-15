@@ -393,27 +393,130 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 }
 
 type pull struct {
-	Number   int        `json:"number"`
-	HTMLURL  string     `json:"html_url"`
-	State    string     `json:"state"`
-	MergedAt *time.Time `json:"merged_at"`
+	Number    int        `json:"number"`
+	Mergeable *bool      `json:"mergeable"` // 목록 API에는 없고 PR 하나를 읽을 때만 있다. 계산 중이면 null
+	HTMLURL   string     `json:"html_url"`
+	State     string     `json:"state"`
+	MergedAt  *time.Time `json:"merged_at"`
+	// 병합 커밋(squash, rebase 병합이면 base에 생긴 마지막 커밋). 병합되지 않았으면 의미가 없다
+	MergeCommitSHA string `json:"merge_commit_sha"`
+	Head           struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
 }
 
-// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다.
-func (p Publisher) Settled(ctx context.Context, branch string) (string, error) {
+// latestPull은 그 브랜치로 연 가장 최근 PR이다. 없으면 ok가 false다.
+func (p Publisher) latestPull(ctx context.Context, branch string) (pr pull, ok bool, err error) {
 	var pulls []pull
 	q := url.Values{"state": {"all"}, "head": {p.Client.Owner + ":" + branch}, "sort": {"created"}, "direction": {"desc"}, "per_page": {"1"}}
 	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &pulls); err != nil || len(pulls) == 0 {
-		return "", err
+		return pull{}, false, err
+	}
+	return pulls[0], true, nil
+}
+
+// MergeCommit은 그 브랜치로 연 가장 최근 PR이 병합됐으면 merge_commit_sha와 merged_at이다. 아니면 빈 값이다.
+func (p Publisher) MergeCommit(ctx context.Context, branch string) (string, time.Time, error) {
+	pr, ok, err := p.latestPull(ctx, branch)
+	if err != nil || !ok || pr.MergedAt == nil {
+		return "", time.Time{}, err
+	}
+	return pr.MergeCommitSHA, *pr.MergedAt, nil
+}
+
+// revertNote는 git revert가 커밋 메시지에 넣는 기본 문구다. 뒤에 되돌린 커밋의 전체 SHA가 온다.
+const revertNote = "This reverts commit "
+
+// Reverted는 base 브랜치에서 since 뒤의 커밋 첫 쪽(perPage개) 중 메시지에 mergeSHA를 되돌린다는 git 기본 문구가 든 것이 있는지다.
+func (p Publisher) Reverted(ctx context.Context, base, mergeSHA string, since time.Time) (bool, error) {
+	var commits []struct {
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	}
+	q := url.Values{"sha": {base}, "since": {since.UTC().Format(time.RFC3339)}, "per_page": {strconv.Itoa(perPage)}}
+	if err := p.Client.do(ctx, http.MethodGet, "/commits?"+q.Encode(), nil, &commits); err != nil {
+		return false, err
+	}
+	for _, c := range commits {
+		if strings.Contains(c.Commit.Message, revertNote+mergeSHA) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다. 병합됐으면 병합 시점 head의 SHA(head.sha)를 함께 돌려준다.
+func (p Publisher) Settled(ctx context.Context, branch string) (result, head string, err error) {
+	pr, ok, err := p.latestPull(ctx, branch)
+	if err != nil || !ok {
+		return "", "", err
 	}
 	switch {
-	case pulls[0].MergedAt != nil:
-		return core.ReviewMerged, nil
-	case pulls[0].State == "closed":
-		return core.ReviewClosed, nil
+	case pr.MergedAt != nil:
+		return core.ReviewMerged, pr.Head.SHA, nil
+	case pr.State == "closed":
+		return core.ReviewClosed, "", nil
 	default:
-		return "", nil
+		return "", "", nil
 	}
+}
+
+type checkRun struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	Output     struct {
+		Title   string `json:"title"`
+		Summary string `json:"summary"`
+	} `json:"output"`
+}
+
+// checkBodyMax는 실패한 check 하나의 글(제목과 요약)을 지적으로 넘길 때의 상한(글자)이다.
+const checkBodyMax = 2000
+
+// FailedChecks는 그 브랜치의 열린 PR head 커밋의 check-runs 첫 쪽(perPage개)에서 failure나 timed_out으로 끝난 것이다.
+// 끝나지 않은 check가 있으면 결과가 다 나올 때까지 실패 목록을 비워 둔다. 열린 PR이 없으면 head도 비어 있다.
+func (p Publisher) FailedChecks(ctx context.Context, branch string) (head string, failed []core.Feedback, err error) {
+	var open []pull
+	q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + branch}}
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); err != nil || len(open) == 0 {
+		return "", nil, err
+	}
+	head = open[0].Head.SHA
+	var runs struct {
+		CheckRuns []checkRun `json:"check_runs"`
+	}
+	if err := p.Client.do(ctx, http.MethodGet, "/commits/"+head+"/check-runs?per_page="+strconv.Itoa(perPage), nil, &runs); err != nil {
+		return head, nil, err
+	}
+	for _, r := range runs.CheckRuns {
+		if r.Status != "completed" {
+			return head, nil, nil
+		}
+		if r.Conclusion == "failure" || r.Conclusion == "timed_out" {
+			body := []rune(strings.TrimSpace(r.Output.Title + "\n" + r.Output.Summary))
+			if len(body) > checkBodyMax {
+				body = body[:checkBodyMax]
+			}
+			failed = append(failed, core.Feedback{Author: "CI " + r.Name, Body: string(body)})
+		}
+	}
+	return head, failed, nil
+}
+
+// Conflicted는 그 브랜치의 열린 PR을 읽어 mergeable이 false인지다. null(계산 중)이거나 열린 PR이 없으면 거짓이다.
+func (p Publisher) Conflicted(ctx context.Context, branch string) (conflicted bool, head string, err error) {
+	var open []pull
+	q := url.Values{"state": {"open"}, "head": {p.Client.Owner + ":" + branch}}
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); err != nil || len(open) == 0 {
+		return false, "", err
+	}
+	var pr pull
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls/"+strconv.Itoa(open[0].Number), nil, &pr); err != nil {
+		return false, "", err
+	}
+	return pr.Mergeable != nil && !*pr.Mergeable, pr.Head.SHA, nil
 }
 
 // Open은 PR을 열고 주소를 돌려준다. 같은 브랜치의 열린 PR이 이미 있으면 그 PR을 쓴다.

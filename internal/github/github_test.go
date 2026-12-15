@@ -252,6 +252,21 @@ func TestPublisher_CommentReviewStartingWithReworkCounts(t *testing.T) {
 	}
 }
 
+// 병합된 PR이면 병합 시점 head의 SHA(head.sha)를 함께 돌려준다. 병합되지 않았으면 빈 값이다.
+func TestPublisher_SettledReturnsHeadSHA(t *testing.T) {
+	for body, want := range map[string]string{
+		`[{"number":5,"state":"closed","merged_at":"2026-12-09T01:00:00Z","head":{"sha":"abc123"}}]`: "abc123",
+		`[{"number":5,"state":"closed","merged_at":null,"head":{"sha":"abc123"}}]`:                   "",
+		`[{"number":5,"state":"closed","merged_at":"2026-12-09T01:00:00Z"}]`:                         "",
+	} {
+		f := &fakeAPI{t: t, responses: map[string]string{"GET /pulls": body}}
+		_, head, err := Publisher{Client: f.client()}.Settled(context.Background(), "factory/7")
+		if err != nil || head != want {
+			t.Errorf("%s: head = %q, 오류 = %v", body, head, err)
+		}
+	}
+}
+
 func TestPublisher_Settled(t *testing.T) {
 	for body, want := range map[string]string{
 		`[]`: "",
@@ -260,7 +275,7 @@ func TestPublisher_Settled(t *testing.T) {
 		`[{"number":5,"state":"closed","merged_at":"2026-12-09T01:00:00Z"}]`: core.ReviewMerged,
 	} {
 		f := &fakeAPI{t: t, responses: map[string]string{"GET /pulls": body}}
-		got, err := Publisher{Client: f.client()}.Settled(context.Background(), "factory/7")
+		got, _, err := Publisher{Client: f.client()}.Settled(context.Background(), "factory/7")
 		if err != nil || got != want {
 			t.Errorf("%s: 결말 = %q, 오류 = %v", body, got, err)
 		}

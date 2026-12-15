@@ -46,6 +46,14 @@ type repoConfig struct {
 	Checks         []Check  `yaml:"checks"`
 	// 일감 설명에 있어야 하는 절 제목. 작업 폴더를 만들기 전에 RequiredSections로 읽는다
 	RequiredSections []string `yaml:"required_sections"`
+	// 참이면 에이전트를 부르기 전에 base 그대로 검증을 한 번 돌린다
+	VerifyBaseline bool `yaml:"verify_baseline"`
+	// 참이면 검증이 실패했을 때 같은 시도에서 한 번 더 돌린다
+	VerifyRerun bool `yaml:"verify_rerun"`
+	// 0보다 크면 에이전트가 바꾼 파일이 이보다 많을 때 다시 시키지 않고 멈춘다
+	MaxChangedFiles int `yaml:"max_changed_files"`
+	// 이 규칙에 맞는 파일을 바꾸면 테스트 파일도 함께 바꿔야 한다. 규칙은 보호 경로와 같다
+	RequireTestsFor []string `yaml:"require_tests_for"`
 }
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
@@ -63,14 +71,20 @@ var DefaultProtected = []string{".github/", ".claude/", ConfigPath, "AGENTS.md",
 type Workspace struct {
 	Clean     string
 	Tree      string
-	Scratch   string // 빈 폴더. 리뷰어는 여기서 돌아 지시에 담긴 것만 본다
+	Scratch   string // 리뷰어가 도는 폴더. 리뷰마다 EmptyScratch로 비워 지시에 담긴 것만 보게 한다
 	Branch    string
 	Base      string
+	BaseSHA   string // 작업 폴더를 만들 때의 origin/<Base> 커밋
 	Setup     []string
 	Verify    []string
 	Checks    []Check
 	Protected []string
 	Runner    runner.Runner
+	Baseline  bool // 대상 레포 설정의 verify_baseline
+	Rerun     bool // 대상 레포 설정의 verify_rerun
+	MaxFiles  int  // 대상 레포 설정의 max_changed_files. 0이면 세지 않는다
+	// 대상 레포 설정의 require_tests_for. 비어 있으면 테스트를 요구하지 않는다
+	RequireTests []string
 
 	afterSetup string          // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
@@ -125,6 +139,11 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if _, err := gitx.Run(ctx, w.Clean, "checkout", "--quiet", "-B", w.Branch, from); err != nil {
 		return nil, err
 	}
+	sha, err := gitx.Run(ctx, w.Clean, "rev-parse", "origin/"+base)
+	if err != nil {
+		return nil, err
+	}
+	w.BaseSHA = sha
 	cfg, err := readConfig(ctx, w.Clean, "origin/"+base)
 	if err != nil {
 		return nil, err
@@ -132,6 +151,8 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 	w.refreshOn = cfg.RefreshSetupOn
+	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
+	w.RequireTests = cfg.RequireTestsFor
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
@@ -157,11 +178,19 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 }
 
 // readConfig는 clone의 rev 커밋에서 대상 레포 설정을 읽고 확인한다.
+// 멈춤이나 시간 상한으로 git이 끝나면 ctx의 오류를 그대로 돌려준다. 설정 오류(ErrConfig)는 파일이 정말 없을 때뿐이다.
 func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	var cfg repoConfig
 	raw, err := gitx.Run(ctx, clone, "show", rev+":"+ConfigPath)
 	if err != nil {
-		return cfg, fmt.Errorf("%w: %s에 %s 파일이 없습니다", ErrConfig, rev, ConfigPath)
+		if cerr := ctx.Err(); cerr != nil {
+			return cfg, cerr
+		}
+		listed, lerr := gitx.Run(ctx, clone, "ls-tree", "--name-only", rev, "--", ConfigPath)
+		if lerr == nil && listed == "" {
+			return cfg, fmt.Errorf("%w: %s에 %s 파일이 없습니다", ErrConfig, rev, ConfigPath)
+		}
+		return cfg, err
 	}
 	dec := yaml.NewDecoder(strings.NewReader(raw))
 	dec.KnownFields(true)
@@ -170,6 +199,19 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	}
 	if len(cfg.Verify) == 0 {
 		return cfg, fmt.Errorf("%w: %s의 verify가 비어 있습니다", ErrConfig, ConfigPath)
+	}
+	if cfg.MaxChangedFiles < 0 {
+		return cfg, fmt.Errorf("%w: %s의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)", ErrConfig, ConfigPath)
+	}
+	for _, k := range []struct {
+		key   string
+		rules []string
+	}{{"protected_paths", cfg.ProtectedPaths}, {"require_tests_for", cfg.RequireTestsFor}, {"refresh_setup_on", cfg.RefreshSetupOn}} {
+		for _, rule := range k.rules {
+			if err := CheckPathRule(rule); err != nil {
+				return cfg, fmt.Errorf("%w: %s의 %s 규칙 %q를 읽을 수 없습니다: %v", ErrConfig, ConfigPath, k.key, rule, err)
+			}
+		}
 	}
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {
@@ -368,6 +410,37 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 	return diff, files, staged != "", nil
 }
 
+// EmptyScratch는 리뷰어가 돌 폴더(Scratch)를 비우고 그 경로를 돌려준다. 리뷰 한 번마다 부른다.
+// 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일을 다음 리뷰어가 보지 않게 한다.
+func (w *Workspace) EmptyScratch() (string, error) {
+	if err := RemoveAll(w.Scratch); err != nil {
+		return "", err
+	}
+	return w.Scratch, os.MkdirAll(w.Scratch, 0o755)
+}
+
+// Kept는 Collect가 스테이징한 변경에서 지우지 않은(더하거나 고친) 파일이다. 이름을 바꾼 파일은 새 이름만 들어간다.
+// Collect 뒤에 부른다.
+func (w *Workspace) Kept(ctx context.Context) ([]string, error) {
+	return w.stagedNames(ctx, "--no-renames", "--diff-filter=d")
+}
+
+// Counted는 Collect가 스테이징한 변경을 셀 때 쓰는 파일 이름이다. git이 이름 바꾸기로 알아본 것은 새 이름 하나로 들어간다.
+// 보호 경로와 범위 검사는 원래 이름도 봐야 해서 Collect의 목록(--no-renames)을 쓴다. Collect 뒤에 부른다.
+func (w *Workspace) Counted(ctx context.Context) ([]string, error) {
+	return w.stagedNames(ctx, "--find-renames")
+}
+
+// stagedNames는 base 대비 스테이징된 변경의 파일 이름이다. -z 없이는 ASCII가 아닌 경로가 따옴표로 바뀐다.
+func (w *Workspace) stagedNames(ctx context.Context, opts ...string) ([]string, error) {
+	args := append(append([]string{"diff", "--cached", "--name-only", "-z"}, opts...), "origin/"+w.Base)
+	out, err := gitx.Run(ctx, w.Clean, args...)
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
+}
+
 // RemoveAll은 쓰기 권한이 없는 폴더가 섞인 트리도 지운다.
 // `go mod download`처럼 준비 명령이 읽기 전용 폴더를 남기면 os.RemoveAll만으로는 지워지지 않는다.
 func RemoveAll(root string) error {
@@ -386,9 +459,8 @@ func RemoveAll(root string) error {
 	return os.RemoveAll(root)
 }
 
-// ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다.
+// ProtectedChanges는 바뀐 파일 중 보호 경로에 해당하는 것을 고른다. 규칙은 protects다.
 // 규칙이 "/"로 끝나면 그 폴더 아래 전부와 그 이름 자체(폴더 자리에 놓은 심볼릭 링크나 파일)다.
-// "/"가 들어 있으면 경로 전체에 대한 glob이고, 없으면 어느 폴더에 있든 파일 이름에 대한 glob이다.
 func (w *Workspace) ProtectedChanges(files []string) []string {
 	var hit []string
 	for _, f := range files {
@@ -399,16 +471,111 @@ func (w *Workspace) ProtectedChanges(files []string) []string {
 	return hit
 }
 
+// OutsidePaths는 files 중 patterns의 어느 규칙에도 맞지 않는 것을 고른다. 규칙은 allows다.
+// 일감이 정한 고쳐도 되는 경로를 검사할 때 쓴다.
+func OutsidePaths(patterns, files []string) []string {
+	var out []string
+	for _, f := range files {
+		if !slices.ContainsFunc(patterns, func(rule string) bool { return allows(rule, f) }) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// InsidePaths는 files 중 patterns의 어느 규칙에든 맞는 것을 고른다. 규칙은 보호 경로와 같다.
+func InsidePaths(patterns, files []string) []string {
+	var out []string
+	for _, f := range files {
+		if slices.ContainsFunc(patterns, func(rule string) bool { return protects(rule, f) }) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// protects는 경로 규칙 rule이 file에 맞는지다. 규칙은 gitignore의 모양을 따른다.
+//   - 끝 말고도 "/"가 있거나 "/"로 끝나면 저장소 맨 위에서부터 맞춘다. 없으면 어느 폴더 아래에서든 맞춘다
+//   - "**" 한 단계는 폴더 0개 이상이다 ("app/**", "app/**/*.go", "**/x"). 나머지 단계는 path.Match의 glob이다
+//   - 규칙이 파일을 담은 폴더에 맞으면 그 아래 파일에도 맞는다 ("app"은 "app/z.go"에도 맞는다)
+//
+// 모양이 잘못된 규칙은 아무것도 맞히지 않는다. 대상 레포 설정의 규칙은 readConfig가 CheckPathRule로 미리 거른다.
 func protects(rule, file string) bool {
-	if dir, ok := strings.CutSuffix(rule, "/"); ok {
-		return file == dir || strings.HasPrefix(file, rule)
+	return matchRule(rule, file, true)
+}
+
+// allows는 일감이 정한 고쳐도 되는 경로 규칙 rule이 file을 허용하는지다. 허용하는 쪽이라 protects처럼 넓히지 않는다.
+// "/"로 끝나는 규칙만 그 폴더 아래 전부를 허용하고, 나머지는 규칙이 경로 전체와 맞을 때만 허용한다.
+// "internal/*"는 "internal/a.go"만, "internal"은 어느 폴더에 있든 이름이 internal인 파일만 허용한다.
+// 여러 단계는 "**"를 적어 허용한다 ("internal/**").
+func allows(rule, file string) bool {
+	return matchRule(rule, file, strings.HasSuffix(rule, "/"))
+}
+
+// matchRule은 규칙이 file에 맞는지다. under면 file을 담은 폴더에 맞아도 맞는다.
+func matchRule(rule, file string, under bool) bool {
+	steps, err := ruleSteps(rule)
+	if err != nil {
+		return false
 	}
-	target := file
-	if !strings.Contains(rule, "/") {
-		target = path.Base(file)
+	parts := strings.Split(file, "/")
+	first := len(parts)
+	if under {
+		first = 1
 	}
-	ok, err := path.Match(rule, target)
-	return err == nil && ok
+	for n := first; n <= len(parts); n++ {
+		if matchSteps(steps, parts[:n]) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckPathRule은 경로 규칙이 protects가 읽을 수 있는 모양인지 본다.
+func CheckPathRule(rule string) error {
+	_, err := ruleSteps(rule)
+	return err
+}
+
+// ruleSteps는 규칙을 "/"로 나눈 단계다. 어느 폴더 아래에서든 맞출 규칙은 앞에 "**"를 붙인다.
+func ruleSteps(rule string) ([]string, error) {
+	anchored := strings.Contains(rule, "/")
+	steps := strings.Split(strings.TrimSuffix(rule, "/"), "/")
+	for _, step := range steps {
+		switch {
+		case step == "" || step == "." || step == "..":
+			return nil, errors.New("빈 단계나 . .. 단계가 있습니다 (맨 앞의 / 포함)")
+		case step != "**" && strings.Contains(step, "**"):
+			return nil, errors.New("**는 단계 하나 전체로만 씁니다 (app/**/*.go)")
+		}
+		if _, err := path.Match(step, ""); err != nil {
+			return nil, err
+		}
+	}
+	if !anchored {
+		steps = append([]string{"**"}, steps...)
+	}
+	return steps, nil
+}
+
+// matchSteps는 규칙 단계가 경로 단계 전체에 맞는지다.
+func matchSteps(steps, parts []string) bool {
+	if len(steps) == 0 {
+		return len(parts) == 0
+	}
+	if steps[0] == "**" {
+		for i := 0; i <= len(parts); i++ {
+			if matchSteps(steps[1:], parts[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(parts) == 0 {
+		return false
+	}
+	ok, _ := path.Match(steps[0], parts[0])
+	return ok && matchSteps(steps[1:], parts[1:])
 }
 
 // runAll은 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 실패하면 그 명령의 출력을, 모두 통과하면 전체 출력을 돌려준다.
@@ -663,11 +830,17 @@ func (w *Workspace) verifyWith(ctx context.Context, fill func(prefix string) err
 	return w.runAll(ctx, w.verifyDir, runner.PhaseVerify, w.Verify)
 }
 
-// CommitAndPush는 스테이징된 변경을 커밋해 원격에 작업 브랜치로 올린다.
-func (w *Workspace) CommitAndPush(ctx context.Context, message string) error {
+// CommitAndPush는 스테이징된 변경을 커밋해 원격에 작업 브랜치로 올리고 그 커밋의 SHA를 돌려준다.
+func (w *Workspace) CommitAndPush(ctx context.Context, message string) (string, error) {
 	if _, err := gitx.Run(ctx, w.Clean, "commit", "--quiet", "-m", message); err != nil {
-		return err
+		return "", err
 	}
-	_, err := gitx.Run(ctx, w.Clean, "push", "--quiet", "origin", w.Branch)
-	return err
+	sha, err := gitx.Run(ctx, w.Clean, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	if _, err := gitx.Run(ctx, w.Clean, "push", "--quiet", "origin", w.Branch); err != nil {
+		return "", err
+	}
+	return sha, nil
 }

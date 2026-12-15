@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -58,5 +59,38 @@ func TestHost_ReportsExitCodeAndStdin(t *testing.T) {
 	}
 	if _, _, err := (Host{}).Run(context.Background(), t.TempDir(), PhaseVerify, []string{"없는-명령-factory"}, ""); err == nil {
 		t.Error("없는 명령인데 오류가 없음")
+	}
+}
+
+// host 방식도 단계마다 비밀값 이름을 지운다. 에이전트 단계는 Claude 인증만 남기고, 다른 환경변수는 그대로 넘긴다.
+func TestHostDropsSecretsByPhase(t *testing.T) {
+	drop := []string{"GITHUB_TOKEN", "GH_TOKEN", "JIRA_API_TOKEN", "HOOK_URL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
+	for _, name := range drop {
+		t.Setenv(name, "dummy-"+name)
+	}
+	t.Setenv("KEEP_ME", "kept")
+	h := Host{Drop: drop, AgentKeep: []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}}
+	want := map[Phase][]string{
+		PhaseSetup:  nil,
+		PhaseVerify: nil,
+		PhaseAgent:  {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"},
+	}
+	for phase, keep := range want {
+		out, exit, err := h.Run(context.Background(), t.TempDir(), phase, []string{"env"}, "")
+		if err != nil || exit != 0 {
+			t.Fatalf("단계 %d: exit=%d err=%v", phase, exit, err)
+		}
+		lines := strings.Split(out, "\n")
+		for _, name := range drop {
+			has := slices.Contains(lines, name+"=dummy-"+name)
+			if has != slices.Contains(keep, name) {
+				t.Errorf("단계 %d: %s 있음=%v, 남길 이름=%v", phase, name, has, keep)
+			}
+		}
+		for _, line := range []string{"KEEP_ME=kept", "PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")} {
+			if !slices.Contains(lines, line) {
+				t.Errorf("단계 %d: %q가 넘어가지 않음", phase, line)
+			}
+		}
 	}
 }

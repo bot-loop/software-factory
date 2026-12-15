@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -95,6 +96,7 @@ func digestMessage(since, now time.Time, projects []projectDigest) (msg string, 
 		head    string
 		entries []journal.Entry
 		line    func(journal.Entry) string // 일감 ID와 제목 뒤에 붙일 말
+		note    string                     // 건수 뒤에 붙일 말
 	}
 	var counts, lists []string
 	for _, p := range projects {
@@ -104,22 +106,22 @@ func digestMessage(since, now time.Time, projects []projectDigest) (msg string, 
 		}
 		url := func(e journal.Entry) string { return e.URL }
 		sections := []section{
-			{"올라감", p.digest.Published, url},
-			{"사람에게 넘어감", p.digest.Handed, func(e journal.Entry) string { return "(" + e.Outcome + ")" }},
+			{"올라감", p.digest.Published, url, ""},
+			{"사람에게 넘어감", p.digest.Handed, handedLine, causeNote(p.digest.Handed)},
 		}
 		if p.settles {
 			sections = append(sections,
 				section{"검토 대기", p.digest.Waiting, func(e journal.Entry) string {
 					return fmt.Sprintf("%d일째 %s", int(now.Sub(e.Ended).Hours()/24), e.URL)
-				}},
-				section{"병합", p.digest.Merged, url},
-				section{"닫힘", p.digest.Closed, url})
+				}, ""},
+				section{"병합", p.digest.Merged, url, mergedNote(p.digest.Merged)},
+				section{"닫힘", p.digest.Closed, url, ""})
 		}
 		var count, list []string
 		total := 0
 		for _, s := range sections {
 			total += len(s.entries)
-			count = append(count, fmt.Sprintf("%s %d", s.head, len(s.entries)))
+			count = append(count, fmt.Sprintf("%s %d%s", s.head, len(s.entries), s.note))
 			if len(s.entries) == 0 {
 				continue
 			}
@@ -139,4 +141,55 @@ func digestMessage(since, now time.Time, projects []projectDigest) (msg string, 
 	}
 	head := fmt.Sprintf("[요약] %s 이후 (프로젝트 %d개)", since.Format(timeLayout), len(projects))
 	return strings.Join(append([]string{head, strings.Join(counts, "\n")}, lists...), "\n\n"), true
+}
+
+// mergedNote는 요약의 병합 수 옆에 붙일 말이다. 병합 시점 head를 아는 병합 중 올린 커밋 그대로인 것의 수다.
+func mergedNote(merged []journal.Entry) string {
+	known, same := 0, 0
+	for _, e := range merged {
+		if e.MergedHead != "" {
+			known++
+		}
+		if e.MergedHead == journal.MergedHeadSame {
+			same++
+		}
+	}
+	return untouched(known, same)
+}
+
+// handedLine은 사람에게 넘어간 일감 줄 끝에 붙일 결과와 원인이다. 원인을 모르면 결과만 적는다.
+func handedLine(e journal.Entry) string {
+	if e.Cause == "" {
+		return "(" + e.Outcome + ")"
+	}
+	return "(" + e.Outcome + ", " + e.Cause + ")"
+}
+
+// causeNote는 사람에게 넘어간 수 옆에 붙일 원인별 수다. 많은 순, 같으면 이름순이다. 원인을 아는 일감이 없으면 빈 값이다.
+func causeNote(entries []journal.Entry) string {
+	counts := map[string]int{}
+	var causes []string
+	for _, e := range entries {
+		if e.Cause == "" {
+			continue
+		}
+		if counts[e.Cause] == 0 {
+			causes = append(causes, e.Cause)
+		}
+		counts[e.Cause]++
+	}
+	if len(causes) == 0 {
+		return ""
+	}
+	sort.Slice(causes, func(i, j int) bool {
+		if counts[causes[i]] != counts[causes[j]] {
+			return counts[causes[i]] > counts[causes[j]]
+		}
+		return causes[i] < causes[j]
+	})
+	parts := make([]string, len(causes))
+	for i, c := range causes {
+		parts[i] = fmt.Sprintf("%s %d", c, counts[c])
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -10,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"software-factory/internal/agent"
+	"software-factory/internal/core"
 	"software-factory/internal/github"
 	"software-factory/internal/journal"
+	"software-factory/internal/runner"
 )
 
 // 그대로 build를 통과하는 설정이다. 각 테스트는 여기서 sandbox 부분만 바꿔 쓴다.
@@ -292,6 +297,65 @@ func TestPrintStats_AverageCost(t *testing.T) {
 	}
 }
 
+// 병합 시점 head를 아는 병합이 있으면 병합 수 옆에 손대지 않은 수를 보인다.
+func TestPrintStats_UntouchedMerges(t *testing.T) {
+	var out strings.Builder
+	printStats(&out, journal.Stats{Published: 4, Merged: 3, MergedKnown: 2, MergedUntouched: 1, ClosedUnmerged: 1}, true)
+	if !strings.Contains(out.String(), "검토 요청: 병합 3 (손대지 않음 1), 병합 없이 닫힘 1, 검토 중 0\n병합률: 3/4 (75%)") {
+		t.Errorf("출력:\n%s", out.String())
+	}
+}
+
+func TestMergedNote(t *testing.T) {
+	merged := []journal.Entry{{MergedHead: journal.MergedHeadSame}, {MergedHead: journal.MergedHeadChanged}, {}}
+	if got := mergedNote(merged); got != " (손대지 않음 1)" {
+		t.Errorf("병합 옆 = %q", got)
+	}
+	if got := mergedNote([]journal.Entry{{}}); got != "" {
+		t.Errorf("head를 모르는 병합만 있는데 = %q", got)
+	}
+}
+
+// agent.limit_patterns를 적지 않으면 기본 패턴을 쓴다. 적으면 그것을 구현과 리뷰 명령 모두에 쓰고, 정규식이 틀리면 설정 오류다.
+func TestBuild_LimitPatterns(t *testing.T) {
+	withAgent := func(agentConf string) string {
+		return "sandbox:\n  kind: host\nreviewer: {command: [sh]}\n" + strings.Replace(validRest, "agent:\n  command: [\"true\"]\n", agentConf, 1)
+	}
+	patterns := func(a core.Agent) []string {
+		var out []string
+		for _, re := range a.(agent.Command).LimitPatterns {
+			out = append(out, re.String())
+		}
+		return out
+	}
+	for agentConf, want := range map[string]string{
+		"agent: {command: [sh]}\n":                                       agent.DefaultLimitPatterns[0],
+		"agent: {command: [sh], limit_patterns: ['(?i)rate limited']}\n": "(?i)rate limited",
+	} {
+		cfg, root, err := loadConfig(writeConfig(t, withAgent(agentConf)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps, err := build(cfg, root, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := patterns(deps.Agent); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: 구현 패턴 = %q", agentConf, got)
+		}
+		if got := patterns(deps.Reviewer); len(got) != 1 || got[0] != want {
+			t.Errorf("%q: 리뷰 패턴 = %q", agentConf, got)
+		}
+	}
+	cfg, root, err := loadConfig(writeConfig(t, withAgent("agent: {command: [sh], limit_patterns: ['(']}\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := build(cfg, root, nil, ""); err == nil || !strings.Contains(err.Error(), "agent.limit_patterns") {
+		t.Errorf("오류 = %v", err)
+	}
+}
+
 func TestParseSince(t *testing.T) {
 	now := time.Date(2026, 12, 9, 15, 30, 0, 0, time.FixedZone("KST", 9*60*60))
 	cases := []struct {
@@ -504,7 +568,7 @@ func TestDigest(t *testing.T) {
 		published(j, "T-0", now.AddDate(0, 0, -15))
 		published(j, "T-1", now.AddDate(0, 0, -20))
 		published(j, "T-2", now.AddDate(0, 0, -1))
-		if err := errors.Join(j.Settle("T-0", "closed", now.AddDate(0, 0, -1)), j.Settle("T-1", "merged", now.AddDate(0, 0, -2))); err != nil {
+		if err := errors.Join(j.Settle("T-0", "closed", "", now.AddDate(0, 0, -1)), j.Settle("T-1", "merged", "", now.AddDate(0, 0, -2))); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -586,5 +650,96 @@ func TestDigest(t *testing.T) {
 	}
 	if got := sent(); !strings.Contains(got, "app-c: 읽지 못함") || !strings.Contains(got, "app-a: 올라감 1") {
 		t.Errorf("보낸 글:\n%s", got)
+	}
+}
+
+// host 방식 runner는 검증 단계에 GitHub 토큰을 넘기지 않고, 에이전트 단계에는 Claude 인증만 넘긴다.
+func TestBuild_HostDropsSecrets(t *testing.T) {
+	t.Setenv(tokenEnv, "dummy-token-1234")
+	t.Setenv("GH_TOKEN", "dummy-token-5678")
+	t.Setenv(oauthTokenEnv, "dummy-oauth-1234")
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := `test -z "$GITHUB_TOKEN" && test -z "$GH_TOKEN"`
+	if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), runner.PhaseVerify, []string{"sh", "-c", check}, ""); err != nil || exit != 0 {
+		t.Errorf("검증 단계에 토큰이 넘어감: exit=%d err=%v out=%q", exit, err, out)
+	}
+	agentCheck := check + ` && test "$CLAUDE_CODE_OAUTH_TOKEN" = dummy-oauth-1234`
+	if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), runner.PhaseAgent, []string{"sh", "-c", agentCheck}, ""); err != nil || exit != 0 {
+		t.Errorf("에이전트 단계 환경이 다름: exit=%d err=%v out=%q", exit, err, out)
+	}
+}
+
+// gh CLI가 읽는 토큰 이름(GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN 포함)도 비밀값이고 host 방식의 모든 단계에서 지운다.
+func TestBuild_HostDropsGitHubCLITokens(t *testing.T) {
+	names := []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+	for _, name := range names {
+		t.Setenv(name, "dummy-"+strings.ToLower(name))
+	}
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if deps.Secrets[name] != "dummy-"+strings.ToLower(name) {
+			t.Errorf("비밀값에 %s가 없습니다", name)
+		}
+		for _, phase := range []runner.Phase{runner.PhaseSetup, runner.PhaseAgent, runner.PhaseVerify} {
+			if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), phase, []string{"sh", "-c", `test -z "$` + name + `"`}, ""); err != nil || exit != 0 {
+				t.Errorf("단계 %v에 %s가 넘어감: exit=%d err=%v out=%q", phase, name, exit, err, out)
+			}
+		}
+	}
+}
+
+// host 방식이면 doctor가 같은 사용자의 토큰과 로그인 정보를 막지 못한다고 알린다. 실패로 세지 않는다.
+func TestHostAccessNotice(t *testing.T) {
+	var cfg config
+	cfg.Sandbox.Kind = "host"
+	if got := hostAccessNotice(cfg); !strings.HasPrefix(got, "알림\tsandbox.kind host\t") || !strings.Contains(got, "docker 방식") {
+		t.Errorf("host 알림 = %q", got)
+	}
+	cfg.Sandbox.Kind = "docker"
+	if got := hostAccessNotice(cfg); got != "" {
+		t.Errorf("docker인데 알림 = %q", got)
+	}
+}
+
+// min_free_mb가 바이트로 바꿀 때 넘치는 값이면 설정 오류다 (넘치면 하한이 0이나 작은 값이 되어 조용히 꺼진다).
+func TestBuild_MinFreeMBOverflow(t *testing.T) {
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\nlimits: {min_free_mb: 17592186044416}\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err == nil || !strings.Contains(err.Error(), "limits.min_free_mb") {
+		t.Errorf("오류 = %v, MinFreeBytes = %d", err, deps.MinFreeBytes)
+	}
+}
+
+// doctor 출력에 host 알림 줄이 붙는다.
+func TestDoctor_HostAccessNotice(t *testing.T) {
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	_ = doctor(context.Background(), &out, cfg, d, t.TempDir())
+	if !strings.Contains(out.String(), hostAccessNotice(cfg)+"\n") {
+		t.Errorf("doctor 출력에 host 알림이 없음:\n%s", out.String())
 	}
 }

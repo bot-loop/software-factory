@@ -9,9 +9,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -64,9 +67,15 @@ type config struct {
 		Dir  string `yaml:"dir"`
 		// github: 수정 요청을 낼 수 있는 GitHub 계정. 일감 창구도 github면 비워 두면 allowed_authors를 쓴다
 		Reviewers []string `yaml:"reviewers"`
+		// github: 참이면 poll이 검토 요청이 base와 충돌할 때 알린다
+		NotifyConflicts bool `yaml:"notify_conflicts"`
 	} `yaml:"publisher"`
 	Notifier notifierConfig `yaml:"notifier"`
-	Sandbox  struct {
+	// poll 한 바퀴가 끝날 때마다 이 환경변수에 든 Healthchecks식 주소로 성공(주소 그대로)이나 실패(<주소>/fail)를 알린다
+	Heartbeat struct {
+		URLEnv string `yaml:"url_env"`
+	} `yaml:"heartbeat"`
+	Sandbox struct {
 		Kind         string   `yaml:"kind"` // docker | host (host는 격리 없음)
 		Image        string   `yaml:"image"`
 		Memory       string   `yaml:"memory"`
@@ -78,10 +87,27 @@ type config struct {
 	} `yaml:"sandbox"`
 	Agent struct {
 		Command []string `yaml:"command"`
+		// 에이전트 명령이 실패했을 때 출력의 한 줄이 이 정규식 중 하나에 맞으면 사용량 한도로 본다. 적지 않으면 agent.DefaultLimitPatterns
+		LimitPatterns []string `yaml:"limit_patterns"`
+		// 에이전트 명령이 일시 오류(transient_patterns, 적지 않으면 agent.DefaultTransientPatterns)로 끝나면
+		// retry_delay_seconds(적지 않으면 60) 뒤 retries번까지 다시 부른다. retries를 적지 않으면 다시 부르지 않는다
+		Retries           int      `yaml:"retries"`
+		RetryDelaySeconds int      `yaml:"retry_delay_seconds"`
+		TransientPatterns []string `yaml:"transient_patterns"`
+		// 참이면 에이전트가 완료 조건만으로 정할 수 없는 선택을 FACTORY_QUESTION으로 묻고 멈출 수 있다
+		AskQuestions bool `yaml:"ask_questions"`
+		// subscription이면 claude 명령이 Claude 구독(로그인이나 setup-token 토큰)으로만 인증하게 한다. 비우면 셸의 인증을 그대로 쓴다
+		Auth string `yaml:"auth"`
 	} `yaml:"agent"`
 	Reviewer struct {
 		Command []string `yaml:"command"`
+		// 참이면 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
+		Criteria bool `yaml:"criteria"`
 	} `yaml:"reviewer"`
+	// 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한다
+	SecondReviewer struct {
+		Command []string `yaml:"command"`
+	} `yaml:"second_reviewer"`
 	Memory struct {
 		Dir      string `yaml:"dir"`
 		MaxBytes int    `yaml:"max_bytes"`
@@ -92,9 +118,23 @@ type config struct {
 		MaxTasksPerPoll int `yaml:"max_tasks_per_poll"`
 		MaxInReview     int `yaml:"max_in_review"`
 		MaxRunsPerDay   int `yaml:"max_runs_per_day"`
+		// 실행 하나의 에이전트 비용 상한(미국 달러). 닿으면 다음 시도를 하지 않는다. 0이면 없음
+		MaxCostUSD float64 `yaml:"max_cost_usd"`
+		// 일감 하나에서 실패한 check로 여는 재작업의 상한. 0이면 check를 보지 않는다
+		MaxCIReworks int `yaml:"max_ci_reworks"`
+		// 병합을 확인한 뒤 이 날수 동안 병합 커밋이 base에서 되돌려졌는지 본다. 0이면 보지 않는다
+		RevertWatchDays int `yaml:"revert_watch_days"`
 		// 올린 뒤 이 날수를 넘겨 review인 일감을 poll이 알린다. 0이면 알리지 않는다
 		ReviewReminderDays int `yaml:"review_reminder_days"`
+		// 0보다 크면 scout가 점검 실패 일감 본문에 이 날수 안에 병합을 확인한 팩토리 검토 요청을 붙인다
+		ScoutMergedDays int `yaml:"scout_merged_days"`
+		// 0보다 크면 상태 폴더가 있는 파일 시스템의 남은 공간이 이 MB보다 적을 때 poll이 새 일감과 재작업을 시작하지 않는다
+		MinFreeMB int `yaml:"min_free_mb"`
 	} `yaml:"limits"`
+	Record struct {
+		// 0보다 크면 에이전트 단계마다 지시 글을 <상태 폴더>/prompts에 이 바이트까지 남긴다. 0이면 남기지 않는다
+		PromptMaxBytes int `yaml:"prompt_max_bytes"`
+	} `yaml:"record"`
 	WorkDir string `yaml:"work_dir"`
 }
 
@@ -113,10 +153,71 @@ const (
 	// Claude Code의 인증 환경변수. claude -p는 API 키가 있으면 구독 토큰을 쓰지 않는다.
 	apiKeyEnv     = "ANTHROPIC_API_KEY"
 	oauthTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
+	// agent.auth의 값. claude가 구독으로만 인증하게 한다.
+	subscriptionAuth = "subscription"
 )
+
+// claudeRouteEnvs는 claude가 구독 로그인과 구독 토큰을 두고 다른 인증이나 다른 주소로 요청을 보내게 하는 환경변수다.
+// 인증 우선순위는 https://code.claude.com/docs/en/authentication 「Authentication precedence」.
+var claudeRouteEnvs = []string{
+	apiKeyEnv, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
+	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+}
+
+// 이보다 짧은 비밀값은 비밀값 검사와 가림에서 뺀다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
+const minSecretBytes = 8
+
+// ghTokenEnvs는 gh CLI가 GITHUB_TOKEN 말고도 읽는 토큰 이름이다 (gh help environment).
+var ghTokenEnvs = []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+
+// secretNames는 팩토리가 비밀값으로 다루는 환경변수 이름이다: 에이전트에 넘기는 값, GitHub(gh CLI 포함)·Jira 토큰, Claude 인증, 웹훅 주소, 살아 있음 신호 주소.
+// 가림과 올릴 내용 검사(secrets), host 방식이 자식 프로세스에서 지우는 이름이 이 목록 하나를 쓴다.
+func secretNames(cfg config) []string {
+	names := append([]string{tokenEnv}, ghTokenEnvs...)
+	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv)
+	names = append(names, cfg.Sandbox.AgentEnv...)
+	for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값). 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
+func secrets(cfg config) map[string]string {
+	out := map[string]string{}
+	for _, name := range secretNames(cfg) {
+		if v := os.Getenv(name); len(v) >= minSecretBytes {
+			out[name] = v
+		}
+	}
+	return out
+}
 
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
 const defaultMaxDuration = time.Hour
+
+// sandbox.memory·sandbox.cpus를 적지 않았을 때 Docker 컨테이너에 거는 상한. "0"을 적으면 걸지 않는다.
+const (
+	defaultMemory = "4g"
+	defaultCPUs   = "2"
+)
+
+// resourceLimit은 설정의 자원 상한 값을 docker run에 넘길 값으로 바꾼다. 비었으면 fallback, "0"이면 빈 값(상한 없음)이다.
+func resourceLimit(value, fallback string) string {
+	switch value {
+	case "":
+		return fallback
+	case "0":
+		return ""
+	default:
+		return value
+	}
+}
+
+// agent.retry_delay_seconds를 적지 않았을 때 일시 오류 뒤 다시 부르기까지 기다리는 시간.
+const defaultRetryDelay = time.Minute
 
 // readYAML은 설정 파일을 읽는다. 모르는 항목이 있으면 오류다.
 func readYAML(path string, into any) error {
@@ -201,6 +302,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Journal:        j,
 		MaxDuration:    time.Duration(cfg.Limits.MaxMinutes) * time.Minute,
 		AllowedAuthors: cfg.Tracker.AllowedAuthors,
+		Secrets:        secrets(cfg),
 		RepoURL:        cfg.Repo.URL,
 		Base:           cfg.Repo.Base,
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
@@ -212,6 +314,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Logf:           func(format string, args ...any) { fmt.Fprintf(os.Stderr, logPrefix+format+"\n", args...) },
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
 	}
+	d.Logf = pipeline.RedactLogf(d.Secrets, d.Logf)
 	if d.RepoURL == "" || d.Base == "" {
 		return d, errors.New("repo.url과 repo.base가 필요합니다")
 	}
@@ -221,6 +324,36 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	if cfg.Limits.MaxRunsPerDay < 0 {
 		return d, errors.New("limits.max_runs_per_day는 0 이상이어야 합니다 (0이면 제한 없음)")
 	}
+	if cfg.Limits.MaxCostUSD < 0 {
+		return d, errors.New("limits.max_cost_usd는 0 이상이어야 합니다 (0이면 상한 없음)")
+	}
+	d.MaxCostMicros = int64(math.Round(cfg.Limits.MaxCostUSD * 1e6))
+	if cfg.Limits.MaxCIReworks < 0 {
+		return d, errors.New("limits.max_ci_reworks는 0 이상이어야 합니다 (0이면 check를 보지 않음)")
+	}
+	d.MaxCIReworks = cfg.Limits.MaxCIReworks
+	d.NotifyConflicts = cfg.Publisher.NotifyConflicts
+	if cfg.Limits.RevertWatchDays < 0 {
+		return d, errors.New("limits.revert_watch_days는 0 이상이어야 합니다 (0이면 되돌림을 보지 않음)")
+	}
+	d.RevertWatch = time.Duration(cfg.Limits.RevertWatchDays) * 24 * time.Hour
+	if cfg.Limits.ScoutMergedDays < 0 {
+		return d, errors.New("limits.scout_merged_days는 0 이상이어야 합니다 (0이면 붙이지 않음)")
+	}
+	d.ScoutMerged = time.Duration(cfg.Limits.ScoutMergedDays) * 24 * time.Hour
+	if cfg.Limits.MinFreeMB < 0 {
+		return d, errors.New("limits.min_free_mb는 0 이상이어야 합니다 (0이면 남은 디스크를 보지 않음)")
+	}
+	if uint64(cfg.Limits.MinFreeMB) > math.MaxUint64>>20 {
+		return d, errors.New("limits.min_free_mb가 너무 큽니다 (바이트로 바꾸면 넘칩니다)")
+	}
+	d.MinFreeBytes = uint64(cfg.Limits.MinFreeMB) << 20
+	d.FreeBytes = func() (uint64, error) { return freeBytes(stateDir(cfg, root)) }
+	if cfg.Record.PromptMaxBytes < 0 {
+		return d, errors.New("record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)")
+	}
+	d.PromptMaxBytes = cfg.Record.PromptMaxBytes
+	d.PromptDir = filepath.Join(stateDir(cfg, root), "prompts")
 	if cfg.Limits.ReviewReminderDays < 0 {
 		return d, errors.New("limits.review_reminder_days는 0보다 커야 합니다")
 	}
@@ -229,6 +362,16 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, errors.New("limits.max_minutes는 0보다 커야 합니다")
 	case cfg.Limits.MaxMinutes == 0:
 		d.MaxDuration = defaultMaxDuration
+	}
+
+	switch cfg.Agent.Auth {
+	case "", subscriptionAuth:
+	default:
+		return d, fmt.Errorf("agent.auth %q를 모릅니다 (비우거나 %s)", cfg.Agent.Auth, subscriptionAuth)
+	}
+	subscription := cfg.Agent.Auth == subscriptionAuth
+	if subscription && len(claudeCommands(cfg)) == 0 {
+		return d, errors.New("agent.auth subscription은 에이전트나 리뷰어 명령이 claude일 때만 씁니다 (claude 명령이 없습니다)")
 	}
 
 	switch cfg.Sandbox.Kind {
@@ -247,10 +390,21 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if slices.Contains(cfg.Sandbox.AgentEnv, apiKeyEnv) && slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
 			return d, fmt.Errorf("sandbox.agent_env에 %s와 %s을 함께 넣을 수 없습니다 (claude -p는 API 키가 있으면 구독 토큰을 두고 API 키로 과금합니다)", apiKeyEnv, oauthTokenEnv)
 		}
+		if subscription {
+			for _, name := range claudeRouteEnvs {
+				if slices.Contains(cfg.Sandbox.AgentEnv, name) {
+					return d, fmt.Errorf("agent.auth가 subscription이면 sandbox.agent_env에 %s를 넣을 수 없습니다 (claude가 구독을 두고 다른 인증이나 주소를 씁니다)", name)
+				}
+			}
+			if !slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
+				return d, fmt.Errorf("agent.auth가 subscription이고 sandbox.kind가 docker면 sandbox.agent_env에 %s가 있어야 합니다 (컨테이너는 이 컴퓨터의 로그인을 읽지 못합니다)", oauthTokenEnv)
+			}
+		}
 		d.Runner = runner.Docker{
-			Logf:  d.Logf,
-			Owner: fmt.Sprintf("%x", sha256.Sum256([]byte(stateDir(cfg, root))))[:16],
-			Image: cfg.Sandbox.Image, Memory: cfg.Sandbox.Memory, CPUs: cfg.Sandbox.CPUs,
+			Logf:   d.Logf,
+			Owner:  fmt.Sprintf("%x", sha256.Sum256([]byte(stateDir(cfg, root))))[:16],
+			Image:  cfg.Sandbox.Image,
+			Memory: resourceLimit(cfg.Sandbox.Memory, defaultMemory), CPUs: resourceLimit(cfg.Sandbox.CPUs, defaultCPUs),
 			AgentNetwork: cfg.Sandbox.AgentNetwork, AgentEnv: cfg.Sandbox.AgentEnv,
 			AgentAllow: cfg.Sandbox.AgentAllow, ProxyImage: cfg.Sandbox.ProxyImage,
 		}
@@ -258,7 +412,14 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if cfg.Sandbox.AgentNetwork || len(cfg.Sandbox.AgentAllow) > 0 || len(cfg.Sandbox.AgentEnv) > 0 {
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
-		d.Runner = runner.Host{}
+		// 비밀값 이름(agent_env는 여기서 늘 비어 있다)을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다(runner.Host).
+		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
+		if subscription {
+			// 구독으로 가지 않게 하는 이름은 비밀값이 아니어도 모든 단계에서 지운다. 설정 파일의 apiKeyHelper는 여기서 못 막아 run·poll이 claude auth status로 본다.
+			host.Drop = append(host.Drop, claudeRouteEnvs...)
+			host.AgentKeep = []string{oauthTokenEnv}
+		}
+		d.Runner = host
 	default:
 		return d, fmt.Errorf("sandbox.kind %q를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다", cfg.Sandbox.Kind)
 	}
@@ -335,18 +496,78 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, err
 	}
 	d.Notifier = notifier
+	if cfg.Heartbeat.URLEnv != "" && os.Getenv(cfg.Heartbeat.URLEnv) == "" {
+		return d, fmt.Errorf("heartbeat.url_env에 적은 환경변수 %s가 비어 있습니다", cfg.Heartbeat.URLEnv)
+	}
 
 	if len(cfg.Agent.Command) == 0 {
 		return d, errors.New("agent.command가 필요합니다")
 	}
-	d.Agent = agent.Command{Argv: cfg.Agent.Command, Runner: d.Runner}
+	limits, err := compilePatterns("agent.limit_patterns", cfg.Agent.LimitPatterns, agent.DefaultLimitPatterns)
+	if err != nil {
+		return d, err
+	}
+	transient, err := compilePatterns("agent.transient_patterns", cfg.Agent.TransientPatterns, agent.DefaultTransientPatterns)
+	if err != nil {
+		return d, err
+	}
+	if cfg.Agent.Retries < 0 || cfg.Agent.RetryDelaySeconds < 0 {
+		return d, errors.New("agent.retries와 agent.retry_delay_seconds는 0 이상이어야 합니다")
+	}
+	delay := time.Duration(cfg.Agent.RetryDelaySeconds) * time.Second
+	if delay == 0 {
+		delay = defaultRetryDelay
+	}
+	command := func(argv []string) agent.Command {
+		return agent.Command{Argv: argv, Runner: d.Runner, LimitPatterns: limits,
+			Retries: cfg.Agent.Retries, RetryDelay: delay, TransientPatterns: transient, Logf: d.Logf}
+	}
+	d.Agent = command(cfg.Agent.Command)
+	info, _ := debug.ReadBuildInfo()
+	d.FactoryVersion = factoryVersion(info)
+	d.AgentVersion = agentVersion(d.Runner, cfg.Agent.Command)
+	d.AskQuestions = cfg.Agent.AskQuestions
 	if len(cfg.Reviewer.Command) > 0 {
-		d.Reviewer = agent.Command{Argv: cfg.Reviewer.Command, Runner: d.Runner}
+		d.Reviewer = command(cfg.Reviewer.Command)
+	} else if cfg.Reviewer.Criteria {
+		return d, errors.New("reviewer.criteria를 쓰려면 reviewer.command가 필요합니다")
+	}
+	d.ReviewCriteria = cfg.Reviewer.Criteria
+	if len(cfg.SecondReviewer.Command) > 0 {
+		if d.Reviewer == nil {
+			return d, errors.New("second_reviewer를 쓰려면 reviewer.command가 필요합니다 (첫 리뷰어가 승인한 뒤에 돕니다)")
+		}
+		d.SecondReviewer = command(cfg.SecondReviewer.Command)
 	}
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}
 	return d, nil
+}
+
+// freeBytes는 dir가 있는 파일 시스템에서 일반 사용자가 쓸 수 있는 바이트다.
+func freeBytes(dir string) (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return 0, err
+	}
+	return st.Bavail * uint64(st.Bsize), nil
+}
+
+// compilePatterns는 설정의 정규식 목록을 읽는다. 비어 있으면 fallback을 쓴다. key는 오류에 적을 설정 키다.
+func compilePatterns(key string, sources, fallback []string) ([]*regexp.Regexp, error) {
+	if len(sources) == 0 {
+		sources = fallback
+	}
+	var out []*regexp.Regexp
+	for _, src := range sources {
+		re, err := regexp.Compile(src)
+		if err != nil {
+			return nil, fmt.Errorf("%s의 %q를 정규식으로 읽지 못했습니다: %w", key, src, err)
+		}
+		out = append(out, re)
+	}
+	return out, nil
 }
 
 // say는 결과 한 줄을 쓴다. 표준 출력이나 메모리에 쓰는 것이라 쓰기 실패를 따로 다루지 않는다.
@@ -381,11 +602,20 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 	for _, o := range s.Outcomes {
 		say(out, "%s\t%d\t%.1f\t%s", o.Outcome, o.Runs, o.AvgAttempts, time.Duration(o.AvgSeconds*float64(time.Second)).Round(time.Second))
 	}
+	if len(s.Causes) > 0 {
+		say(out, "원인\t실행")
+		for _, c := range s.Causes {
+			say(out, "%s\t%d", c.Cause, c.Runs)
+		}
+	}
 	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n첫 시도에 올라감: %s",
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal), rate(s.FirstTry, s.Published))
 	if settles {
-		say(out, "검토 요청: 병합 %d, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
-			s.Merged, s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
+		say(out, "검토 요청: 병합 %d%s, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
+			s.Merged, untouched(s.MergedKnown, s.MergedUntouched), s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
+	}
+	if s.MergeKnown > 0 {
+		say(out, "병합 뒤 되돌림: %d/%d", s.Reverted, s.MergeKnown)
 	}
 	if s.PublishedWithCost > 0 {
 		say(out, "올라간 실행당 평균 비용 $%.2f", float64(s.PublishedCostMicros)/float64(s.PublishedWithCost)/1e6)
@@ -394,6 +624,14 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 		say(out, "결함 일감이 올라감: %s\n그 밖의 일감이 올라감: %s",
 			rate(s.Bugs.Published, s.Bugs.Runs), rate(s.Others.Published, s.Others.Runs))
 	}
+}
+
+// untouched는 병합 수 옆에 붙일 "(손대지 않음 M)"이다. 병합 시점 head를 아는 병합이 없으면(로컬 창구, 이 기록이 생기기 전의 병합) 붙이지 않는다.
+func untouched(known, same int) string {
+	if known == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (손대지 않음 %d)", same)
 }
 
 // parseSince는 명령 뒤의 -since를 읽는다. "7d"는 now에서 7일 전이고 "2026-12-01"은 그날 0시(now의 시간대)다.
@@ -438,6 +676,7 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   run <ID>    일감 하나 처리
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
+  clean       결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
   stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
   digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
@@ -469,6 +708,8 @@ func run(ctx context.Context, args []string) error {
 		}
 		return runProject(ctx, *cfgPath, fs.Args(), os.Stdout, "")
 	}
+	beats := &heartbeats{}
+	defer beats.send(ctx, stderrLogf)
 	configs, err := filepath.Glob(filepath.Join(*all, "*", "factory.yaml"))
 	if err != nil {
 		return err
@@ -506,7 +747,7 @@ func run(ctx context.Context, args []string) error {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			results[i].err = runProject(ctx, path, fs.Args(), out, name+": ")
+			results[i].err = projectRun(ctx, path, fs.Args(), out, name+": ", beats)
 		}()
 		if !together {
 			wg.Wait()
@@ -548,16 +789,34 @@ func openProject(cfgPath, logPrefix string) (cfg config, deps pipeline.Deps, dir
 	return cfg, deps, dir, nil
 }
 
-// runProject는 설정 파일 하나에 대해 명령 하나를 돌린다.
+func stderrLogf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+
+// runProject는 설정 파일 하나에 대해 명령 하나를 돌리고, poll이면 끝에 살아 있음 신호를 보낸다.
 // 결과는 out에, 진행 로그는 logPrefix를 붙여 표준 오류에 쓴다.
-func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) (err error) {
+func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) error {
+	beats := &heartbeats{}
+	defer beats.send(ctx, stderrLogf)
+	return projectRun(ctx, cfgPath, args, out, logPrefix, beats)
+}
+
+// projectRun은 runProject의 본체다. poll이면 살아 있음 신호를 beats에 모으고 보내지는 않는다(-C면 모든 프로젝트가 끝난 뒤 한 번).
+func projectRun(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string, beats *heartbeats) (err error) {
 	cfg, deps, dir, err := openProject(cfgPath, logPrefix)
 	if err != nil {
 		return err
 	}
+	cmd := args[0]
+	if cmd == "poll" && cfg.Heartbeat.URLEnv != "" {
+		// 저널 닫기보다 먼저 걸어 두어 닫기 오류까지 본다.
+		defer func() {
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				return // 다른 factory가 돌고 있다. 그 poll이 끝날 때 보낸다
+			}
+			beats.add(os.Getenv(cfg.Heartbeat.URLEnv), err != nil)
+		}()
+	}
 	j := deps.Journal
 	defer func() { err = errors.Join(err, j.Close()) }()
-	cmd := args[0]
 	if cmd == "run" || cmd == "poll" {
 		// docker run -e 이름은 값이 없어도 오류 없이 컨테이너를 띄운다.
 		for _, name := range cfg.Sandbox.AgentEnv {
@@ -566,7 +825,7 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 			}
 		}
 	}
-	if cmd == "run" || cmd == "poll" || cmd == "scout" {
+	if cmd == "run" || cmd == "poll" || cmd == "scout" || cmd == "clean" {
 		held, err := lock(dir)
 		if err != nil {
 			return err
@@ -577,6 +836,11 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 			if err := box.Sweep(ctx); err != nil {
 				return err
 			}
+		}
+	}
+	if (cmd == "run" || cmd == "poll") && hostSubscription(cfg) {
+		if err := subscriptionLogin(ctx, deps.Runner, dir, claudeCommands(cfg)); err != nil {
+			return fmt.Errorf("agent.auth subscription: %w", err)
 		}
 	}
 
@@ -607,6 +871,15 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 		return nil
 	case "doctor":
 		return doctor(ctx, out, cfg, deps, dir)
+	case "clean":
+		removed, err := pipeline.Clean(ctx, deps)
+		for _, name := range removed {
+			say(out, "지움\t%s", name)
+		}
+		if err == nil && len(removed) == 0 {
+			say(out, "지울 작업 폴더가 없습니다")
+		}
+		return err
 	case "scout":
 		results, err := pipeline.Scout(ctx, deps)
 		for _, r := range results {
