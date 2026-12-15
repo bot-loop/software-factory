@@ -13,11 +13,11 @@ func TestJournal_ResumePointAndStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	t0 := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
-	done, err := j.Start("T-1", "끝난 일감", t0)
+	done, err := j.Start("T-1", "끝난 일감", true, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	open, err := j.Start("T-2", "멈춘 일감", t0)
+	open, err := j.Start("T-2", "멈춘 일감", false, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,38 @@ func TestJournal_ResumePointAndStats(t *testing.T) {
 	if st.Unfinished != 1 || st.VerifyPassed != 2 || st.VerifyTotal != 3 || st.ReviewApproved != 1 || st.ReviewTotal != 1 {
 		t.Errorf("집계 = %+v", st)
 	}
+	if st.Published != 1 || st.FirstTry != 0 || st.Bugs != (KindStat{Runs: 1, Published: 1}) || st.Others != (KindStat{}) {
+		t.Errorf("올라간 실행 집계 = %+v", st)
+	}
 	if len(st.Outcomes) != 1 || st.Outcomes[0] != (OutcomeStat{Outcome: "published", Runs: 1, AvgAttempts: 2, AvgSeconds: 90}) {
 		t.Errorf("결과별 집계 = %+v", st.Outcomes)
+	}
+}
+
+// 열이 늘기 전에 만든 저널도 열리고, 그때의 실행은 결함 일감이 아닌 것으로 센다.
+func TestOpen_AddsColumnsToOlderJournal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal.db")
+	j, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.db.Exec(`ALTER TABLE runs DROP COLUMN bug`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.db.Exec(`INSERT INTO runs (task_id, title, started_at, ended_at, outcome, attempts) VALUES ('T-1', '옛 실행', 1, 2, 'published', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	j, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	st, err := j.Stats()
+	if err != nil || st.FirstTry != 1 || st.Others != (KindStat{Runs: 1, Published: 1}) || st.Bugs.Runs != 0 {
+		t.Errorf("집계 = %+v, 오류 = %v", st, err)
 	}
 }

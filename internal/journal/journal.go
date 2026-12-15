@@ -9,6 +9,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // database/sql에 sqlite 드라이버 등록
+
+	"software-factory/internal/core"
 )
 
 // 단계 이름.
@@ -35,7 +37,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	outcome    TEXT    NOT NULL DEFAULT '',
 	attempts   INTEGER NOT NULL DEFAULT 0,
 	url        TEXT    NOT NULL DEFAULT '',
-	detail     TEXT    NOT NULL DEFAULT ''
+	detail     TEXT    NOT NULL DEFAULT '',
+	bug        INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -70,7 +73,20 @@ func Open(path string) (*Journal, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
 	}
+	if err := addColumn(db, "runs", "bug", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
+	}
 	return &Journal{db: db}, nil
+}
+
+// addColumn은 예전에 만든 저널에 없는 열을 더한다.
+func addColumn(db *sql.DB, table, column, decl string) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, table, column).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, decl))
+	return err
 }
 
 func (j *Journal) Close() error { return j.db.Close() }
@@ -88,9 +104,9 @@ type Step struct {
 	Detail  string
 }
 
-// Start는 새 실행을 연다.
-func (j *Journal) Start(taskID, title string, at time.Time) (int64, error) {
-	res, err := j.db.Exec(`INSERT INTO runs (task_id, title, started_at) VALUES (?, ?, ?)`, taskID, title, at.UnixMilli())
+// Start는 새 실행을 연다. bug는 결함을 고치는 일감인지다.
+func (j *Journal) Start(taskID, title string, bug bool, at time.Time) (int64, error) {
+	res, err := j.db.Exec(`INSERT INTO runs (task_id, title, bug, started_at) VALUES (?, ?, ?, ?)`, taskID, title, bug, at.UnixMilli())
 	if err != nil {
 		return 0, err
 	}
@@ -176,9 +192,18 @@ type OutcomeStat struct {
 	AvgSeconds  float64
 }
 
+// KindStat은 일감 유형 하나의 닫힌 실행 수와 그중 올라간 수다.
+type KindStat struct {
+	Runs      int
+	Published int
+}
+
 // Stats는 닫힌 실행의 집계다.
 type Stats struct {
 	Outcomes       []OutcomeStat
+	Published      int // 올라간 실행
+	FirstTry       int // 그중 첫 시도에 올라간 것
+	Bugs, Others   KindStat
 	Unfinished     int
 	VerifyPassed   int
 	VerifyTotal    int
@@ -207,6 +232,16 @@ func (j *Journal) Stats() (Stats, error) {
 	}
 	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL`).Scan(&s.Unfinished); err != nil {
 		return s, err
+	}
+	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ?`, core.OutcomePublished).
+		Scan(&s.Published, &s.FirstTry); err != nil {
+		return s, err
+	}
+	for bug, kind := range map[bool]*KindStat{true: &s.Bugs, false: &s.Others} {
+		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ?`, core.OutcomePublished, bug).
+			Scan(&kind.Runs, &kind.Published); err != nil {
+			return s, err
+		}
 	}
 	count := func(name string, passed, total *int) error {
 		return j.db.QueryRow(`SELECT COALESCE(SUM(ok), 0), COUNT(*) FROM steps WHERE name = ?`, name).Scan(passed, total)

@@ -205,7 +205,7 @@ func TestResume_RestartsRunInterruptedBeforePush(t *testing.T) {
 	task.Status = core.StatusInProgress
 	d, f := setup(t, task)
 	d.Agent = writer(f, "ok\n")
-	old, err := d.Journal.Start("T-1", task.Title, d.Now())
+	old, err := d.Journal.Start("T-1", task.Title, false, d.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

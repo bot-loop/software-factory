@@ -126,7 +126,7 @@ func TestRework_SkipsTaskWithUnfinishedRun(t *testing.T) {
 	task.Status = core.StatusReview
 	d, f := setup(t, task)
 	f.feedback = []core.Feedback{{Author: "me", Body: "고쳐 주세요"}}
-	run, err := d.Journal.Start("T-1", task.Title, d.Now())
+	run, err := d.Journal.Start("T-1", task.Title, false, d.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

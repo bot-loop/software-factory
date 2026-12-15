@@ -340,8 +340,12 @@ func printStats(out io.Writer, s journal.Stats) {
 	for _, o := range s.Outcomes {
 		say(out, "%s\t%d\t%.1f\t%s", o.Outcome, o.Runs, o.AvgAttempts, time.Duration(o.AvgSeconds*float64(time.Second)).Round(time.Second))
 	}
-	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s",
-		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal))
+	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n첫 시도에 올라감: %s",
+		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal), rate(s.FirstTry, s.Published))
+	if s.Bugs.Runs > 0 {
+		say(out, "결함 일감이 올라감: %s\n그 밖의 일감이 올라감: %s",
+			rate(s.Bugs.Published, s.Bugs.Runs), rate(s.Others.Published, s.Others.Runs))
+	}
 }
 
 const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
