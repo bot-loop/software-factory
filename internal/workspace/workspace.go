@@ -13,6 +13,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ type repoConfig struct {
 	Setup          []string `yaml:"setup"`
 	Verify         []string `yaml:"verify"`
 	ProtectedPaths []string `yaml:"protected_paths"`
+	RefreshSetupOn []string `yaml:"refresh_setup_on"`
 	Checks         []Check  `yaml:"checks"`
 }
 
@@ -70,6 +72,8 @@ type Workspace struct {
 
 	afterSetup string          // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
+	refreshOn  []string        // 의존성 선언 파일의 규칙. 올릴 내용이 이것을 바꾸면 준비 명령을 다시 돌린다
+	setupKey   string          // 준비 폴더가 지금 어떤 의존성 선언으로 준비됐는지. 빈 값이면 base의 것
 	tracked    map[string]bool // base에서 git이 관리하는 파일. 준비 폴더에서 이것을 뺀 나머지가 준비 명령이 만든 것이다
 }
 
@@ -125,6 +129,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	}
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
+	w.refreshOn = cfg.RefreshSetupOn
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
@@ -416,7 +421,125 @@ func (w *Workspace) RunCheck(ctx context.Context, c Check) (ok bool, output stri
 // 지난 실행의 에이전트가 고친 것일 수 있기 때문이다.
 // 끝나면 준비 명령이 만든 것과 홈 폴더를 Tree 쪽으로 옮긴다. 준비 폴더는 에이전트가 손대지 못한 채 남고, 검증이 이것을 쓴다.
 func (w *Workspace) RunSetup(ctx context.Context) (ok bool, failed, output string, err error) {
+	return w.setupWith(ctx, nil)
+}
+
+// Refreshed는 RefreshSetup의 결과다. Ran이 거짓이면 준비 명령을 돌리지 않았고 나머지는 비어 있다.
+type Refreshed struct {
+	Ran, OK        bool
+	Failed, Output string
+	Diff           string   // 준비 명령이 선언 파일을 다시 쓴 것까지 넣은 올릴 내용
+	Files          []string // 그 내용에서 base와 달라진 파일
+}
+
+// RefreshSetup은 올릴 내용이 의존성 선언 파일(대상 레포 설정의 refresh_setup_on)을 바꿨으면 준비 명령을 다시 돌린다.
+// 준비 폴더는 base의 파일에 그 선언 파일들만 얹어 새로 만든다. 에이전트가 고친 다른 파일은 들어가지 않는다.
+// 준비 명령이 선언 파일을 다시 썼으면(잠금 파일 등) 그것을 에이전트의 폴더로 가져와 올릴 내용에 넣는다.
+// 네트워크가 닫힌 에이전트는 잠금 파일을 만들 수 없기 때문이다.
+// Collect 뒤에 부른다. files는 base와 달라진 파일이다. 선언이 지난번 준비 때와 같으면 돌리지 않는다.
+func (w *Workspace) RefreshSetup(ctx context.Context, files []string) (r Refreshed, err error) {
+	declared, key, err := w.declared(ctx, files)
+	if err != nil || key == w.setupKey {
+		return Refreshed{}, err
+	}
+	r.Ran = true
+	w.setupKey = "\x00" // 아래가 실패하면 준비 폴더가 어중간하다. 다음에 반드시 다시 만든다
+	if err := errors.Join(RemoveAll(w.afterSetup), RemoveAll(runner.HomeDir(w.afterSetup))); err != nil {
+		return r, err
+	}
+	if r.OK, r.Failed, r.Output, err = w.setupWith(ctx, declared); err != nil || !r.OK {
+		return r, err
+	}
+	if err := w.takeRewritten(declared); err != nil {
+		return r, err
+	}
+	if r.Diff, r.Files, _, err = w.Collect(ctx); err != nil {
+		return r, err
+	}
+	_, w.setupKey, err = w.declared(ctx, r.Files)
+	return r, err
+}
+
+// declared는 files 중 의존성 선언 파일과, 그 내용을 대표하는 값을 돌려준다. 선언 파일이 base와 같으면 값은 비어 있다.
+func (w *Workspace) declared(ctx context.Context, files []string) (names []string, key string, err error) {
+	for _, f := range files {
+		if w.declares(f) {
+			names = append(names, f)
+		}
+	}
+	if len(names) == 0 {
+		return nil, "", nil
+	}
+	staged, err := gitx.Run(ctx, w.Clean, append([]string{"ls-files", "--stage", "--"}, names...)...)
+	if err != nil {
+		return nil, "", err
+	}
+	for _, line := range strings.Split(staged, "\n") {
+		if strings.HasPrefix(line, "120000 ") {
+			return nil, "", fmt.Errorf("의존성 선언 파일이 심볼릭 링크입니다: %s", line)
+		}
+	}
+	return names, strings.Join(names, "\n") + "\n" + staged, nil // 지워진 파일은 staged에 없으므로 이름도 넣는다
+}
+
+func (w *Workspace) declares(file string) bool {
+	return slices.ContainsFunc(w.refreshOn, func(rule string) bool { return protects(rule, file) })
+}
+
+// takeRewritten은 준비 명령이 다시 쓴 선언 파일을 준비 폴더에서 에이전트의 폴더로 가져온다.
+// 보는 것은 base에 있던 선언 파일과 에이전트가 바꾼 선언 파일뿐이다. 받아 온 의존성 안에 있는 같은 이름의 파일은 보지 않는다.
+func (w *Workspace) takeRewritten(declared []string) error {
+	names := slices.Clone(declared)
+	for name := range w.tracked {
+		if w.declares(name) && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		src := filepath.Join(w.afterSetup, filepath.FromSlash(name))
+		info, err := os.Lstat(src)
+		if err != nil || !info.Mode().IsRegular() {
+			continue // 준비 명령이 지웠거나 파일이 아닌 것으로 바꿨으면 에이전트의 것을 둔다
+		}
+		want, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(w.Tree, filepath.FromSlash(name))
+		if have, err := os.ReadFile(dst); err == nil && bytes.Equal(have, want) {
+			continue
+		}
+		if err := replaceFile(w.Tree, name, want, info.Mode().Perm()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// replaceFile은 root 아래 name 자리에 새 파일을 쓴다. root는 에이전트가 쓰던 폴더라서, 가는 길에 심볼릭 링크가 있으면 쓰지 않고
+// 그 자리에 링크가 있으면 링크를 지우고 쓴다.
+func replaceFile(root, name string, content []byte, perm fs.FileMode) error {
+	dir := root
+	parts := strings.Split(name, "/")
+	for _, part := range parts[:len(parts)-1] {
+		dir = filepath.Join(dir, part)
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+			return fmt.Errorf("의존성 선언 파일 %s의 폴더가 폴더가 아닙니다", name)
+		}
+	}
+	target := filepath.Join(dir, parts[len(parts)-1])
+	if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.WriteFile(target, content, perm)
+}
+
+// setupWith는 준비 폴더를 base의 파일에 overlay(올릴 내용의 파일)만 얹어 만들고 준비 명령을 돌린다.
+func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, failed, output string, err error) {
 	if err := w.exportBase(ctx, w.afterSetup); err != nil {
+		return false, "", "", err
+	}
+	if err := w.overlayStaged(ctx, w.afterSetup, overlay, true); err != nil {
 		return false, "", "", err
 	}
 	if ok, failed, output, err = w.runAll(ctx, w.afterSetup, runner.PhaseSetup, w.Setup); err != nil || !ok {
@@ -468,22 +591,33 @@ func (w *Workspace) RunVerify(ctx context.Context) (ok bool, failed, output stri
 // RunVerifyOnBase는 base의 코드에 올릴 내용의 파일 몇 개(바뀐 테스트)만 얹어 검증 명령을 돌린다.
 // 결함을 고치는 일감에서, 새 테스트가 고치기 전의 코드에서 실패하는지 보는 데 쓴다. Collect 뒤에 부른다.
 func (w *Workspace) RunVerifyOnBase(ctx context.Context, overlay []string) (ok bool, failed, output string, err error) {
-	return w.verifyWith(ctx, func(prefix string) error {
+	return w.verifyWith(ctx, func(string) error {
 		if err := w.exportBase(ctx, w.verifyDir); err != nil {
 			return err
 		}
-		var present []string
-		for _, f := range overlay {
-			if _, err := os.Lstat(filepath.Join(w.Clean, filepath.FromSlash(f))); err == nil {
-				present = append(present, f) // 지워진 파일은 얹을 것이 없다
+		return w.overlayStaged(ctx, w.verifyDir, overlay, false) // 지워진 테스트는 base의 것을 그대로 둔다
+	})
+}
+
+// overlayStaged는 base의 파일을 꺼내 둔 dir에 올릴 내용의 파일 몇 개를 덮어쓴다.
+// 올릴 내용에서 지워진 파일은 removeDeleted일 때 dir에서도 지운다.
+func (w *Workspace) overlayStaged(ctx context.Context, dir string, files []string, removeDeleted bool) error {
+	var present []string
+	for _, f := range files {
+		if _, err := os.Lstat(filepath.Join(w.Clean, filepath.FromSlash(f))); err == nil {
+			present = append(present, f)
+		} else if removeDeleted {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(f))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
 			}
 		}
-		if len(present) == 0 {
-			return nil
-		}
-		_, err := gitx.Run(ctx, w.Clean, append([]string{"checkout-index", "--force", prefix, "--"}, present...)...)
-		return err
-	})
+	}
+	if len(present) == 0 {
+		return nil
+	}
+	args := append([]string{"checkout-index", "--force", "--prefix=" + dir + string(filepath.Separator), "--"}, present...)
+	_, err := gitx.Run(ctx, w.Clean, args...)
+	return err
 }
 
 // verifyWith는 새 검증 폴더를 만들어 fill로 소스를 채우고, 준비 명령이 만든 것을 더한 뒤 검증 명령을 돌린다.
