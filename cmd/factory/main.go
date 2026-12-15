@@ -387,6 +387,9 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 		say(out, "검토 요청: 병합 %d, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
 			s.Merged, s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
 	}
+	if s.PublishedWithCost > 0 {
+		say(out, "올라간 실행당 평균 비용 $%.2f", float64(s.PublishedCostMicros)/float64(s.PublishedWithCost)/1e6)
+	}
 	if s.Bugs.Runs > 0 {
 		say(out, "결함 일감이 올라감: %s\n그 밖의 일감이 올라감: %s",
 			rate(s.Bugs.Published, s.Bugs.Runs), rate(s.Others.Published, s.Others.Runs))

@@ -279,6 +279,19 @@ func TestPrintStats_MergeRateOnlyWhenKnown(t *testing.T) {
 	}
 }
 
+// 비용이 적힌 올라간 실행이 있으면 평균 비용을 한 줄로 보인다. 없으면 줄을 내지 않는다.
+func TestPrintStats_AverageCost(t *testing.T) {
+	var with, without strings.Builder
+	printStats(&with, journal.Stats{Published: 3, PublishedWithCost: 2, PublishedCostMicros: 400000}, false)
+	printStats(&without, journal.Stats{Published: 3}, false)
+	if !strings.Contains(with.String(), "올라간 실행당 평균 비용 $0.20\n") {
+		t.Errorf("출력:\n%s", with.String())
+	}
+	if strings.Contains(without.String(), "비용") {
+		t.Errorf("출력:\n%s", without.String())
+	}
+}
+
 func TestParseSince(t *testing.T) {
 	now := time.Date(2026, 12, 9, 15, 30, 0, 0, time.FixedZone("KST", 9*60*60))
 	cases := []struct {

@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	bug         INTEGER NOT NULL DEFAULT 0,
 	settled     TEXT    NOT NULL DEFAULT '',
 	reminded_at INTEGER NOT NULL DEFAULT 0,
-	settled_at  INTEGER NOT NULL DEFAULT 0
+	settled_at  INTEGER NOT NULL DEFAULT 0,
+	cost_micros INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -51,7 +52,9 @@ CREATE TABLE IF NOT EXISTS steps (
 	ok         INTEGER NOT NULL,
 	detail     TEXT    NOT NULL,
 	started_at INTEGER NOT NULL,
-	ended_at   INTEGER NOT NULL
+	ended_at   INTEGER NOT NULL,
+	cost_micros INTEGER NOT NULL DEFAULT 0,
+	turns       INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS steps_run ON steps(run_id, name);
 CREATE TABLE IF NOT EXISTS checks (
@@ -76,11 +79,13 @@ func Open(path string) (*Journal, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
 	}
-	for column, decl := range map[string]string{
-		"bug": "INTEGER NOT NULL DEFAULT 0", "settled": "TEXT NOT NULL DEFAULT ''", "reminded_at": "INTEGER NOT NULL DEFAULT 0",
-		"settled_at": "INTEGER NOT NULL DEFAULT 0",
+	for _, c := range []struct{ table, column, decl string }{
+		{"runs", "bug", "INTEGER NOT NULL DEFAULT 0"}, {"runs", "settled", "TEXT NOT NULL DEFAULT ''"},
+		{"runs", "reminded_at", "INTEGER NOT NULL DEFAULT 0"}, {"runs", "settled_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"runs", "cost_micros", "INTEGER NOT NULL DEFAULT 0"},
+		{"steps", "cost_micros", "INTEGER NOT NULL DEFAULT 0"}, {"steps", "turns", "INTEGER NOT NULL DEFAULT 0"},
 	} {
-		if err := addColumn(db, "runs", column, decl); err != nil {
+		if err := addColumn(db, c.table, c.column, c.decl); err != nil {
 			return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
 		}
 	}
@@ -123,14 +128,20 @@ func (j *Journal) Start(taskID, title string, bug bool, at time.Time) (int64, er
 
 // Step은 끝난 단계를 적는다.
 func (j *Journal) Step(run int64, attempt int, name string, ok bool, detail string, started, ended time.Time) error {
-	_, err := j.db.Exec(`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		run, attempt, name, ok, detail, started.UnixMilli(), ended.UnixMilli())
+	return j.StepUsage(run, attempt, name, ok, detail, started, ended, 0, 0)
+}
+
+// StepUsage는 에이전트가 쓴 비용(미국 달러 × 1,000,000)과 턴 수까지 함께 단계를 적는다. 모르면 0이다.
+func (j *Journal) StepUsage(run int64, attempt int, name string, ok bool, detail string, started, ended time.Time, costMicros int64, turns int) error {
+	_, err := j.db.Exec(`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at, cost_micros, turns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run, attempt, name, ok, detail, started.UnixMilli(), ended.UnixMilli(), costMicros, turns)
 	return err
 }
 
-// Finish는 실행을 닫는다.
+// Finish는 실행을 닫는다. 실행의 비용은 그 단계들의 비용 합이다.
 func (j *Journal) Finish(run int64, outcome string, attempts int, url, detail string, at time.Time) error {
-	_, err := j.db.Exec(`UPDATE runs SET ended_at = ?, outcome = ?, attempts = ?, url = ?, detail = ? WHERE id = ?`,
+	_, err := j.db.Exec(`UPDATE runs SET ended_at = ?, outcome = ?, attempts = ?, url = ?, detail = ?,
+		cost_micros = (SELECT COALESCE(SUM(cost_micros), 0) FROM steps WHERE run_id = ?6) WHERE id = ?6`,
 		at.UnixMilli(), outcome, attempts, url, detail, run)
 	return err
 }
@@ -335,10 +346,13 @@ type KindStat struct {
 
 // Stats는 닫힌 실행의 집계다.
 type Stats struct {
-	Outcomes     []OutcomeStat
-	Published    int // 올라간 실행
-	FirstTry     int // 그중 첫 시도에 올라간 것
-	Bugs, Others KindStat
+	Outcomes  []OutcomeStat
+	Published int // 올라간 실행
+	FirstTry  int // 그중 첫 시도에 올라간 것
+	// 올라간 실행 중 비용이 적힌 것의 수와 비용 합(미국 달러 × 1,000,000). 글자로 답하는 에이전트의 실행은 비용이 0이라 빠진다
+	PublishedWithCost   int
+	PublishedCostMicros int64
+	Bugs, Others        KindStat
 	// 검토 요청의 결말. 일감마다 마지막으로 올린 실행으로 센다.
 	Merged, ClosedUnmerged, InReview int
 	Unfinished                       int
@@ -372,8 +386,9 @@ func (j *Journal) Stats(since time.Time) (Stats, error) {
 	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL AND started_at >= ?`, from).Scan(&s.Unfinished); err != nil {
 		return s, err
 	}
-	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ? AND started_at >= ?`, core.OutcomePublished, from).
-		Scan(&s.Published, &s.FirstTry); err != nil {
+	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0), COALESCE(SUM(cost_micros > 0), 0), COALESCE(SUM(cost_micros), 0)
+		FROM runs WHERE outcome = ? AND started_at >= ?`, core.OutcomePublished, from).
+		Scan(&s.Published, &s.FirstTry, &s.PublishedWithCost, &s.PublishedCostMicros); err != nil {
 		return s, err
 	}
 	for result, n := range map[string]*int{core.ReviewMerged: &s.Merged, core.ReviewClosed: &s.ClosedUnmerged, "": &s.InReview} {

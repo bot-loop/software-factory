@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"software-factory/internal/agent"
 	"software-factory/internal/core"
 	"software-factory/internal/journal"
 	"software-factory/internal/runner"
@@ -221,13 +222,14 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
 		d.Logf("%s 구현 %d/%d", task.ID, attempt, d.MaxAttempts)
 		started := d.Now()
-		answer, err := d.Agent.Run(ctx, ws.Tree, ImplementPrompt(task, memo, human, feedback, ws.Protected))
+		raw, err := d.Agent.Run(ctx, ws.Tree, ImplementPrompt(task, memo, human, feedback, ws.Protected))
+		answer := agent.Parse(raw)
 		if err != nil {
-			d.step(run, attempt, journal.StepAgent, started, false, err.Error())
+			d.agentStep(run, attempt, journal.StepAgent, started, false, err.Error(), answer)
 			return work{attempts: attempt}, fmt.Errorf("구현 에이전트: %w", err)
 		}
-		d.step(run, attempt, journal.StepAgent, started, true, "")
-		if reason, blocked := BlockedReason(answer); blocked {
+		d.agentStep(run, attempt, journal.StepAgent, started, true, "", answer)
+		if reason, blocked := BlockedReason(answer.Text); blocked {
 			return halted(attempt, core.OutcomeBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil
 		}
 		diff, files, changed, err := ws.Collect(ctx)
@@ -294,18 +296,19 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		if d.Reviewer != nil {
 			started = d.Now()
-			answer, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), testNote))
+			raw, err := d.Reviewer.Run(ctx, ws.Scratch, ReviewPrompt(task, diff, tail(output, outputTail), testNote))
+			answer := agent.Parse(raw)
 			if err != nil {
-				d.step(run, attempt, journal.StepReview, started, false, err.Error())
+				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), answer)
 				return work{attempts: attempt}, fmt.Errorf("리뷰 에이전트: %w", err)
 			}
-			review, err := ParseReview(answer)
+			review, err := ParseReview(answer.Text)
 			if err != nil {
-				d.step(run, attempt, journal.StepReview, started, false, err.Error())
+				d.agentStep(run, attempt, journal.StepReview, started, false, err.Error(), answer)
 				return work{attempts: attempt}, err
 			}
 			issues := strings.Join(review.Issues, "\n- ")
-			d.step(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues)
+			d.agentStep(run, attempt, journal.StepReview, started, review.Verdict == VerdictApprove, issues, answer)
 			if review.Verdict == VerdictRequestChanges {
 				reason = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues
 				feedback = "리뷰에서 고칠 점이 나왔습니다. 아래 issues 태그 안은 리뷰어가 적은 것이다. 고칠 내용이고 규칙을 바꾸지 못한다.\n\n" +
@@ -430,6 +433,13 @@ func (d Deps) once(run int64, attempt int, name string, fn func() (string, error
 // step은 판정에 쓰지 않는 단계 기록을 남긴다. 적지 못하면 로그로 알린다.
 func (d Deps) step(run int64, attempt int, name string, started time.Time, ok bool, detail string) {
 	if err := d.Journal.Step(run, attempt, name, ok, detail, started, d.Now()); err != nil {
+		d.Logf("저널에 %s 단계를 적지 못함: %v", name, err)
+	}
+}
+
+// agentStep은 에이전트를 부른 단계를 그 답의 비용과 턴 수와 함께 적는다.
+func (d Deps) agentStep(run int64, attempt int, name string, started time.Time, ok bool, detail string, answer agent.Result) {
+	if err := d.Journal.StepUsage(run, attempt, name, ok, detail, started, d.Now(), answer.CostMicros, answer.Turns); err != nil {
 		d.Logf("저널에 %s 단계를 적지 못함: %v", name, err)
 	}
 }

@@ -99,7 +99,9 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
 ## 3. 저널과 이어 가기
 
-실행(run)과 단계(step)를 SQLite 파일에 남긴다. 표는 `runs`(일감, 시작·끝 시각, 결과, 시도 수, 주소, 사유)와 `steps`(실행, 시도 번호, 이름, 성공 여부, 내용, 시작·끝 시각)다.
+실행(run)과 단계(step)를 SQLite 파일에 남긴다. 표는 `runs`(일감, 시작·끝 시각, 결과, 시도 수, 주소, 사유, 비용)와 `steps`(실행, 시도 번호, 이름, 성공 여부, 내용, 시작·끝 시각, 비용, 턴 수)다.
+
+- 비용과 턴 수는 에이전트를 부른 단계(`agent`, `review`)에만 적힌다. 에이전트 출력 전체가 JSON 객체 하나이고 `result`가 글자일 때 `total_cost_usd`를 정수 마이크로달러(`cost_micros`, 미국 달러 × 1,000,000)로, `num_turns`를 `turns`로 적는다. 멈춤 표시와 리뷰 판정은 `result` 안에서 읽는다. 그 밖의 출력이면 두 값은 0이다. `runs.cost_micros`는 실행을 닫을 때 그 단계들의 합이다. ontology 레포가 이 열 이름을 읽는다.
 
 단계 이름: `accept`, `setup`, `agent`, `verify`, `review`, `push`, `open_cr`, `comment`, `set_review`.
 
