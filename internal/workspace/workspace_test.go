@@ -29,6 +29,17 @@ func TestProtectedChanges(t *testing.T) {
 	}
 }
 
+// Codex CLI는 저장소 안 .codex/config.toml의 설정을 그대로 실행한다(CVE-2025-61260).
+// 대상 레포 설정에 적지 않아도 기본 보호 경로로 멈춘다.
+func TestProtectedChanges_CodexConfig(t *testing.T) {
+	w := &Workspace{Protected: append([]string{}, DefaultProtected...)}
+	files := []string{".codex/config.toml", ".codex", "src/.codex.go"}
+	want := []string{".codex/config.toml", ".codex"}
+	if got := w.ProtectedChanges(files); !slices.Equal(got, want) {
+		t.Errorf("보호 경로 = %v\n기대 = %v", got, want)
+	}
+}
+
 // 일감의 고쳐도 되는 경로는 보호 경로와 같은 규칙으로 맞춘다.
 func TestOutsidePaths(t *testing.T) {
 	patterns := []string{"docs/", "raw/MANIFEST", "*.lock"}
