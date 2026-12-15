@@ -18,6 +18,8 @@ type TestChange struct {
 	AssertsRemoved int
 	HarnessFiles   int      // 테스트 실행 방식을 바꿀 수 있는 파일 (설정 파일, TestMain을 더한 테스트 파일)
 	HarnessPaths   []string // HarnessFiles로 센 경로, diff에 나온 순서
+	DeletedPaths   []string // Deleted로 센 경로, diff에 나온 순서
+	SkipPaths      []string // SkipsAdded로 센 줄이 있는 경로, diff에 나온 순서. 한 파일은 한 번만 적는다
 }
 
 var (
@@ -57,9 +59,13 @@ func CountTestChanges(diff string) TestChange {
 		case !inTest:
 		case strings.HasPrefix(line, "deleted file mode"):
 			c.Deleted++
+			c.DeletedPaths = append(c.DeletedPaths, file)
 		case kind == diffAdded:
 			if skipMark.MatchString(line) || buildTag.MatchString(line) {
 				c.SkipsAdded++
+				if !slices.Contains(c.SkipPaths, file) {
+					c.SkipPaths = append(c.SkipPaths, file)
+				}
 			}
 			if assertMark.MatchString(line) {
 				c.AssertsAdded++
@@ -98,6 +104,29 @@ func TestFiles(paths []string) []string {
 // Weakened는 테스트가 약해졌을 수 있다는 신호가 있는지다.
 func (c TestChange) Weakened() bool {
 	return c.Deleted > 0 || c.SkipsAdded > 0 || c.AssertsRemoved > c.AssertsAdded || c.HarnessFiles > 0
+}
+
+// Removed는 테스트 파일을 지웠거나 건너뛰기 표시를 더한 변경을 사람에게 보일 글과 다음 지시에 넣을 글로 돌려준다.
+// Weakened의 다른 신호(단언 줄 증감, 실행 설정 파일)는 리팩터링에서도 흔해 여기서 보지 않는다. 해당이 없으면 ok가 false다.
+func (c TestChange) Removed() (reason, feedback string, ok bool) {
+	if c.Deleted == 0 && c.SkipsAdded == 0 {
+		return "", "", false
+	}
+	var found, todo []string
+	if c.Deleted > 0 {
+		paths := strings.Join(c.DeletedPaths, ", ")
+		found = append(found, "테스트 파일을 지웠습니다: "+paths)
+		todo = append(todo, "지운 테스트 파일을 되살린다: "+paths)
+	}
+	if c.SkipsAdded > 0 {
+		paths := strings.Join(c.SkipPaths, ", ")
+		found = append(found, fmt.Sprintf("테스트에 건너뛰기 표시를 %d줄 더했습니다: %s", c.SkipsAdded, paths))
+		todo = append(todo, "더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: "+paths)
+	}
+	reason = strings.Join(found, "\n") + "\n일감 본문에 `" + allowTestDeletion + "` 줄이 없어 올리지 않았습니다."
+	feedback = "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. " +
+		"테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- " + strings.Join(todo, "\n- ")
+	return reason, feedback, true
 }
 
 func (c TestChange) Summary() string {

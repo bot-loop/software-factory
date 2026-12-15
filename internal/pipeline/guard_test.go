@@ -262,7 +262,8 @@ deleted file mode 100644
 -	t.Fatalf("x")
 `
 	got := CountTestChanges(diff)
-	want := TestChange{Files: 2, Deleted: 1, SkipsAdded: 1, AssertsAdded: 1, AssertsRemoved: 3}
+	want := TestChange{Files: 2, Deleted: 1, SkipsAdded: 1, AssertsAdded: 1, AssertsRemoved: 3,
+		DeletedPaths: []string{"pkg/old_test.go"}, SkipPaths: []string{"src/test/java/AppTest.java"}}
 	if !reflect.DeepEqual(got, want) || !got.Weakened() {
 		t.Errorf("집계 = %+v, 기대 %+v", got, want)
 	}

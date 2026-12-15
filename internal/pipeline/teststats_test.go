@@ -36,7 +36,7 @@ func TestCountTestChanges_HarnessFiles(t *testing.T) {
 +
  package main
 `,
-			want: TestChange{Files: 1, SkipsAdded: 1},
+			want: TestChange{Files: 1, SkipsAdded: 1, SkipPaths: []string{"main_test.go"}},
 		},
 		{
 			name: "pyproject.toml에 pytest 선택 옵션",

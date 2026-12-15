@@ -100,6 +100,23 @@ func AllowedPaths(body string) []string {
 	return paths
 }
 
+// allowTestDeletion은 일감 본문에서 테스트 삭제와 건너뛰기 추가를 허용하는 줄의 첫머리다.
+const allowTestDeletion = "테스트 삭제 허용"
+
+// AllowsTestDeletion은 일감 본문에 「테스트 삭제 허용」으로 시작하는 줄이 있는지다. 목록 항목이어도 되고 어느 절에 있어도 된다.
+// 문장 가운데나 백틱 안에 나온 것은 세지 않는다. 그 말을 설명하는 글이 허용으로 읽히지 않게 한다.
+func AllowsTestDeletion(body string) bool {
+	for _, line := range strings.Split(body, "\n") {
+		if m := listItem.FindStringSubmatch(line); m != nil {
+			line = m[1]
+		}
+		if strings.HasPrefix(strings.TrimSpace(line), allowTestDeletion) {
+			return true
+		}
+	}
+	return false
+}
+
 var htmlComment = regexp.MustCompile(`(?s)<!--.*?(-->|\z)`)
 
 // Sanitize는 사람 눈에 보이지 않는 글을 지운다: HTML 주석, 폭 없는 문자·방향 제어 같은 서식 문자, 제어 문자.

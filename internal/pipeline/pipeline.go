@@ -353,6 +353,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	exhausted := ""            // 시도를 다 쓰면 적을 원인. 마지막으로 진 단계다
 	undeleted := ""            // 지난 시도의 삭제 표시 가운데 지우지 않은 줄과 사유. 다음 지시의 feedback에 붙인다
 	allowed := AllowedPaths(task.Body)
+	// 테스트 삭제와 건너뛰기 추가의 허용은 사람이 쓴 일감 본문에서만 받는다.
+	keepTests := !AllowsTestDeletion(task.Body)
 	var refreshed []string // 준비 명령이 다시 써서 올릴 내용에 들어간 파일. 범위 검사에서 뺀다
 	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
 		if d.MaxCostMicros > 0 {
@@ -419,6 +421,14 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		if halt, leaked := d.secretLeak(attempt, diff); leaked {
 			return halt, nil
+		}
+		if keepTests {
+			// 검증 전에 diff 글자만 보고 판정한다. 테스트를 지우거나 건너뛰면 검증 통과가 뜻을 잃는다.
+			if why, todo, hit := CountTestChanges(diff).Removed(); hit {
+				exhausted = core.CauseTestsWeakened
+				reason, feedback = why, todo
+				continue
+			}
 		}
 		if len(ws.RequireTests) > 0 {
 			// 검증 전에 본다. 테스트를 더해야 하는 시도에 검증 시간을 쓰지 않는다.
