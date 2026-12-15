@@ -40,7 +40,7 @@ func TestGolden(t *testing.T) {
 		t.Fatal("골든 파일에 빈 절이 있음")
 	}
 	for _, c := range g.SpecGate {
-		if got := SpecProblem(c.Body) == ""; got != c.OK {
+		if got := SpecProblem(c.Body, nil) == ""; got != c.OK {
 			t.Errorf("SpecProblem(%q) 통과 = %v, 기대 %v", c.Body, got, c.OK)
 		}
 	}

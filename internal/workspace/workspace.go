@@ -44,6 +44,8 @@ type repoConfig struct {
 	ProtectedPaths []string `yaml:"protected_paths"`
 	RefreshSetupOn []string `yaml:"refresh_setup_on"`
 	Checks         []Check  `yaml:"checks"`
+	// 일감 설명에 있어야 하는 절 제목. 작업 폴더를 만들기 전에 RequiredSections로 읽는다
+	RequiredSections []string `yaml:"required_sections"`
 }
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
@@ -175,6 +177,25 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 		}
 	}
 	return cfg, nil
+}
+
+// RequiredSections는 레포 base 브랜치의 .factory.yaml에 적힌 required_sections다.
+// 일감 상태를 바꾸기 전에 거르려고 작업 폴더 없이 읽는다. root 아래에 레포를 얕게 받았다가 지운다.
+func RequiredSections(ctx context.Context, repoURL, base, root string) (sections []string, err error) {
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return nil, err
+	}
+	tmp, err := os.MkdirTemp(root, "base-config-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, RemoveAll(tmp)) }()
+	peek, err := Look(ctx, repoURL, base, filepath.Join(tmp, "repo"))
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := readConfig(ctx, peek.dir, "HEAD")
+	return cfg.RequiredSections, err
 }
 
 // Peek은 레포의 브랜치 하나를 내용 없이 얕게 받아 온 것이다. 일감을 돌리기 전에 레포를 살펴볼 때 쓴다.

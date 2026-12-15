@@ -493,3 +493,35 @@ func TestPoll_RecordsWhenMergeWasSeen(t *testing.T) {
 		t.Errorf("병합을 확인한 뒤의 기간 = %+v, 오류 = %v", later, err)
 	}
 }
+
+// 대상 레포 base의 .factory.yaml이 정한 절이 일감에 없으면 상태를 바꾸기 전에 건너뛴다.
+func TestRun_SkipsTaskMissingRequiredSection(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	cfg := "verify:\n  - test -f hello.txt\nrequired_sections: [검증]\n"
+	if err := os.WriteFile(filepath.Join(f.origin, ".factory.yaml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, f.origin, "commit", "--quiet", "-am", "필수 절")
+	d.Agent = core.AgentFunc(func(context.Context, string, string) (string, error) {
+		return "", errors.New("에이전트를 부르면 안 됨")
+	})
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomeSkipped || res.Detail != "설명에 `## 검증` 절이 없습니다." {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if got := f.tracker.tasks["T-1"].Status; got != core.StatusReady {
+		t.Errorf("상태 = %s, ready 그대로여야 함", got)
+	}
+	if entries, err := os.ReadDir(d.WorkRoot); err != nil || len(entries) != 0 {
+		t.Errorf("작업 폴더에 남은 것 = %v, 오류 = %v", entries, err)
+	}
+
+	task := ready("T-2")
+	task.Body += "\n## 검증\n\n- `go test ./...`\n"
+	f.tracker.tasks["T-2"] = &task
+	d.Agent = writer(f, "ok\n")
+	if res, err := Run(context.Background(), d, "T-2"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Errorf("절이 있는 일감 = %+v, 오류 = %v", res, err)
+	}
+}
