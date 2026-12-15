@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -207,5 +208,138 @@ func TestWebhook_SlackEscapesControlCharacters(t *testing.T) {
 	}
 	if want := "a &lt;b&gt; &amp; c &lt;!channel&gt; &amp;amp;"; text != want {
 		t.Errorf("text = %q, 바람 %q", text, want)
+	}
+}
+
+// realSleep는 TestMain이 바꿔 끼우기 전의 sleep이다. ctx가 끝나면 기다림을 멈추는지 볼 때 쓴다.
+var realSleep = sleep
+
+// 테스트는 재시도와 메시지 사이 기다림을 실제로 기다리지 않는다. 기다림을 보는 테스트는 기록하는 sleep을 다시 끼운다.
+func TestMain(m *testing.M) {
+	sleep = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
+	os.Exit(m.Run())
+}
+
+// recordSleep는 sleep을 기다린 시간을 기록하는 함수로 바꾸고 그 기록을 돌려준다.
+func recordSleep(t *testing.T) *[]time.Duration {
+	t.Helper()
+	var waits []time.Duration
+	prev := sleep
+	sleep = func(ctx context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return ctx.Err()
+	}
+	t.Cleanup(func() { sleep = prev })
+	return &waits
+}
+
+// statusServer는 요청마다 codes의 다음 응답 코드를 돌려주고(다 쓰면 마지막 것) 받은 요청 수를 센다.
+func statusServer(t *testing.T, header http.Header, body string, codes ...int) (*httptest.Server, *int) {
+	t.Helper()
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		code := codes[min(n, len(codes)-1)]
+		n++
+		for k, v := range header {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(code)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &n
+}
+
+func TestWebhook_RetriesOnceAfterRateLimit(t *testing.T) {
+	waits := recordSleep(t)
+	srv, n := statusServer(t, http.Header{"Retry-After": {"0"}}, "", http.StatusTooManyRequests, http.StatusOK)
+	if err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(t.Context(), "x"); err != nil || *n != 2 {
+		t.Errorf("요청 %d회, 오류 = %v", *n, err)
+	}
+	if len(*waits) != 1 || (*waits)[0] != 0 {
+		t.Errorf("기다림 = %v", *waits)
+	}
+
+	// 헤더가 없으면 Discord 본문의 retry_after(초, 실수)를, 둘 다 없으면 1초를 기다린다.
+	*waits = nil
+	srv, _ = statusServer(t, nil, `{"retry_after":0.5}`, http.StatusTooManyRequests, http.StatusOK)
+	if err := (Webhook{URL: srv.URL, Format: FormatDiscord}).Notify(t.Context(), "x"); err != nil {
+		t.Fatal(err)
+	}
+	srv, _ = statusServer(t, nil, "", http.StatusBadGateway, http.StatusOK)
+	if err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(t.Context(), "x"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []time.Duration{500 * time.Millisecond, time.Second}; fmt.Sprint(*waits) != fmt.Sprint(want) {
+		t.Errorf("기다림 = %v, 바람 %v", *waits, want)
+	}
+}
+
+func TestWebhook_GivesUpAfterSecondFailure(t *testing.T) {
+	recordSleep(t)
+	srv, n := statusServer(t, nil, "", http.StatusServiceUnavailable)
+	err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(t.Context(), "x")
+	if err == nil || *n != 2 || !strings.Contains(err.Error(), "웹훅 HTTP 503") {
+		t.Errorf("요청 %d회, 오류 = %v", *n, err)
+	}
+}
+
+func TestWebhook_DoesNotRetryClientErrors(t *testing.T) {
+	waits := recordSleep(t)
+	for _, code := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound} {
+		srv, n := statusServer(t, nil, "", code)
+		if err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(t.Context(), "x"); err == nil || *n != 1 {
+			t.Errorf("%d: 요청 %d회, 오류 = %v", code, *n, err)
+		}
+	}
+	// 연결 오류도 다시 보내지 않는다. 서버가 받았는지 모르는 POST를 다시 보내면 같은 알림이 두 번 갈 수 있다.
+	if err := (Webhook{URL: "http://127.0.0.1:1/x", Format: FormatSlack}).Notify(t.Context(), "x"); err == nil {
+		t.Error("연결 오류인데 오류가 없음")
+	}
+	if len(*waits) != 0 {
+		t.Errorf("기다림 = %v", *waits)
+	}
+}
+
+func TestWebhook_RetryAfterAboveCapFailsFast(t *testing.T) {
+	waits := recordSleep(t)
+	srv, n := statusServer(t, http.Header{"Retry-After": {"120"}}, "", http.StatusTooManyRequests)
+	err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(t.Context(), "x")
+	if err == nil || *n != 1 || len(*waits) != 0 {
+		t.Errorf("요청 %d회, 기다림 %v, 오류 = %v", *n, *waits, err)
+	}
+}
+
+func TestWebhook_StopsWaitingWhenContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	prev := sleep
+	sleep = func(ctx context.Context, d time.Duration) error {
+		cancel() // 기다림이 시작된 뒤에 ctx가 끝난다
+		return realSleep(ctx, d)
+	}
+	t.Cleanup(func() { sleep = prev })
+	srv, _ := statusServer(t, http.Header{"Retry-After": {"30"}}, "", http.StatusTooManyRequests)
+	start := time.Now()
+	err := (Webhook{URL: srv.URL, Format: FormatSlack}).Notify(ctx, "x")
+	if !errors.Is(err, context.Canceled) || time.Since(start) > 5*time.Second {
+		t.Errorf("%s 뒤 오류 = %v", time.Since(start), err)
+	}
+}
+
+// Discord에서 여러 메시지를 보낼 때 둘째 메시지부터 보내기 전에 1초를 둔다.
+func TestWebhook_DiscordPausesBetweenMessages(t *testing.T) {
+	waits := recordSleep(t)
+	srv, n := statusServer(t, nil, "", http.StatusOK)
+	if err := (Webhook{URL: srv.URL, Format: FormatDiscord}).Notify(t.Context(), strings.Repeat("가", 5000)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []time.Duration{time.Second, time.Second}; *n != 3 || fmt.Sprint(*waits) != fmt.Sprint(want) {
+		t.Errorf("요청 %d회, 기다림 %v", *n, *waits)
+	}
+}
+
+func TestWebhook_DefaultClientHasTimeout(t *testing.T) {
+	if defaultClient.Timeout != 30*time.Second {
+		t.Errorf("시간 상한 = %s", defaultClient.Timeout)
 	}
 }
