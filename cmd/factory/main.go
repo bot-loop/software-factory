@@ -389,6 +389,8 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 }
 
 // parseSince는 명령 뒤의 -since를 읽는다. "7d"는 now에서 7일 전이고 "2026-12-01"은 그날 0시(now의 시간대)다.
+// "4w"는 now에서 28일 전이 든 주의 월요일 0시다. 그때부터 지금까지가 온 주 넷과 이번 주다. "0w"는 이번 주 월요일 0시다.
+// ontology 레포의 시각 조건이 같은 표기를 같은 때로 읽는다.
 // -since가 없으면 zero를 돌려준다.
 func parseSince(cmd string, args []string, now time.Time) (time.Time, error) {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -408,10 +410,18 @@ func parseSince(cmd string, args []string, now time.Time) (time.Time, error) {
 			return now.AddDate(0, 0, -n), nil
 		}
 	}
+	if weeks, ok := strings.CutSuffix(*value, "w"); ok {
+		// 16비트로 읽어 부호가 붙은 수와 날짜 계산이 넘치는 큰 수를 거른다.
+		if n, err := strconv.ParseUint(weeks, 10, 16); err == nil {
+			y, m, d := now.Date()
+			sinceMonday := (int(now.Weekday()) + 6) % 7
+			return time.Date(y, m, d-7*int(n)-sinceMonday, 0, 0, 0, 0, now.Location()), nil
+		}
+	}
 	if day, err := time.ParseInLocation(time.DateOnly, *value, now.Location()); err == nil {
 		return day, nil
 	}
-	return time.Time{}, fmt.Errorf("-since %q를 읽을 수 없습니다 (7d 같은 날수나 2026-12-01 같은 날짜)", *value)
+	return time.Time{}, fmt.Errorf("-since %q를 읽을 수 없습니다 (7d 같은 날수, 4w 같은 주의 수, 2026-12-01 같은 날짜)", *value)
 }
 
 const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
@@ -420,9 +430,11 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   run <ID>    일감 하나 처리
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
-  stats [-since 7d|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
-  digest -since 7d|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
+  stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
+  digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
+
+-since의 7d는 지금에서 7일 전의 이 시각, 4w는 28일 전이 든 주의 월요일 0시(온 주 넷과 이번 주), 0w는 이번 주 월요일 0시다.
 
 -C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
 -j를 주면 그만큼의 프로젝트를 함께 돌린다. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍고, 진행 로그에는 프로젝트 이름이 붙는다.`

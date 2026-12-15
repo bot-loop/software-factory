@@ -276,6 +276,7 @@ func TestParseSince(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"-since", "0d"}, {"-since", "-3d"}, {"-since", "7"}, {"-since", "week"}, {"-since", "2026-13-01"},
+		{"-since", "w"}, {"-since", "-1w"}, {"-since", "+1w"}, {"-since", "1.5w"}, {"-since", "1W"}, {"-since", "65536w"}, {"-since", "1wd"},
 		{"-since"}, {"-until", "7d"}, {"7d"},
 	} {
 		if got, err := parseSince("stats", args, now); err == nil {
@@ -285,6 +286,53 @@ func TestParseSince(t *testing.T) {
 }
 
 // stats -since는 그 뒤에 시작한 실행만 세고 기간을 첫 줄에 적는다. -since가 없으면 출력이 전과 같다.
+// 주의 수는 그만큼 앞선 주의 월요일 0시다. 지금이 주의 어디든 같은 월요일이고 0w는 이번 주 월요일이다.
+// ontology의 시각 조건(4w)과 같은 때를 가리켜야 한다.
+func TestParseSince_Weeks(t *testing.T) {
+	kst := time.FixedZone("KST", 9*60*60)
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(loc *time.Location, year int, month time.Month, day, hour, minute int) time.Time {
+		return time.Date(year, month, day, hour, minute, 0, 0, loc)
+	}
+	wednesday := at(kst, 2026, 12, 9, 15, 30)
+	for _, c := range []struct {
+		value     string
+		now, want time.Time
+	}{
+		{"4w", wednesday, at(kst, 2026, 11, 9, 0, 0)},
+		{"1w", wednesday, at(kst, 2026, 11, 30, 0, 0)},
+		{"0w", wednesday, at(kst, 2026, 12, 7, 0, 0)},
+		{"0w", at(kst, 2026, 12, 7, 0, 0), at(kst, 2026, 12, 7, 0, 0)},    // 월요일 0시
+		{"0w", at(kst, 2026, 12, 13, 23, 59), at(kst, 2026, 12, 7, 0, 0)}, // 일요일의 끝
+		{"1w", at(kst, 2026, 12, 13, 23, 59), at(kst, 2026, 11, 30, 0, 0)},
+		{"6w", at(kst, 2026, 2, 2, 9, 0), at(kst, 2025, 12, 22, 0, 0)}, // 해를 넘는다
+		// 서쪽 시간대의 일요일 저녁은 UTC로 월요일이다. 주는 그 시간대의 달력으로 정한다.
+		{"0w", at(la, 2026, 12, 13, 20, 0), at(la, 2026, 12, 7, 0, 0)},
+		{"1w", at(la, 2026, 12, 13, 20, 0), at(la, 2026, 11, 30, 0, 0)},
+		// 서머타임이 바뀐 주에도 월요일 0시다. 2026년에는 3월 8일에 시작해 11월 1일에 끝났다.
+		{"1w", at(la, 2026, 11, 4, 12, 0), at(la, 2026, 10, 26, 0, 0)},
+		{"0w", at(la, 2026, 11, 1, 1, 30), at(la, 2026, 10, 26, 0, 0)},
+		{"1w", at(la, 2026, 3, 11, 12, 0), at(la, 2026, 3, 2, 0, 0)},
+	} {
+		got, err := parseSince("stats", []string{"-since", c.value}, c.now)
+		if err != nil || !got.Equal(c.want) {
+			t.Errorf("%s(지금 %s) = %s, 기대 %s, 오류 = %v", c.value, c.now, got, c.want, err)
+		}
+	}
+	// 11월 4일 정오에서 10월 26일 0시까지는 달력으로 9일 12시간이고 그 사이 하루가 25시간이었다.
+	now := at(la, 2026, 11, 4, 12, 0)
+	if got, err := parseSince("digest", []string{"-since", "1w"}, now); err != nil || now.Sub(got) != 229*time.Hour {
+		t.Errorf("서머타임이 끝난 주의 1w = %s, 오류 = %v", got, err)
+	}
+	// 날수의 뜻은 그대로다. 7d는 지금에서 7일 전의 이 시각이고 1w와 다른 때다.
+	if got, err := parseSince("stats", []string{"-since", "7d"}, wednesday); err != nil || !got.Equal(at(kst, 2026, 12, 2, 15, 30)) {
+		t.Errorf("7d = %s, 오류 = %v", got, err)
+	}
+}
+
 func TestRunProject_StatsSince(t *testing.T) {
 	path := writeConfig(t, "sandbox:\n  kind: host\n"+validRest)
 	dir := filepath.Join(filepath.Dir(path), ".factory")
