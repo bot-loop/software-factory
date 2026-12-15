@@ -311,6 +311,25 @@ agent:
 
 그래서 믿지 못하는 사람이 일감 글을 쓸 수 있는 저장소는 Docker 방식으로 돌린다. host 방식이면 `doctor`가 「에이전트와 검증 명령이 이 컴퓨터 사용자의 토큰과 로그인 정보를 읽을 수 있습니다. 믿지 못하는 일감 글이 들어오는 저장소는 docker 방식으로 돌립니다」를 `알림` 줄로 붙인다(실패로 세지 않는다).
 
+### ChatGPT(Codex CLI)로 돌리기
+
+에이전트, 리뷰어, 두 번째 리뷰어 명령에 OpenAI Codex CLI를 쓸 수 있다. `examples/personal/`의 예시는 구현과 첫 리뷰를 Claude가, 두 번째 리뷰를 Codex가 한다.
+
+```yaml
+second_reviewer:
+  command: ["codex", "exec", "--json", "--ephemeral", "-s", "read-only", "-c", "forced_login_method=\"chatgpt\"", "-"]
+```
+
+- `codex exec`는 인자가 `-`면 프롬프트를 표준 입력에서 읽는다. `--json`이면 표준 출력이 이벤트 줄(JSONL)이 된다. 팩토리는 마지막 `item.completed`의 `agent_message` 글을 답으로 읽고 `turn.completed`의 개수를 턴 수로 센다. 리뷰 판정 JSON은 이 답 글에서 찾는다.
+- Codex는 비용을 내지 않아 저널의 비용은 0이다. 토큰 수는 남기지 않는다.
+- 구현 에이전트로 쓸 때는 `-s workspace-write`로 작업 폴더에 쓰게 한다.
+- `OPENAI_API_KEY`, `CODEX_API_KEY`는 비밀값이다. 가림과 올릴 내용 검사에 쓰고, 격리 없는 방식의 준비·검증 단계에서 지운다. 에이전트 단계에는 넘긴다.
+- `agent.auth: subscription`이면 이 둘과 `OPENAI_BASE_URL`도 모든 단계에서 지운다. `run`·`poll`·`doctor`는 codex 명령마다 `codex login status`를 에이전트 단계 환경으로 돌려 `Logged in using ChatGPT` 줄이 없으면 멈춘다(`doctor`는 「ChatGPT 로그인」 줄). API 키 로그인의 출력에는 키 일부가 있어 오류에 넣지 않는다.
+- Docker 방식에서 `agent.auth: subscription`이면 codex를 쓸 수 없다. 컨테이너는 이 컴퓨터의 ChatGPT 로그인(`~/.codex/auth.json`이나 키체인)을 읽지 못한다.
+- `-c forced_login_method="chatgpt"`는 Codex가 ChatGPT 로그인이 아니면 스스로 멈추게 하는 설정이다(https://learn.chatgpt.com/docs/auth).
+- Codex의 사용량 한도 문구는 문서에 없어 기본 패턴에 넣지 않았다. 알게 되면 `agent.limit_patterns`에 적는다.
+- 이벤트 모양은 문서(https://learn.chatgpt.com/docs/non-interactive-mode)의 예시를 따랐다. `codex login status`의 글은 codex-cli 0.160.1에서 확인했다. 실제 `codex exec --json` 출력으로는 확인하지 못했다.
+
 #### 격리 없는 방식에서 토큰을 환경변수로 주기
 
 cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 못 읽으면 `agent.auth: subscription`의 확인이 「로그인돼 있지 않습니다」로 `poll`을 멈춘다. 그때는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.

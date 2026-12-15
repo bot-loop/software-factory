@@ -36,5 +36,9 @@ agent:
 
 reviewer:
   command: ["claude", "-p", "--permission-mode", "dontAsk", "--allowedTools", "Read,Glob,Grep"]   # 리뷰어는 읽기만 한다
+# 두 번째 리뷰어는 ChatGPT(Codex CLI). 첫 리뷰어가 승인한 시도를 다른 회사 모델이 한 번 더 본다. codex login으로 ChatGPT에 로그인해 둔다.
+# 읽기 전용 샌드박스, 세션 파일을 남기지 않음, ChatGPT 로그인이 아니면 codex가 멈춤(forced_login_method). 프롬프트는 표준 입력(-)으로 받는다.
+second_reviewer:
+  command: ["codex", "exec", "--json", "--ephemeral", "-s", "read-only", "-c", "forced_login_method=\"chatgpt\"", "-"]
 memory: {dir: ../wiki/norms, max_bytes: 8000}   # llm-wiki를 이 폴더 옆에 wiki라는 이름으로 받아 두면 norms/를 문맥으로 읽는다. 없으면 문맥 없이 돈다
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 1, max_in_review: 3, max_runs_per_day: 3, review_reminder_days: 3}

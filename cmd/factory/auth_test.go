@@ -158,7 +158,7 @@ func TestSubscriptionLogin(t *testing.T) {
 	} {
 		t.Setenv("FAKE_AUTH", c.auth)
 		t.Setenv("FAKE_RAW", c.raw)
-		err := subscriptionLogin(t.Context(), host, t.TempDir(), []string{bin})
+		err := subscriptionLogin(t.Context(), host, t.TempDir(), []string{bin}, claudeLogin)
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: 오류 = %v", name, err)
@@ -231,5 +231,189 @@ func TestDoctor_SubscriptionLogin(t *testing.T) {
 	out.Reset()
 	if err := doctor(t.Context(), &out, cfg, d, t.TempDir()); err == nil || !strings.Contains(out.String(), "실패\tClaude 구독 로그인\t") {
 		t.Errorf("오류 = %v, 출력:\n%s", err, out.String())
+	}
+}
+
+// fakeCodex는 codex login status만 흉내 내는 스크립트를 만들고 경로를 돌려준다.
+// API 키 환경변수가 있으면 키 로그인으로, FAKE_CODEX가 있으면 그 글(종료 코드 FAKE_CODEX_EXIT)로, 아니면 ChatGPT 로그인으로 답한다.
+// ChatGPT 로그인 글은 codex-cli 0.160.1의 실제 출력이다.
+func fakeCodex(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "codex")
+	script := `#!/bin/sh
+[ "$1 $2" = "login status" ] || exit 9
+if [ -n "$OPENAI_API_KEY$CODEX_API_KEY" ]; then echo "Logged in using an API key - sk-proj-fake***"; exit 0; fi
+if [ -n "$FAKE_CODEX" ]; then echo "$FAKE_CODEX"; exit "${FAKE_CODEX_EXIT:-0}"; fi
+echo "Logged in using ChatGPT"
+`
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// clearCodexAuth는 codex의 인증과 가짜 스크립트의 환경변수를 비운다.
+func clearCodexAuth(t *testing.T) {
+	t.Helper()
+	for _, name := range append([]string{"FAKE_CODEX", "FAKE_CODEX_EXIT"}, codexRouteEnvs...) {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// codexReviewerConfig는 구현이 claude, 두 번째 리뷰어가 codex인 subscription 설정이다.
+func codexReviewerConfig(sandbox, claude, codex string) string {
+	return subscriptionConfig(sandbox, claude) + `reviewer:
+  command: ["` + claude + `", "-p"]
+second_reviewer:
+  command: ["` + codex + `", "exec", "--json", "-"]
+`
+}
+
+func TestBuild_AgentAuthCodex(t *testing.T) {
+	clearClaudeAuth(t)
+	clearCodexAuth(t)
+	onlyCodex := "sandbox:\n  kind: host\nreviewer:\n  command: [codex, exec, --json, \"-\"]\n" + strings.Replace(validRest, `["true"]`, `["true"]`+"\n  auth: subscription", 1)
+	for name, c := range map[string]struct {
+		body string
+		want string // 비었으면 통과
+	}{
+		"host, 리뷰어만 codex":    {onlyCodex, ""},
+		"host, claude와 codex": {codexReviewerConfig("sandbox:\n  kind: host", "claude", "codex"), ""},
+		"docker, codex":       {codexReviewerConfig("sandbox:\n  kind: docker\n  image: img\n  agent_env: [CLAUDE_CODE_OAUTH_TOKEN]", "claude", "codex"), "codex"},
+		"docker, OpenAI 키":    {subscriptionConfig("sandbox:\n  kind: docker\n  image: img\n  agent_env: [CLAUDE_CODE_OAUTH_TOKEN, OPENAI_API_KEY]", "claude"), "OPENAI_API_KEY"},
+	} {
+		cfg, root, err := loadConfig(writeConfig(t, c.body))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		_, err = build(cfg, root, nil, "")
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: 오류 = %v", name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: 오류 = %v, %q가 들어 있어야 합니다", name, err, c.want)
+		}
+	}
+}
+
+// OpenAI 키는 비밀값이다. host 방식은 준비·검증 단계에서 지우고 에이전트 단계에는 넘긴다. subscription이면 모든 단계에서 지운다.
+func TestBuild_CodexHostEnv(t *testing.T) {
+	clearClaudeAuth(t)
+	clearCodexAuth(t)
+	clearSecretEnv(t)
+	for _, name := range codexRouteEnvs {
+		t.Setenv(name, "dummy-"+strings.ToLower(name))
+	}
+	empty := make([]string, 0, len(codexRouteEnvs))
+	for _, name := range codexRouteEnvs {
+		empty = append(empty, `test -z "$`+name+`"`)
+	}
+	none := strings.Join(empty, " && ")
+	keys := `test "$OPENAI_API_KEY" = dummy-openai_api_key && test "$CODEX_API_KEY" = dummy-codex_api_key`
+
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"OPENAI_API_KEY", "CODEX_API_KEY"} {
+		if deps.Secrets[name] != "dummy-"+strings.ToLower(name) {
+			t.Errorf("비밀값에 %s가 없습니다", name)
+		}
+	}
+	for phase, check := range map[runner.Phase]string{
+		runner.PhaseSetup:  `test -z "$OPENAI_API_KEY" && test -z "$CODEX_API_KEY"`,
+		runner.PhaseVerify: `test -z "$OPENAI_API_KEY" && test -z "$CODEX_API_KEY"`,
+		runner.PhaseAgent:  keys,
+	} {
+		if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), phase, []string{"sh", "-c", check}, ""); err != nil || exit != 0 {
+			t.Errorf("기본, 단계 %v의 환경이 다름: exit=%d err=%v out=%q", phase, exit, err, out)
+		}
+	}
+
+	cfg, root, err = loadConfig(writeConfig(t, codexReviewerConfig("sandbox:\n  kind: host", "claude", "codex")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err = build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []runner.Phase{runner.PhaseSetup, runner.PhaseAgent, runner.PhaseVerify} {
+		if out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), phase, []string{"sh", "-c", none}, ""); err != nil || exit != 0 {
+			t.Errorf("subscription, 단계 %v에 OpenAI 인증이 넘어감: exit=%d err=%v out=%q", phase, exit, err, out)
+		}
+	}
+}
+
+// codex login status가 ChatGPT 로그인이라고 답할 때만 통과한다. 오류에 출력(키 일부 등)을 넣지 않는다.
+func TestCodexLogin(t *testing.T) {
+	clearCodexAuth(t)
+	bin := fakeCodex(t)
+	for name, c := range map[string]struct {
+		key, text, exit string
+		want            string // 비었으면 통과
+	}{
+		"ChatGPT 로그인": {"", "", "", ""},
+		"API 키":       {"dummy-key-0000", "", "", "ChatGPT 로그인이 아닙니다"},
+		"로그인 안 됨":     {"", "Not logged in", "1", "ChatGPT 로그인이 아닙니다"},
+		"글은 맞고 코드가 1": {"", "Logged in using ChatGPT", "1", "1로 끝났습니다"},
+	} {
+		t.Setenv("OPENAI_API_KEY", c.key)
+		t.Setenv("FAKE_CODEX", c.text)
+		t.Setenv("FAKE_CODEX_EXIT", c.exit)
+		err := subscriptionLogin(t.Context(), runner.Host{}, t.TempDir(), []string{bin}, codexLogin)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: 오류 = %v", name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: 오류 = %v, %q가 들어 있어야 합니다", name, err, c.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "sk-") {
+			t.Errorf("%s: 오류에 login status 출력이 들어감: %v", name, err)
+		}
+	}
+}
+
+// subscription이면 run·poll은 codex 명령도 일감을 받기 전에 확인한다. 셸의 OpenAI 키는 넘어가지 않으므로 ChatGPT 로그인으로 판정된다.
+// doctor는 「ChatGPT 로그인」 한 줄로 보고한다.
+func TestRunProject_CodexLoginCheck(t *testing.T) {
+	clearClaudeAuth(t)
+	clearCodexAuth(t)
+	t.Setenv(tokenEnv, "")
+	path := writeConfig(t, codexReviewerConfig("sandbox:\n  kind: host", fakeClaude(t), fakeCodex(t)))
+
+	t.Setenv("FAKE_CODEX", "Not logged in")
+	t.Setenv("FAKE_CODEX_EXIT", "1")
+	if err := runProject(t.Context(), path, []string{"poll"}, io.Discard, ""); err == nil || !strings.Contains(err.Error(), "agent.auth subscription") || !strings.Contains(err.Error(), "ChatGPT 로그인이 아닙니다") {
+		t.Errorf("로그인 안 된 codex인데 오류 = %v", err)
+	}
+
+	clearCodexAuth(t)
+	t.Setenv("OPENAI_API_KEY", "dummy-key-0000")
+	if err := runProject(t.Context(), path, []string{"poll"}, io.Discard, ""); err != nil && strings.Contains(err.Error(), "agent.auth subscription") {
+		t.Errorf("셸의 OpenAI 키가 에이전트 단계에 넘어감: %v", err)
+	}
+
+	cfg, root, err := loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	_ = doctor(t.Context(), &out, cfg, d, t.TempDir())
+	for _, want := range []string{"통과\tClaude 구독 로그인\n", "통과\tChatGPT 로그인\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("doctor 출력에 %q가 없음:\n%s", want, out.String())
+		}
 	}
 }

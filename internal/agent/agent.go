@@ -221,12 +221,16 @@ type Result struct {
 	Model      string
 }
 
-// Parse는 에이전트 출력을 읽는다. claude -p --output-format json처럼 출력 전체가 JSON 객체 하나이고 result가 글자이면
+// Parse는 에이전트 출력을 읽는다. codex exec --json의 이벤트 줄이 있으면 parseCodex로 읽는다.
+// 그 밖에는 claude -p --output-format json처럼 출력 전체가 JSON 객체 하나이고 result가 글자이면
 // result가 답이고 total_cost_usd, num_turns, subtype을 함께 읽는다. 비용과 턴 수는 형이 맞지 않으면 0으로 둔다.
 // result가 없어도 "is_error": true인 오류 결과면 세 값을 읽고 답은 출력 그대로 둔다. 상한에 닿아 끝난 실행에도 든 비용이 있기 때문이다.
 // 그 밖의 출력은 그대로 답이고 비용과 턴 수는 0이다. JSON으로 읽지 못하는 것을 오류로 보지 않는다.
 func Parse(out string) Result {
 	plain := Result{Text: out}
+	if r, ok := parseCodex(out); ok {
+		return r
+	}
 	fields, ok := jsonObject(out)
 	if !ok {
 		return plain
@@ -259,4 +263,43 @@ func Parse(out string) Result {
 		r.Model = strings.Join(models, ",")
 	}
 	return r
+}
+
+// codexEvent는 codex exec --json이 줄마다 내는 이벤트에서 읽는 필드다.
+// 이벤트 이름과 필드는 https://learn.chatgpt.com/docs/non-interactive-mode 의 예시를 따랐다.
+type codexEvent struct {
+	Type string `json:"type"`
+	Item struct {
+		Type string          `json:"type"`
+		Text json.RawMessage `json:"text"`
+	} `json:"item"`
+}
+
+// parseCodex는 codex exec --json의 출력을 읽는다. thread.·turn.·item.으로 시작하는 type의 JSON 줄이 하나라도 있어야 Codex 출력으로 본다.
+// 답은 마지막 item.completed 가운데 item.type이 agent_message인 것의 text다. 없으면 출력 그대로가 답이다.
+// 턴 수는 turn.completed의 개수다. Codex는 비용을 내지 않아 비용은 0이다. JSON이 아닌 줄(표준 오류)은 건너뛴다.
+func parseCodex(out string) (Result, bool) {
+	r := Result{Text: out}
+	seen := false
+	for line := range strings.SplitSeq(out, "\n") {
+		var ev codexEvent
+		if json.Unmarshal([]byte(strings.TrimSpace(line)), &ev) != nil {
+			continue
+		}
+		prefix, _, found := strings.Cut(ev.Type, ".")
+		if !found || (prefix != "thread" && prefix != "turn" && prefix != "item") {
+			continue
+		}
+		seen = true
+		switch {
+		case ev.Type == "turn.completed":
+			r.Turns++
+		case ev.Type == "item.completed" && ev.Item.Type == "agent_message":
+			var text string
+			if json.Unmarshal(ev.Item.Text, &text) == nil {
+				r.Text = text
+			}
+		}
+	}
+	return r, seen
 }
