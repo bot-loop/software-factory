@@ -1,9 +1,10 @@
-# 이 레포 자신을 factory의 대상으로 삼을 때의 설정.
+# 이 레포 자신을 factory의 대상으로 삼을 때의 설정. verify는 CI(.github/workflows)와 같은 네 명령이다.
 setup:
   - go mod download
 verify:
   - test -z "$(gofmt -l .)"
   - go vet ./...
+  - golangci-lint run ./...
   - go test ./...
 checks:
   - name: 테스트
