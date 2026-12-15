@@ -369,10 +369,12 @@ cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로
 ```yaml
 agent:
   command: [...]
-  limit_patterns: ['(?i)hit your (session|weekly|usage) limit']   # 적지 않으면 이 값
+  limit_patterns: ['(?i)hit your (session|weekly|usage) limit|usage_limit_reached']   # 적지 않으면 이 값
 ```
 
-기본 패턴은 Claude Code 문서의 대화형 메시지(`You've hit your session limit`, `You've hit your weekly limit`)에서 골랐고, `claude -p`가 한도에 걸렸을 때 실제로 무엇을 내는지는 확인하지 못했다. 직접 확인하려면 한도에 걸린 날 `poll.log`의 `실패:` 줄이나 `sqlite3 .factory/journal.db "select detail from steps where name = 'agent' and ok = 0 order by id desc limit 1"`의 글을 보고, 한도를 가리키는 줄에 맞게 `limit_patterns`를 고친다.
+패턴은 JSON이 아닌 줄(표준 오류 등)과 JSON 오류 결과(`"is_error": true`)의 `subtype`·`errors`·`api_error`·`api_error_type`에만 맞춘다. 에이전트가 쓴 답 글(`result`)에 한도 문구가 있어도 한도로 보지 않는다. `api_error`와 `api_error_type`은 한도 패턴에만 쓰고 일시 오류 패턴에는 쓰지 않는다.
+
+`usage_limit_reached`는 claude 2.1.346의 `-p --output-format json`이 5시간 한도에 걸렸을 때 낸 실제 출력(2026-12-15)으로 확인했다. 그 출력은 `"subtype":"success"`, `"is_error":true`, `"api_error_type":"rate_limit_error"`, `"api_error":"usage_limit_reached"`이고 `errors`가 없으며, 문구 `You've hit your 5-hour limit · resets 6:30pm (Asia/Seoul)`은 `result`에만 있다. `hit your ... limit`은 Claude Code 문서의 대화형 메시지(`You've hit your session limit`, `You've hit your weekly limit`)에서 골랐고 실제 출력으로는 확인하지 못했다. 다른 한도 출력을 직접 확인하려면 한도에 걸린 날 `poll.log`의 `실패:` 줄이나 `sqlite3 .factory/journal.db "select detail from steps where name = 'agent' and ok = 0 order by id desc limit 1"`의 글을 보고, 한도를 가리키는 줄에 맞게 `limit_patterns`를 고친다.
 
 #### 일시 오류로 끝났을 때
 
