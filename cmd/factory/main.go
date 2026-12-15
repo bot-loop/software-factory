@@ -153,7 +153,10 @@ const (
 	// Claude Code의 인증 환경변수. claude -p는 API 키가 있으면 구독 토큰을 쓰지 않는다.
 	apiKeyEnv     = "ANTHROPIC_API_KEY"
 	oauthTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
-	// agent.auth의 값. claude가 구독으로만 인증하게 한다.
+	// OpenAI Codex CLI의 API 키 환경변수. 있으면 ChatGPT 로그인을 두고 API로 과금될 수 있다.
+	openaiKeyEnv = "OPENAI_API_KEY"
+	codexKeyEnv  = "CODEX_API_KEY"
+	// agent.auth의 값. claude와 codex가 구독(Claude 구독, ChatGPT 로그인)으로만 인증하게 한다.
 	subscriptionAuth = "subscription"
 )
 
@@ -163,6 +166,9 @@ var claudeRouteEnvs = []string{
 	apiKeyEnv, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
 }
+
+// codexRouteEnvs는 codex가 ChatGPT 로그인을 두고 API 키나 다른 주소를 쓰게 하는 환경변수다 (https://learn.chatgpt.com/docs/auth).
+var codexRouteEnvs = []string{openaiKeyEnv, codexKeyEnv, "OPENAI_BASE_URL"}
 
 // 이보다 짧은 비밀값은 비밀값 검사와 가림에서 뺀다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
 const minSecretBytes = 8
@@ -174,7 +180,7 @@ var ghTokenEnvs = []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE
 // 가림과 올릴 내용 검사(secrets), host 방식이 자식 프로세스에서 지우는 이름이 이 목록 하나를 쓴다.
 func secretNames(cfg config) []string {
 	names := append([]string{tokenEnv}, ghTokenEnvs...)
-	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv)
+	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv)
 	names = append(names, cfg.Sandbox.AgentEnv...)
 	for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
 		if name != "" {
@@ -370,8 +376,8 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, fmt.Errorf("agent.auth %q를 모릅니다 (비우거나 %s)", cfg.Agent.Auth, subscriptionAuth)
 	}
 	subscription := cfg.Agent.Auth == subscriptionAuth
-	if subscription && len(claudeCommands(cfg)) == 0 {
-		return d, errors.New("agent.auth subscription은 에이전트나 리뷰어 명령이 claude일 때만 씁니다 (claude 명령이 없습니다)")
+	if subscription && len(claudeCommands(cfg))+len(codexCommands(cfg)) == 0 {
+		return d, errors.New("agent.auth subscription은 에이전트나 리뷰어 명령이 claude나 codex일 때만 씁니다 (claude 명령도 codex 명령도 없습니다)")
 	}
 
 	switch cfg.Sandbox.Kind {
@@ -391,12 +397,15 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, fmt.Errorf("sandbox.agent_env에 %s와 %s을 함께 넣을 수 없습니다 (claude -p는 API 키가 있으면 구독 토큰을 두고 API 키로 과금합니다)", apiKeyEnv, oauthTokenEnv)
 		}
 		if subscription {
-			for _, name := range claudeRouteEnvs {
+			if len(codexCommands(cfg)) > 0 {
+				return d, errors.New("agent.auth가 subscription이면 docker 방식에서 codex를 쓸 수 없습니다 (컨테이너는 이 컴퓨터의 ChatGPT 로그인을 읽지 못합니다)")
+			}
+			for _, name := range append(slices.Clone(claudeRouteEnvs), codexRouteEnvs...) {
 				if slices.Contains(cfg.Sandbox.AgentEnv, name) {
 					return d, fmt.Errorf("agent.auth가 subscription이면 sandbox.agent_env에 %s를 넣을 수 없습니다 (claude가 구독을 두고 다른 인증이나 주소를 씁니다)", name)
 				}
 			}
-			if !slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
+			if len(claudeCommands(cfg)) > 0 && !slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
 				return d, fmt.Errorf("agent.auth가 subscription이고 sandbox.kind가 docker면 sandbox.agent_env에 %s가 있어야 합니다 (컨테이너는 이 컴퓨터의 로그인을 읽지 못합니다)", oauthTokenEnv)
 			}
 		}
@@ -413,10 +422,10 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
 		// 비밀값 이름(agent_env는 여기서 늘 비어 있다)을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다(runner.Host).
-		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
+		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv}}
 		if subscription {
 			// 구독으로 가지 않게 하는 이름은 비밀값이 아니어도 모든 단계에서 지운다. 설정 파일의 apiKeyHelper는 여기서 못 막아 run·poll이 claude auth status로 본다.
-			host.Drop = append(host.Drop, claudeRouteEnvs...)
+			host.Drop = append(append(host.Drop, claudeRouteEnvs...), codexRouteEnvs...)
 			host.AgentKeep = []string{oauthTokenEnv}
 		}
 		d.Runner = host
@@ -839,7 +848,8 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 		}
 	}
 	if (cmd == "run" || cmd == "poll") && hostSubscription(cfg) {
-		if err := subscriptionLogin(ctx, deps.Runner, dir, claudeCommands(cfg)); err != nil {
+		if err := errors.Join(subscriptionLogin(ctx, deps.Runner, dir, claudeCommands(cfg), claudeLogin),
+			subscriptionLogin(ctx, deps.Runner, dir, codexCommands(cfg), codexLogin)); err != nil {
 			return fmt.Errorf("agent.auth subscription: %w", err)
 		}
 	}

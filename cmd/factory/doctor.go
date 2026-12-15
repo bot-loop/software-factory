@@ -132,7 +132,12 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 	}
 
 	if canRun && hostSubscription(cfg) {
-		report("Claude 구독 로그인", subscriptionLogin(ctx, deps.Runner, stateDir, claudeCommands(cfg)))
+		if bins := claudeCommands(cfg); len(bins) > 0 {
+			report("Claude 구독 로그인", subscriptionLogin(ctx, deps.Runner, stateDir, bins, claudeLogin))
+		}
+		if bins := codexCommands(cfg); len(bins) > 0 {
+			report("ChatGPT 로그인", subscriptionLogin(ctx, deps.Runner, stateDir, bins, codexLogin))
+		}
 	}
 
 	for _, notice := range []string{hostAccessNotice(cfg), hostAPIKeyNotice(cfg)} {
