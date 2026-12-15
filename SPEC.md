@@ -32,7 +32,7 @@ Discord 웹훅은 메시지 하나가 2000자까지라서, 1900자를 넘는 알
    - 대상 레포 설정의 `verify_baseline`이 참이면 base 그대로 검증 명령을 한 번 돌린다(단계 `baseline`). `verify_rerun`도 참이면 실패했을 때 한 번 더 돌린다(시도 0의 단계 `verify_rerun`). 그래도 실패하면 에이전트를 부르지 않고 `escalated`(원인 `base_broken`, 시도 0회). 재작업과 제목이 `[점검] `으로 시작하는 일감은 건너뛴다.
 5. **시도 반복** (최대 `max_attempts`회)
    1. `max_cost_usd`를 적었으면 이 실행의 에이전트 비용 합(`steps.cost_micros`)을 본다. 상한 이상이면 다음 시도를 하지 않고 `escalated`(원인 `budget`).
-   2. 구현 에이전트 실행. 명령이 실패하면 `failed`. `agent.retries`를 적었으면 출력이 일시 오류 패턴에 맞는 실패는 그만큼 같은 지시로 다시 부른 뒤에 판단한다(리뷰 에이전트도 같다). 패턴은 JSON이 아닌 줄(표준 오류 등)과 JSON 오류 결과(`"is_error": true`)의 `subtype`·`errors`에만 맞추고 답 글(`result`)에는 맞추지 않는다. 다시 부른 앞 호출들의 비용과 턴 수는 마지막 출력에 더해 그 단계에 적는다. 에이전트가 자기 상한(JSON 출력의 `subtype`이 `error_max_budget_usd`나 `error_max_turns`)에 닿아 0이 아닌 코드로 끝났으면 `escalated`(원인 `budget`). 리뷰 에이전트도 같다.
+   2. 구현 에이전트 실행. 명령이 실패하면 `failed`. `agent.retries`를 적었으면 출력이 일시 오류 패턴에 맞는 실패는 그만큼 같은 지시로 다시 부른 뒤에 판단한다(리뷰 에이전트도 같다). 패턴은 JSON이 아닌 줄(표준 오류 등)과 JSON 오류 결과(`"is_error": true`)의 `subtype`·`errors`에만 맞추고 답 글(`result`)에는 맞추지 않는다. 사용량 한도 패턴(`agent.limit_patterns`)은 JSON 오류 결과의 `api_error`·`api_error_type`에도 맞춘다(claude 2.1.346의 5시간 한도 출력은 `subtype`이 `success`이고 신호가 `api_error: usage_limit_reached`에만 있다). 다시 부른 앞 호출들의 비용과 턴 수는 마지막 출력에 더해 그 단계에 적는다. 에이전트가 자기 상한(JSON 출력의 `subtype`이 `error_max_budget_usd`나 `error_max_turns`)에 닿아 0이 아닌 코드로 끝났으면 `escalated`(원인 `budget`). 리뷰 에이전트도 같다.
    3. 답에 멈춤 표시(§6)가 있으면 `blocked`. 파일 변경은 버린다.
       `agent.ask_questions`가 참이고 재작업이 아니면 그다음에 질문 표시(§6)를 본다. 있으면 `blocked`(원인 `question`)이고 사유에 질문 목록을 적는다. 파일 변경은 버린다.
    4. 변경을 모은다. 변경이 없으면 `no_change`.
@@ -139,6 +139,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `review_exhausted` | `escalated` | 시도 소진, 마지막 시도가 리뷰에서 짐 |
 | `repro_exhausted` | `escalated` | 시도 소진, 마지막 시도가 결함 재현 확인에서 짐 |
 | `tests_missing` | `escalated` | 시도 소진, 마지막 시도가 `require_tests_for`에 맞는 파일을 바꾸고 테스트를 바꾸지 않음 |
+| `tests_weakened` | `escalated` | 시도 소진, 마지막 시도가 테스트 파일을 지웠거나 건너뛰기 표시를 더함 (일감 본문에 `테스트 삭제 허용` 줄이 없을 때) |
 | `refresh_exhausted` | `escalated` | 시도 소진, 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐 |
 | `timeout` | `escalated` | 시간 상한 |
 | `agent_error` | `failed` | 구현·리뷰 에이전트 명령 실패 |
@@ -261,7 +262,7 @@ Docker Runner는 만드는 컨테이너와 네트워크에 상태 폴더마다 �
 - 두 번째 리뷰어는 같은 자료를 받고 첫 리뷰어의 답은 받지 않는다. 지시는 완료 조건 밖의 결함(입력 경계, 오류 처리, 자원 정리)만 고칠 사유로 둔다.
 - 리뷰어는 답의 끝에 `{"verdict": "approve" | "request_changes", "issues": [...]}`를 적는다. 답에서 판정이 읽히는 마지막 JSON을 쓴다. 통과 여부는 `verdict` 값으로만 가른다. 공백뿐인 지적은 뺀다. `request_changes`인데 `issues`가 빈 목록이면 읽지 못한 것으로 보고, 지적이 있었는데 모두 공백이면 `리뷰어가 지적 없이 수정을 요청했습니다`를 지적으로 삼아 다시 시킨다.
 - `reviewer.criteria`가 참이면 리뷰 지시의 task 태그 안 일감 글 끝에 완료 조건 항목을 번호 목록으로 넣고(항목도 사람이 쓴 글이라 자료로 둔다. 태그 밖에는 그 순서대로 판정하라는 말만 있다) JSON에 같은 순서의 `"criteria": [참/거짓]`을 받는다. 길이가 다르면 읽지 못한 것이다. 거짓인 항목이 있으면 판정과 상관없이 `완료 조건 N번을 충족하지 못했습니다: <항목>`을 고칠 점 앞에 넣고 `request_changes`로 본다.
-- 테스트 변경 집계는 diff 글자만 보고 센다: 바뀐·지워진 테스트 파일 수, 건너뛰기 표시가 추가된 줄, 단언 줄 증감. 파일이 지워졌거나, 건너뛰기가 추가됐거나, 단언이 준 것보다 덜 늘었으면 검토 요청 본문에 경고를 넣는다. 신호일 뿐 판정이 아니다.
+- 테스트 변경 집계는 diff 글자만 보고 센다: 바뀐·지워진 테스트 파일 수, 건너뛰기 표시가 추가된 줄, 단언 줄 증감. 테스트 파일이 지워졌거나 건너뛰기가 추가됐으면 검증 전에 그 시도를 끝내고 다음 시도에 되돌리라고 시킨다(시도를 다 쓰면 원인 `tests_weakened`). 일감 본문에 `테스트 삭제 허용`으로 시작하는 줄이 있으면 이 판정을 건너뛰고 경고만 넣는다. 단언이 준 것보다 덜 늘었거나 테스트 실행 설정 파일을 바꿨으면 검토 요청 본문에 경고만 넣는다. 이쪽은 신호일 뿐 판정이 아니다.
 
 ## 7. 사람이 하는 일
 
