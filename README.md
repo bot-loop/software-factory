@@ -116,6 +116,23 @@ factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대
 
 GitHub PR이면 `stats`와 `digest`의 병합 수 옆에 `(손대지 않음 M)`이 붙는다. 팩토리가 올린 커밋의 SHA와 병합 시점 PR head의 SHA가 같은 병합의 수다. 사람이 커밋을 더하거나 rebase만 해도 손댄 것으로 센다. 병합 시점 head를 아는 병합이 없으면(로컬 기록, 이 기록이 생기기 전의 병합) 이 말은 붙지 않는다.
 
+### GitHub를 일감 창구로
+
+```yaml
+tracker:
+  kind: github
+  owner: me
+  repo: app
+  ready_label: ready
+  allowed_authors: [me]
+  milestone: v1.2          # 선택. 이 마일스톤의 이슈만 일감으로 삼는다
+```
+
+- 상태: 레이블로만 잇는다. 접수는 `ready_label`, 진행 중은 `status:in-progress`, 검토는 `status:review`, 닫힌 이슈는 `done`이다. 셋 다 없는 열린 이슈는 `draft`다. GitHub Projects(보드의 Status 열)는 읽지도 바꾸지도 않는다.
+- `milestone`: 열린 마일스톤을 제목으로 찾아 그 마일스톤에 걸린 이슈만 가져온다(준비된 일감과 검토 중인 일감 모두). 같은 이름의 열린 마일스톤이 없으면(이름이 틀렸거나 마일스톤이 닫혔으면) 이슈를 가져오지 않고 `열린 마일스톤 "v1.2"가 없습니다` 오류로 멈춘다.
+- `milestone`을 적지 않으면 마일스톤과 상관없이 `ready_label`이 붙은 열린 이슈가 모두 대상이다.
+- 검토 요청 PR에는 일감 이슈와 같은 마일스톤을 붙인다. `milestone`을 적었으면 그 마일스톤이다. 적지 않았어도 이슈에 마일스톤이 있으면 그것을 붙인다. 그때도 열린 마일스톤에서 찾으므로, 이슈의 마일스톤이 닫혀 있으면 PR은 열리지만 마일스톤을 붙이지 못해 오류가 난다.
+
 ### Jira를 일감 창구로
 
 ```yaml
