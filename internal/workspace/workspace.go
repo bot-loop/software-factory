@@ -65,7 +65,8 @@ type Check struct {
 
 // DefaultProtected는 에이전트가 바꾸면 자동 진행을 멈추는 경로다: CI, 에이전트 설정과 규칙, 검증 설정.
 // .gitattributes는 diff에서 파일 내용을 감출 수 있어서 넣는다.
-var DefaultProtected = []string{".github/", ".claude/", ConfigPath, "AGENTS.md", "CLAUDE.md", ".mcp.json", ".gitattributes"}
+// .codex/는 Codex CLI가 저장소 안 .codex/config.toml의 설정을 그대로 실행해서 넣는다(CVE-2025-61260).
+var DefaultProtected = []string{".github/", ".claude/", ".codex/", ConfigPath, "AGENTS.md", "CLAUDE.md", ".mcp.json", ".gitattributes"}
 
 // Workspace는 준비된 작업 폴더다.
 type Workspace struct {
