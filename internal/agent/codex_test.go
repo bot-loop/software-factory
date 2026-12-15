@@ -14,11 +14,19 @@ const codexRun = `Reading prompt from stdin...
 {"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24448,"output_tokens":122,"reasoning_output_tokens":0}}
 `
 
+// codexReal은 codex-cli 0.160.1의 실제 출력이다 (2026-12-15, 빈 폴더, -s read-only, 프롬프트 "say hi in one word"). 표준 오류는 비었다.
+const codexReal = `{"type":"thread.started","thread_id":"01a27745-3748-7422-8650-355461202875"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Hi"}}
+{"type":"turn.completed","usage":{"input_tokens":13305,"cached_input_tokens":10880,"cache_write_input_tokens":0,"output_tokens":5,"reasoning_output_tokens":0}}
+`
+
 func TestParse_Codex(t *testing.T) {
 	cases := []struct {
 		name, out string
 		want      Result
 	}{
+		{"실제 출력", codexReal, Result{Text: "Hi", Turns: 1}},
 		{"마지막 agent_message가 답", codexRun, Result{Text: `{"verdict": "approve", "issues": []}`, Turns: 1}},
 		{"턴 둘", `{"type":"thread.started"}
 {"type":"item.completed","item":{"type":"agent_message","text":"하나"}}
