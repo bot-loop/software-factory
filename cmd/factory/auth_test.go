@@ -268,14 +268,14 @@ func codexReviewerConfig(sandbox, claude, codex string) string {
 	return subscriptionConfig(sandbox, claude) + `reviewer:
   command: ["` + claude + `", "-p"]
 second_reviewer:
-  command: ["` + codex + `", "exec", "--json", "-"]
+  command: ["` + codex + `", "exec", "--json", "--skip-git-repo-check", "-"]
 `
 }
 
 func TestBuild_AgentAuthCodex(t *testing.T) {
 	clearClaudeAuth(t)
 	clearCodexAuth(t)
-	onlyCodex := "sandbox:\n  kind: host\nreviewer:\n  command: [codex, exec, --json, \"-\"]\n" + strings.Replace(validRest, `["true"]`, `["true"]`+"\n  auth: subscription", 1)
+	onlyCodex := "sandbox:\n  kind: host\nreviewer:\n  command: [codex, exec, --json, --skip-git-repo-check, \"-\"]\n" + strings.Replace(validRest, `["true"]`, `["true"]`+"\n  auth: subscription", 1)
 	for name, c := range map[string]struct {
 		body string
 		want string // 비었으면 통과

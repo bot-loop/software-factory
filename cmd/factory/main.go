@@ -537,6 +537,9 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	d.AgentVersion = agentVersion(d.Runner, cfg.Agent.Command)
 	d.AskQuestions = cfg.Agent.AskQuestions
 	if len(cfg.Reviewer.Command) > 0 {
+		if err := codexTrustCheck("reviewer.command", cfg.Reviewer.Command); err != nil {
+			return d, err
+		}
 		d.Reviewer = command(cfg.Reviewer.Command)
 	} else if cfg.Reviewer.Criteria {
 		return d, errors.New("reviewer.criteria를 쓰려면 reviewer.command가 필요합니다")
@@ -546,12 +549,25 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if d.Reviewer == nil {
 			return d, errors.New("second_reviewer를 쓰려면 reviewer.command가 필요합니다 (첫 리뷰어가 승인한 뒤에 돕니다)")
 		}
+		if err := codexTrustCheck("second_reviewer.command", cfg.SecondReviewer.Command); err != nil {
+			return d, err
+		}
 		d.SecondReviewer = command(cfg.SecondReviewer.Command)
 	}
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}
 	return d, nil
+}
+
+// codexTrustCheck는 리뷰어로 적은 codex exec 명령에 --skip-git-repo-check가 있는지 본다. key는 오류에 적을 설정 키다.
+// 리뷰는 Git 저장소가 아닌 빈 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝나므로, 구현·검증을 돌리기 전에 막는다.
+// exec가 없는 codex 명령(대화형)은 리뷰어로 쓸 수 없어 다른 오류로 드러나므로 판단하지 않는다.
+func codexTrustCheck(key string, argv []string) error {
+	if filepath.Base(argv[0]) != "codex" || !slices.Contains(argv[1:], "exec") || slices.Contains(argv[1:], "--skip-git-repo-check") {
+		return nil
+	}
+	return fmt.Errorf("%s의 codex exec에 --skip-git-repo-check가 필요합니다 (리뷰는 Git 저장소가 아닌 빈 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝납니다)", key)
 }
 
 // freeBytes는 dir가 있는 파일 시스템에서 일반 사용자가 쓸 수 있는 바이트다.
