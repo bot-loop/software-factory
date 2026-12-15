@@ -40,6 +40,7 @@ type Deps struct {
 	MaxAttempts    int
 	MaxInReview    int           // 검토를 기다리는 일감이 이만큼이면 새 일감을 시작하지 않는다. 0이면 없음
 	MaxDuration    time.Duration // 구현 한 번의 시간 상한. 0이면 없음
+	ReviewReminder time.Duration // 올린 뒤 이만큼 지나도 review인 일감을 알린다. 그 뒤로도 이만큼마다 다시 알린다. 0이면 알리지 않는다
 	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
 	Now            func() time.Time
 	Logf           func(format string, args ...any)
@@ -511,6 +512,49 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 	return results, nil
 }
 
+// Remind는 올린 뒤 ReviewReminder를 넘겨 검토를 기다리는 일감을 알린다. 같은 일감은 ReviewReminder마다 한 번만 알린다.
+// 기다린 시간은 마지막으로 올린 때부터 센다. 재작업으로 다시 올리면 처음부터 다시 센다.
+// 알렸다는 기억은 저널에 둔다. poll은 매번 새 프로세스로 뜨기 때문이다.
+// 저널에 올린 기록이 없는 일감(사람이 직접 review로 바꾼 것)과 검토 요청의 결말이 난 일감은 알리지 않는다.
+func Remind(ctx context.Context, d Deps) error {
+	if d.ReviewReminder <= 0 {
+		return nil
+	}
+	tasks, err := d.Tracker.ListReview(ctx)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		pending, ok, err := d.Journal.PendingReview(task.ID)
+		if err != nil {
+			return fmt.Errorf("저널: %w", err)
+		}
+		if !ok {
+			continue
+		}
+		now, last := d.Now(), pending.Published
+		if pending.Reminded.After(last) {
+			last = pending.Reminded
+		}
+		if now.Sub(last) < d.ReviewReminder {
+			continue
+		}
+		task = visible(task)
+		days := int(now.Sub(pending.Published).Hours() / 24)
+		msg := fmt.Sprintf("[검토 대기] %s %s\n검토 요청이 %d일째 기다리고 있습니다: %s", task.ID, task.Title, days, pending.URL)
+		// 알림이 가지 않았으면 알렸다고 적지 않는다. 다음 poll이 다시 알린다.
+		if err := d.Notifier.Notify(ctx, msg); err != nil {
+			d.Logf("%s 검토 대기 알림 실패: %v", task.ID, err)
+			continue
+		}
+		if err := d.Journal.Remind(pending.Run, now); err != nil {
+			return fmt.Errorf("저널: %w", err)
+		}
+		d.Logf("%s 검토 대기 %d일째를 알림", task.ID, days)
+	}
+	return nil
+}
+
 // CheckResult는 점검 하나의 결과다. 실패했으면 TaskID가 그 일감이고, Created는 이번에 새로 만들었는지다.
 type CheckResult struct {
 	Name    string
@@ -626,7 +670,7 @@ func (d Deps) record(ctx context.Context, task core.Task, outcome string, attemp
 	}
 }
 
-// Poll은 먼저 멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영한 뒤,
+// Poll은 먼저 멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알린 뒤,
 // 준비된 일감을 우선순위 순으로 limit개까지 차례로 처리한다 (limit 0은 제한 없음).
 // 접수하지 않은 일감(작업하지 않음·대기)과 이어 가다 끝내지 못한 실행은 개수에 세지 않는다.
 func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
@@ -642,6 +686,9 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		results[id] = res
 	}
 	if err != nil {
+		return results, err
+	}
+	if err := Remind(ctx, d); err != nil {
 		return results, err
 	}
 	tasks, err := d.Tracker.ListReady(ctx)

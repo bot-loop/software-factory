@@ -29,17 +29,18 @@ const (
 
 const schema = `
 CREATE TABLE IF NOT EXISTS runs (
-	id         INTEGER PRIMARY KEY,
-	task_id    TEXT    NOT NULL,
-	title      TEXT    NOT NULL,
-	started_at INTEGER NOT NULL,
-	ended_at   INTEGER,
-	outcome    TEXT    NOT NULL DEFAULT '',
-	attempts   INTEGER NOT NULL DEFAULT 0,
-	url        TEXT    NOT NULL DEFAULT '',
-	detail     TEXT    NOT NULL DEFAULT '',
-	bug        INTEGER NOT NULL DEFAULT 0,
-	settled    TEXT    NOT NULL DEFAULT ''
+	id          INTEGER PRIMARY KEY,
+	task_id     TEXT    NOT NULL,
+	title       TEXT    NOT NULL,
+	started_at  INTEGER NOT NULL,
+	ended_at    INTEGER,
+	outcome     TEXT    NOT NULL DEFAULT '',
+	attempts    INTEGER NOT NULL DEFAULT 0,
+	url         TEXT    NOT NULL DEFAULT '',
+	detail      TEXT    NOT NULL DEFAULT '',
+	bug         INTEGER NOT NULL DEFAULT 0,
+	settled     TEXT    NOT NULL DEFAULT '',
+	reminded_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -74,7 +75,9 @@ func Open(path string) (*Journal, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
 	}
-	for column, decl := range map[string]string{"bug": "INTEGER NOT NULL DEFAULT 0", "settled": "TEXT NOT NULL DEFAULT ''"} {
+	for column, decl := range map[string]string{
+		"bug": "INTEGER NOT NULL DEFAULT 0", "settled": "TEXT NOT NULL DEFAULT ''", "reminded_at": "INTEGER NOT NULL DEFAULT 0",
+	} {
 		if err := addColumn(db, "runs", column, decl); err != nil {
 			return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
 		}
@@ -186,6 +189,40 @@ func (j *Journal) Unsettled() ([]string, error) {
 // Settle은 그 일감의 검토 요청이 어떻게 끝났는지 적는다. 재작업으로 여러 번 올린 실행은 같은 검토 요청이라 함께 적는다.
 func (j *Journal) Settle(taskID, result string) error {
 	_, err := j.db.Exec(`UPDATE runs SET settled = ? WHERE task_id = ? AND outcome = ? AND settled = ''`, result, taskID, core.OutcomePublished)
+	return err
+}
+
+// Pending은 올린 뒤 결말이 나지 않아 검토를 기다리는 실행이다.
+type Pending struct {
+	Run       int64
+	URL       string
+	Published time.Time // 올린 때
+	Reminded  time.Time // 검토를 기다린다고 마지막으로 알린 때. 알린 적이 없으면 zero다
+}
+
+// PendingReview는 그 일감을 마지막으로 올린 실행이 아직 검토를 기다리면 그 실행을 돌려준다.
+// 올린 적이 없거나 그 검토 요청의 결말이 났으면 ok가 false다.
+func (j *Journal) PendingReview(taskID string) (p Pending, ok bool, err error) {
+	var published, reminded int64
+	var settled string
+	err = j.db.QueryRow(`SELECT id, url, ended_at, reminded_at, settled FROM runs WHERE task_id = ? AND outcome = ? ORDER BY id DESC LIMIT 1`,
+		taskID, core.OutcomePublished).Scan(&p.Run, &p.URL, &published, &reminded, &settled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Pending{}, false, nil
+	}
+	if err != nil || settled != "" {
+		return Pending{}, false, err
+	}
+	p.Published = time.UnixMilli(published)
+	if reminded > 0 {
+		p.Reminded = time.UnixMilli(reminded)
+	}
+	return p, true, nil
+}
+
+// Remind는 그 실행의 검토 요청이 기다리고 있다고 알렸음을 적는다.
+func (j *Journal) Remind(run int64, at time.Time) error {
+	_, err := j.db.Exec(`UPDATE runs SET reminded_at = ? WHERE id = ?`, at.UnixMilli(), run)
 	return err
 }
 
