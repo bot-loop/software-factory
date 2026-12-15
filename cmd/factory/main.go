@@ -65,13 +65,8 @@ type config struct {
 		// github: 수정 요청을 낼 수 있는 GitHub 계정. 일감 창구도 github면 비워 두면 allowed_authors를 쓴다
 		Reviewers []string `yaml:"reviewers"`
 	} `yaml:"publisher"`
-	Notifier struct {
-		Kind   string `yaml:"kind"` // log | webhook
-		Path   string `yaml:"path"`
-		URLEnv string `yaml:"url_env"`
-		Format string `yaml:"format"` // slack | discord
-	} `yaml:"notifier"`
-	Sandbox struct {
+	Notifier notifierConfig `yaml:"notifier"`
+	Sandbox  struct {
 		Kind         string   `yaml:"kind"` // docker | host (host는 격리 없음)
 		Image        string   `yaml:"image"`
 		Memory       string   `yaml:"memory"`
@@ -102,6 +97,14 @@ type config struct {
 	WorkDir string `yaml:"work_dir"`
 }
 
+// notifierConfig는 알림을 보낼 곳이다. 프로젝트 설정과 요약 설정(digest.yaml)이 같은 모양을 쓴다.
+type notifierConfig struct {
+	Kind   string `yaml:"kind"` // log | webhook
+	Path   string `yaml:"path"`
+	URLEnv string `yaml:"url_env"`
+	Format string `yaml:"format"` // slack | discord
+}
+
 const (
 	tokenEnv     = "GITHUB_TOKEN"
 	jiraEmailEnv = "JIRA_EMAIL"
@@ -111,20 +114,47 @@ const (
 // limits.max_minutes를 적지 않았을 때의 구현 한 번의 시간 상한.
 const defaultMaxDuration = time.Hour
 
-func loadConfig(path string) (config, string, error) {
-	var cfg config
+// readYAML은 설정 파일을 읽는다. 모르는 항목이 있으면 오류다.
+func readYAML(path string, into any) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return cfg, "", err
+		return err
 	}
 	defer func() { _ = f.Close() }() // 읽기만 한 파일
 	dec := yaml.NewDecoder(f)
 	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil {
-		return cfg, "", fmt.Errorf("%s: %w", path, err)
+	if err := dec.Decode(into); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func loadConfig(path string) (config, string, error) {
+	var cfg config
+	if err := readYAML(path, &cfg); err != nil {
+		return cfg, "", err
 	}
 	root, err := filepath.Abs(filepath.Dir(path))
 	return cfg, root, err
+}
+
+// buildNotifier는 설정에 적힌 종류의 알림 창구를 만든다. logPath는 kind가 log일 때 쓸 파일이다.
+func buildNotifier(n notifierConfig, logPath string) (core.Notifier, error) {
+	switch n.Kind {
+	case "log":
+		return notify.Log{Path: logPath, Now: time.Now}, nil
+	case "webhook":
+		url := os.Getenv(n.URLEnv)
+		if n.URLEnv == "" || url == "" {
+			return nil, errors.New("webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다")
+		}
+		if n.Format != notify.FormatSlack && n.Format != notify.FormatDiscord {
+			return nil, fmt.Errorf("notifier.format %q를 모릅니다 (%s, %s)", n.Format, notify.FormatSlack, notify.FormatDiscord)
+		}
+		return notify.Webhook{URL: url, Format: n.Format}, nil
+	default:
+		return nil, fmt.Errorf("notifier.kind %q를 모릅니다 (log, webhook)", n.Kind)
+	}
 }
 
 // stateDir는 저널·잠금·작업 폴더를 두는 곳이다. 상대 경로는 설정 파일이 있는 폴더 기준이다.
@@ -289,21 +319,11 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		return d, fmt.Errorf("publisher.kind %q를 모릅니다 (local, github)", cfg.Publisher.Kind)
 	}
 
-	switch cfg.Notifier.Kind {
-	case "log":
-		d.Notifier = notify.Log{Path: abs(cfg.Notifier.Path, ".factory/notify.log"), Now: time.Now}
-	case "webhook":
-		url := os.Getenv(cfg.Notifier.URLEnv)
-		if cfg.Notifier.URLEnv == "" || url == "" {
-			return d, errors.New("webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다")
-		}
-		if cfg.Notifier.Format != notify.FormatSlack && cfg.Notifier.Format != notify.FormatDiscord {
-			return d, fmt.Errorf("notifier.format %q를 모릅니다 (%s, %s)", cfg.Notifier.Format, notify.FormatSlack, notify.FormatDiscord)
-		}
-		d.Notifier = notify.Webhook{URL: url, Format: cfg.Notifier.Format}
-	default:
-		return d, fmt.Errorf("notifier.kind %q를 모릅니다 (log, webhook)", cfg.Notifier.Kind)
+	notifier, err := buildNotifier(cfg.Notifier, abs(cfg.Notifier.Path, ".factory/notify.log"))
+	if err != nil {
+		return d, err
 	}
+	d.Notifier = notifier
 
 	if len(cfg.Agent.Command) == 0 {
 		return d, errors.New("agent.command가 필요합니다")
@@ -395,6 +415,7 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
   stats [-since 7d|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
+  digest -since 7d|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
 
 -C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
@@ -417,6 +438,9 @@ func run(ctx context.Context, args []string) error {
 		return initProject(ctx, fs.Args()[1:])
 	}
 	if *all == "" {
+		if fs.Arg(0) == "digest" {
+			return errors.New("digest는 -C로 프로젝트들의 폴더를 주어야 합니다 (보낼 곳을 그 폴더의 digest.yaml에서 읽습니다)")
+		}
 		return runProject(ctx, *cfgPath, fs.Args(), os.Stdout, "")
 	}
 	configs, err := filepath.Glob(filepath.Join(*all, "*", "factory.yaml"))
@@ -425,6 +449,9 @@ func run(ctx context.Context, args []string) error {
 	}
 	if len(configs) == 0 {
 		return fmt.Errorf("%s 아래에 factory.yaml이 든 폴더가 없습니다", *all)
+	}
+	if fs.Arg(0) == "digest" {
+		return digest(ctx, *all, configs, fs.Args()[1:], os.Stdout, time.Now())
 	}
 	// 프로젝트마다 상태 폴더와 잠금이 따로라서 함께 돌려도 서로 닿지 않는다.
 	// 하나씩 돌릴 때는 결과를 바로 찍고, 함께 돌릴 때는 프로젝트별로 모았다가 폴더 이름 순으로 찍는다.
@@ -474,26 +501,36 @@ func run(ctx context.Context, args []string) error {
 	return failed
 }
 
-// runProject는 설정 파일 하나에 대해 명령 하나를 돌린다.
-// 결과는 out에, 진행 로그는 logPrefix를 붙여 표준 오류에 쓴다.
-func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) (err error) {
+// openProject는 설정 파일을 읽고 저널을 열고 역할을 채운다. dir는 상태 폴더다. 저널(deps.Journal)은 부른 쪽이 닫는다.
+func openProject(cfgPath, logPrefix string) (cfg config, deps pipeline.Deps, dir string, err error) {
 	cfg, root, err := loadConfig(cfgPath)
 	if err != nil {
-		return err
+		return cfg, deps, "", err
 	}
-	dir := stateDir(cfg, root)
+	dir = stateDir(cfg, root)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return cfg, deps, dir, err
 	}
 	j, err := journal.Open(filepath.Join(dir, "journal.db"))
 	if err != nil {
-		return err
+		return cfg, deps, dir, err
 	}
-	defer func() { err = errors.Join(err, j.Close()) }()
-	deps, err := build(cfg, root, j, logPrefix)
+	deps, err = build(cfg, root, j, logPrefix)
+	if err != nil {
+		return cfg, deps, dir, errors.Join(err, j.Close())
+	}
+	return cfg, deps, dir, nil
+}
+
+// runProject는 설정 파일 하나에 대해 명령 하나를 돌린다.
+// 결과는 out에, 진행 로그는 logPrefix를 붙여 표준 오류에 쓴다.
+func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) (err error) {
+	cfg, deps, dir, err := openProject(cfgPath, logPrefix)
 	if err != nil {
 		return err
 	}
+	j := deps.Journal
+	defer func() { err = errors.Join(err, j.Close()) }()
 	cmd := args[0]
 	if cmd == "run" || cmd == "poll" || cmd == "scout" {
 		held, err := lock(dir)
@@ -529,7 +566,7 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 			return err
 		}
 		if !since.IsZero() {
-			say(out, "기간: %s 이후에 시작한 실행", since.Format("2006-01-02 15:04"))
+			say(out, "기간: %s 이후에 시작한 실행", since.Format(timeLayout))
 		}
 		_, settles := deps.Publisher.(core.Settler)
 		printStats(out, stats, settles)

@@ -1,0 +1,141 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"software-factory/internal/core"
+	"software-factory/internal/journal"
+)
+
+// digestConfig는 -C 폴더의 digest.yaml이다. 요약을 보낼 한 곳을 적는다.
+type digestConfig struct {
+	Notifier notifierConfig `yaml:"notifier"`
+}
+
+// projectDigest는 프로젝트 하나의 소식이다. err가 있으면 읽지 못한 것이다.
+type projectDigest struct {
+	name    string
+	digest  journal.Digest
+	settles bool // 결과물 창구가 검토 요청의 결말을 아는지. 모르면 검토 대기와 병합을 적지 않는다
+	err     error
+}
+
+const timeLayout = "2006-01-02 15:04"
+
+// digest는 프로젝트마다 저널에서 since 뒤의 소식을 읽어 메시지 하나로 모으고 dir의 digest.yaml에 적힌 곳으로 보낸다.
+// 일감 창구와 결과물 창구에는 묻지 않는다. 소식이 없으면 보내지 않는다.
+// 읽지 못한 프로젝트는 메시지에 적어 보내고 오류로 끝낸다.
+func digest(ctx context.Context, dir string, configs, args []string, out io.Writer, now time.Time) error {
+	since, err := parseSince("digest", args, now)
+	if err != nil {
+		return err
+	}
+	if since.IsZero() {
+		return errors.New("digest에는 -since가 필요합니다 (예: digest -since 7d)")
+	}
+	var cfg digestConfig
+	if err := readYAML(filepath.Join(dir, "digest.yaml"), &cfg); err != nil {
+		return fmt.Errorf("요약을 보낼 곳을 읽지 못했습니다 (-C 폴더의 digest.yaml에 notifier를 적습니다): %w", err)
+	}
+	logPath := cfg.Notifier.Path
+	switch {
+	case logPath == "":
+		logPath = filepath.Join(dir, "digest.log")
+	case !filepath.IsAbs(logPath):
+		logPath = filepath.Join(dir, logPath)
+	}
+	notifier, err := buildNotifier(cfg.Notifier, logPath)
+	if err != nil {
+		return fmt.Errorf("digest.yaml: %w", err)
+	}
+
+	projects := make([]projectDigest, len(configs))
+	var failed error
+	for i, path := range configs {
+		p := &projects[i]
+		p.name = filepath.Base(filepath.Dir(path))
+		p.digest, p.settles, p.err = readDigest(path, since)
+		if p.err != nil {
+			failed = errors.Join(failed, fmt.Errorf("%s: %w", p.name, p.err))
+		}
+	}
+	msg, ok := digestMessage(since, now, projects)
+	if !ok {
+		say(out, "%s 이후의 소식이 없어 보내지 않았습니다 (프로젝트 %d개)", since.Format(timeLayout), len(projects))
+		return nil
+	}
+	say(out, "%s", msg)
+	if err := notifier.Notify(ctx, msg); err != nil {
+		return errors.Join(fmt.Errorf("요약을 보내지 못했습니다: %w", err), failed)
+	}
+	return failed
+}
+
+func readDigest(cfgPath string, since time.Time) (d journal.Digest, settles bool, err error) {
+	_, deps, _, err := openProject(cfgPath, "")
+	if err != nil {
+		return d, false, err
+	}
+	defer func() { err = errors.Join(err, deps.Journal.Close()) }()
+	_, settles = deps.Publisher.(core.Settler)
+	d, err = deps.Journal.Digest(since)
+	return d, settles, err
+}
+
+// digestMessage는 요약 글을 만든다. 어느 프로젝트에도 소식이 없고 읽지 못한 프로젝트도 없으면 ok가 false다.
+// 프로젝트별 건수 줄을 모두 앞에 두고 일감 목록을 뒤에 둔다. 글자 수 상한이 있는 창구에서 뒤가 잘려도 건수는 남는다.
+func digestMessage(since, now time.Time, projects []projectDigest) (msg string, ok bool) {
+	type section struct {
+		head    string
+		entries []journal.Entry
+		line    func(journal.Entry) string // 일감 ID와 제목 뒤에 붙일 말
+	}
+	var counts, lists []string
+	for _, p := range projects {
+		if p.err != nil {
+			counts = append(counts, fmt.Sprintf("%s: 읽지 못함 (%v)", p.name, p.err))
+			continue
+		}
+		url := func(e journal.Entry) string { return e.URL }
+		sections := []section{
+			{"올라감", p.digest.Published, url},
+			{"사람에게 넘어감", p.digest.Handed, func(e journal.Entry) string { return "(" + e.Outcome + ")" }},
+		}
+		if p.settles {
+			sections = append(sections,
+				section{"검토 대기", p.digest.Waiting, func(e journal.Entry) string {
+					return fmt.Sprintf("%d일째 %s", int(now.Sub(e.Ended).Hours()/24), e.URL)
+				}},
+				section{"병합", p.digest.Merged, url})
+		}
+		var count, list []string
+		total := 0
+		for _, s := range sections {
+			total += len(s.entries)
+			count = append(count, fmt.Sprintf("%s %d", s.head, len(s.entries)))
+			if len(s.entries) == 0 {
+				continue
+			}
+			list = append(list, s.head)
+			for _, e := range s.entries {
+				list = append(list, fmt.Sprintf("- %s %s %s", e.TaskID, e.Title, s.line(e)))
+			}
+		}
+		if total == 0 {
+			continue
+		}
+		counts = append(counts, p.name+": "+strings.Join(count, ", "))
+		lists = append(lists, "== "+p.name+"\n"+strings.Join(list, "\n"))
+	}
+	if len(counts) == 0 {
+		return "", false
+	}
+	head := fmt.Sprintf("[요약] %s 이후 (프로젝트 %d개)", since.Format(timeLayout), len(projects))
+	return strings.Join(append([]string{head, strings.Join(counts, "\n")}, lists...), "\n\n"), true
+}

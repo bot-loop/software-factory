@@ -437,3 +437,27 @@ func TestPoll_RecordsHowReviewsEnded(t *testing.T) {
 		t.Errorf("결말을 적지 않은 일감 = %v, 오류 = %v", left, err)
 	}
 }
+
+// poll은 병합을 확인한 때를 저널에 적는다. 요약은 올린 때가 아니라 그때로 기간 안의 병합을 고른다.
+func TestPoll_RecordsWhenMergeWasSeen(t *testing.T) {
+	d, f := setup(t, ready("T-1"))
+	d.Agent = writer(f, "ok\n")
+	advance := clock(&d)
+	if _, err := Poll(context.Background(), d, 0); err != nil {
+		t.Fatal(err)
+	}
+	advance(10 * day)
+	f.settled = map[string]string{"factory/T-1": core.ReviewMerged}
+	if _, err := Poll(context.Background(), d, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	week, err := d.Journal.Digest(d.Now().Add(-7 * day))
+	if err != nil || len(week.Merged) != 1 || week.Merged[0].TaskID != "T-1" || len(week.Published) != 0 || len(week.Waiting) != 0 {
+		t.Errorf("지난 7일 = %+v, 오류 = %v", week, err)
+	}
+	later, err := d.Journal.Digest(d.Now().Add(time.Minute))
+	if err != nil || len(later.Merged) != 0 {
+		t.Errorf("병합을 확인한 뒤의 기간 = %+v, 오류 = %v", later, err)
+	}
+}

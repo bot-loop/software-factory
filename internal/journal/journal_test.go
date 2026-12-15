@@ -85,7 +85,7 @@ func TestOpen_AddsColumnsToOlderJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, column := range []string{"bug", "reminded_at"} {
+	for _, column := range []string{"bug", "reminded_at", "settled_at"} {
 		if _, err := j.db.Exec(`ALTER TABLE runs DROP COLUMN ` + column); err != nil {
 			t.Fatal(err)
 		}
@@ -108,6 +108,12 @@ func TestOpen_AddsColumnsToOlderJournal(t *testing.T) {
 	}
 	if p, ok, err := j.PendingReview("T-1"); err != nil || !ok || !p.Reminded.IsZero() {
 		t.Errorf("옛 실행의 검토 대기 = %+v %v, 오류 = %v", p, ok, err)
+	}
+	if err := j.Settle("T-1", "merged", time.UnixMilli(3)); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := j.Digest(time.UnixMilli(0)); err != nil || len(d.Merged) != 1 {
+		t.Errorf("옛 저널에 적은 병합 = %+v, 오류 = %v", d, err)
 	}
 }
 
@@ -149,7 +155,7 @@ func TestPendingReview_RemembersReminderAcrossOpen(t *testing.T) {
 	if p, ok, err := j.PendingReview("T-1"); err != nil || !ok || !p.Reminded.Equal(reminded) {
 		t.Fatalf("다시 연 뒤 = %+v %v %v", p, ok, err)
 	}
-	if err := j.Settle("T-1", "merged"); err != nil {
+	if err := j.Settle("T-1", "merged", t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := j.PendingReview("T-1"); err != nil || ok {
@@ -193,7 +199,7 @@ func TestStats_Since(t *testing.T) {
 		}
 	}
 	for _, task := range []string{"T-1", "T-3"} {
-		if err := j.Settle(task, "merged"); err != nil {
+		if err := j.Settle(task, "merged", since); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -217,5 +223,79 @@ func TestStats_Since(t *testing.T) {
 	all, err := j.Stats(time.Time{})
 	if err != nil || all.Published != 2 || all.Merged != 2 || all.Unfinished != 2 || all.VerifyTotal != 5 {
 		t.Errorf("전체 집계 = %+v, 오류 = %v", all, err)
+	}
+}
+
+// 요약은 기간 안에 올라간 것, 사람이 봐야 하는 결과로 멈춘 것, 지금 검토를 기다리는 것, 기간 안에 병합이 확인된 것을 일감 단위로 고른다.
+func TestDigest(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	since := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	before, after := since.Add(-240*time.Hour), since.Add(time.Hour)
+	run := func(task string, started time.Time, outcome string) {
+		t.Helper()
+		id, err := j.Start(task, task+" 제목", false, started)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outcome == "" {
+			return
+		}
+		if err := j.Finish(id, outcome, 1, "cr://"+task, "", started.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle := func(task, result string, at time.Time) {
+		t.Helper()
+		if err := j.Settle(task, result, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("전에 올리고 기간에 병합", before, "published")
+	settle("전에 올리고 기간에 병합", "merged", after)
+	run("전에 올리고 전에 병합", before, "published")
+	settle("전에 올리고 전에 병합", "merged", since.Add(-time.Hour))
+	run("전에 올리고 기간에 닫힘", before, "published")
+	settle("전에 올리고 기간에 닫힘", "closed", after)
+	run("전에 올리고 아직 대기", before, "published")
+	run("기간에 올림", after, "published")
+	run("기간에 넘어감", after, "escalated")
+	run("전에 넘어감", before, "blocked")
+	run("넘어갔다가 올라감", after, "failed")
+	run("넘어갔다가 올라감", after.Add(time.Hour), "published")
+	run("넘어갔다가 다시 도는 중", after, "no_change")
+	run("넘어갔다가 다시 도는 중", after.Add(time.Hour), "")
+	run("넘어간 뒤 버려진 실행", after, "blocked")
+	run("넘어간 뒤 버려진 실행", after.Add(time.Hour), "interrupted")
+
+	d, err := j.Digest(since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(entries []Entry) []string {
+		var out []string
+		for _, e := range entries {
+			out = append(out, e.TaskID+"/"+e.Outcome)
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		got  []Entry
+		want []string
+	}{
+		"올라감":   {d.Published, []string{"기간에 올림/published", "넘어갔다가 올라감/published"}},
+		"넘어감":   {d.Handed, []string{"기간에 넘어감/escalated", "넘어간 뒤 버려진 실행/blocked"}},
+		"검토 대기": {d.Waiting, []string{"전에 올리고 아직 대기/published", "기간에 올림/published", "넘어갔다가 올라감/published"}},
+		"병합":    {d.Merged, []string{"전에 올리고 기간에 병합/published"}},
+	} {
+		if got := ids(c.got); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s = %v, 기대 %v", name, got, c.want)
+		}
+	}
+	if w := d.Waiting[0]; w.Title != "전에 올리고 아직 대기 제목" || w.URL != "cr://전에 올리고 아직 대기" || !w.Ended.Equal(before.Add(time.Minute)) {
+		t.Errorf("검토 대기 항목 = %+v", w)
 	}
 }
