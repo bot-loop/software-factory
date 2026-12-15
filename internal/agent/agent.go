@@ -23,7 +23,8 @@ import (
 type Command struct {
 	Argv   []string
 	Runner runner.Runner
-	// LimitPatterns 중 하나가 실패한 명령의 출력 한 줄에 맞으면 사용량 한도로 끝난 것으로 본다. 비어 있으면 보지 않는다
+	// LimitPatterns 중 하나가 실패한 명령의 출력 한 줄에 맞으면 사용량 한도로 끝난 것으로 본다. 비어 있으면 보지 않는다.
+	// JSON 출력은 오류 결과의 subtype·errors·api_error·api_error_type만 보고 답 글(result)은 보지 않는다(limitLine)
 	LimitPatterns []*regexp.Regexp
 	// 실패한 명령의 출력이 TransientPatterns 중 하나에 맞으면 일시 오류로 보고 RetryDelay 뒤 같은 지시로 다시 부른다.
 	// JSON 출력은 오류 결과의 subtype과 errors만 보고 답 글(result)은 보지 않는다(transientLine)
@@ -40,8 +41,11 @@ type Command struct {
 var DefaultTransientPatterns = []string{`(?i)overloaded`, `(?i)api error: 5\d\d`, `(?i)(econnreset|etimedout|socket hang up)`}
 
 // DefaultLimitPatterns는 agent.limit_patterns를 적지 않았을 때 쓰는 패턴이다.
-// Claude Code 문서의 대화형 메시지(You've hit your session limit 등)에서 골랐다. claude -p의 실제 출력으로는 확인하지 않았다.
-var DefaultLimitPatterns = []string{`(?i)hit your (session|weekly|usage) limit`}
+// usage_limit_reached는 claude 2.1.346 -p --output-format json이 5시간 한도에 걸렸을 때 낸 실제 출력(2026-12-15)의 api_error 값으로 확인했다.
+// 그 출력은 subtype이 success이고 errors가 없으며, 한도 문구(You've hit your 5-hour limit)는 보지 않는 답 글(result)에만 있다.
+// hit your ... limit은 Claude Code 문서의 대화형 메시지(You've hit your session limit 등)에서 골랐고 실제 출력으로는 확인하지 않았다.
+// 패턴을 하나로 둔 것은 cmd/factory의 TestBuild_LimitPatterns가 기본 패턴이 하나라고 단언하기 때문이다.
+var DefaultLimitPatterns = []string{`(?i)hit your (session|weekly|usage) limit|usage_limit_reached`}
 
 // ErrUsageLimit은 에이전트가 사용량 한도에 걸려 끝났다는 뜻이다. 일감의 문제가 아니다.
 var ErrUsageLimit = errors.New("사용량 한도")
@@ -85,7 +89,7 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 		if exit == 0 {
 			return out, nil
 		}
-		if line := firstMatch(out, c.LimitPatterns); line != "" {
+		if line := limitLine(out, c.LimitPatterns); line != "" {
 			return out, &LimitError{Line: line}
 		}
 		if r := Parse(out); r.Subtype == SubtypeMaxBudget || r.Subtype == SubtypeMaxTurns {
@@ -156,12 +160,36 @@ func (c Command) wait(ctx context.Context) error {
 // JSON 객체(출력 전체나 한 줄)는 "is_error": true일 때 subtype과 errors의 글에만 맞춘다. 답 글(result)은 에이전트가 쓴 글이라 보지 않는다.
 // JSON이 아닌 줄(표준 오류 등)은 줄 전체에 맞춘다.
 func transientLine(out string, patterns []*regexp.Regexp) string {
+	return matchLine(out, patterns, errorText)
+}
+
+// limitLine은 실패한 명령의 출력에서 한도 패턴에 맞는 첫 글이다. 없으면 빈 값이다.
+// transientLine과 같되 JSON 오류 결과에서는 CLI가 채우는 api_error와 api_error_type도 본다.
+// 5시간 한도에 걸린 claude -p의 출력은 subtype이 success이고 errors가 없어 한도 신호가 이 두 필드에만 있다.
+func limitLine(out string, patterns []*regexp.Regexp) string {
+	return matchLine(out, patterns, func(fields map[string]json.RawMessage) string {
+		text := errorText(fields)
+		if text == "" {
+			return ""
+		}
+		for _, key := range []string{"api_error", "api_error_type"} {
+			var v string
+			if json.Unmarshal(fields[key], &v) == nil && v != "" {
+				text += "\n" + v
+			}
+		}
+		return text
+	})
+}
+
+// matchLine은 출력에서 패턴에 맞는 첫 글이다. JSON 객체(출력 전체나 한 줄)는 text가 고른 글에만, 그 밖의 줄은 줄 전체에 맞춘다.
+func matchLine(out string, patterns []*regexp.Regexp, text func(map[string]json.RawMessage) string) string {
 	if fields, ok := jsonObject(out); ok {
-		return firstMatch(errorText(fields), patterns)
+		return firstMatch(text(fields), patterns)
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if fields, ok := jsonObject(line); ok {
-			line = errorText(fields)
+			line = text(fields)
 		}
 		if m := firstMatch(line, patterns); m != "" {
 			return m
