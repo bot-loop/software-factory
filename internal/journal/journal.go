@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS runs (
 	attempts   INTEGER NOT NULL DEFAULT 0,
 	url        TEXT    NOT NULL DEFAULT '',
 	detail     TEXT    NOT NULL DEFAULT '',
-	bug        INTEGER NOT NULL DEFAULT 0
+	bug        INTEGER NOT NULL DEFAULT 0,
+	settled    TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS steps (
 	id         INTEGER PRIMARY KEY,
@@ -73,8 +74,10 @@ func Open(path string) (*Journal, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
 	}
-	if err := addColumn(db, "runs", "bug", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
+	for column, decl := range map[string]string{"bug": "INTEGER NOT NULL DEFAULT 0", "settled": "TEXT NOT NULL DEFAULT ''"} {
+		if err := addColumn(db, "runs", column, decl); err != nil {
+			return nil, errors.Join(fmt.Errorf("저널 %s 준비: %w", path, err), db.Close())
+		}
 	}
 	return &Journal{db: db}, nil
 }
@@ -162,6 +165,30 @@ func (j *Journal) Unfinished() ([]Run, error) {
 	return out, rows.Err()
 }
 
+// Unsettled는 검토 요청을 올렸고 그 결말을 아직 적지 않은 일감의 ID다.
+func (j *Journal) Unsettled() ([]string, error) {
+	rows, err := j.db.Query(`SELECT DISTINCT task_id FROM runs WHERE outcome = ? AND settled = '' ORDER BY task_id`, core.OutcomePublished)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// Settle은 그 일감의 검토 요청이 어떻게 끝났는지 적는다. 재작업으로 여러 번 올린 실행은 같은 검토 요청이라 함께 적는다.
+func (j *Journal) Settle(taskID, result string) error {
+	_, err := j.db.Exec(`UPDATE runs SET settled = ? WHERE task_id = ? AND outcome = ? AND settled = ''`, result, taskID, core.OutcomePublished)
+	return err
+}
+
 // Done은 이 실행에서 그 단계가 성공한 적이 있는지와 마지막 성공 기록을 돌려준다.
 func (j *Journal) Done(run int64, name string) (Step, bool, error) {
 	var s Step
@@ -200,15 +227,17 @@ type KindStat struct {
 
 // Stats는 닫힌 실행의 집계다.
 type Stats struct {
-	Outcomes       []OutcomeStat
-	Published      int // 올라간 실행
-	FirstTry       int // 그중 첫 시도에 올라간 것
-	Bugs, Others   KindStat
-	Unfinished     int
-	VerifyPassed   int
-	VerifyTotal    int
-	ReviewApproved int
-	ReviewTotal    int
+	Outcomes     []OutcomeStat
+	Published    int // 올라간 실행
+	FirstTry     int // 그중 첫 시도에 올라간 것
+	Bugs, Others KindStat
+	// 검토 요청의 결말. 일감마다 마지막으로 올린 실행으로 센다.
+	Merged, ClosedUnmerged, InReview int
+	Unfinished                       int
+	VerifyPassed                     int
+	VerifyTotal                      int
+	ReviewApproved                   int
+	ReviewTotal                      int
 }
 
 // Stats는 지금까지의 실행을 집계한다.
@@ -236,6 +265,13 @@ func (j *Journal) Stats() (Stats, error) {
 	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ?`, core.OutcomePublished).
 		Scan(&s.Published, &s.FirstTry); err != nil {
 		return s, err
+	}
+	for result, n := range map[string]*int{core.ReviewMerged: &s.Merged, core.ReviewClosed: &s.ClosedUnmerged, "": &s.InReview} {
+		err := j.db.QueryRow(`SELECT COUNT(*) FROM runs r WHERE outcome = ?1 AND settled = ?2
+			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`, core.OutcomePublished, result).Scan(n)
+		if err != nil {
+			return s, err
+		}
 	}
 	for bug, kind := range map[bool]*KindStat{true: &s.Bugs, false: &s.Others} {
 		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ?`, core.OutcomePublished, bug).

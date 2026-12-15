@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"software-factory/internal/github"
+	"software-factory/internal/journal"
 )
 
 // 그대로 build를 통과하는 설정이다. 각 테스트는 여기서 sandbox 부분만 바꿔 쓴다.
@@ -168,5 +169,19 @@ func TestBuild(t *testing.T) {
 				t.Errorf("오류 = %q, %q가 들어 있어야 합니다", err, c.wantErr)
 			}
 		})
+	}
+}
+
+// 결과물 창구가 검토 요청의 결말을 알 수 없으면 병합률을 보이지 않는다.
+func TestPrintStats_MergeRateOnlyWhenKnown(t *testing.T) {
+	s := journal.Stats{Published: 4, FirstTry: 3, Merged: 2, ClosedUnmerged: 1, InReview: 1}
+	var known, unknown strings.Builder
+	printStats(&known, s, true)
+	printStats(&unknown, s, false)
+	if !strings.Contains(known.String(), "검토 요청: 병합 2, 병합 없이 닫힘 1, 검토 중 1\n병합률: 2/3 (67%)") {
+		t.Errorf("출력:\n%s", known.String())
+	}
+	if strings.Contains(unknown.String(), "병합") || !strings.Contains(unknown.String(), "첫 시도에 올라감: 3/4 (75%)") {
+		t.Errorf("출력:\n%s", unknown.String())
 	}
 }

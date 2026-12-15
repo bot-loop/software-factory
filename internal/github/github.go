@@ -393,8 +393,27 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 }
 
 type pull struct {
-	Number  int    `json:"number"`
-	HTMLURL string `json:"html_url"`
+	Number   int        `json:"number"`
+	HTMLURL  string     `json:"html_url"`
+	State    string     `json:"state"`
+	MergedAt *time.Time `json:"merged_at"`
+}
+
+// Settled는 그 브랜치로 연 가장 최근 PR이 병합됐는지, 병합 없이 닫혔는지다.
+func (p Publisher) Settled(ctx context.Context, branch string) (string, error) {
+	var pulls []pull
+	q := url.Values{"state": {"all"}, "head": {p.Client.Owner + ":" + branch}, "sort": {"created"}, "direction": {"desc"}, "per_page": {"1"}}
+	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &pulls); err != nil || len(pulls) == 0 {
+		return "", err
+	}
+	switch {
+	case pulls[0].MergedAt != nil:
+		return core.ReviewMerged, nil
+	case pulls[0].State == "closed":
+		return core.ReviewClosed, nil
+	default:
+		return "", nil
+	}
 }
 
 // Open은 PR을 열고 주소를 돌려준다. 같은 브랜치의 열린 PR이 이미 있으면 그 PR을 쓴다.

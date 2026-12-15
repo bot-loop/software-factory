@@ -251,3 +251,21 @@ func TestPublisher_CommentReviewStartingWithReworkCounts(t *testing.T) {
 		t.Fatalf("지적 = %+v, 오류 = %v", got, err)
 	}
 }
+
+func TestPublisher_Settled(t *testing.T) {
+	for body, want := range map[string]string{
+		`[]`: "",
+		`[{"number":5,"state":"open","merged_at":null}]`:                     "",
+		`[{"number":5,"state":"closed","merged_at":null}]`:                   core.ReviewClosed,
+		`[{"number":5,"state":"closed","merged_at":"2026-12-09T01:00:00Z"}]`: core.ReviewMerged,
+	} {
+		f := &fakeAPI{t: t, responses: map[string]string{"GET /pulls": body}}
+		got, err := Publisher{Client: f.client()}.Settled(context.Background(), "factory/7")
+		if err != nil || got != want {
+			t.Errorf("%s: 결말 = %q, 오류 = %v", body, got, err)
+		}
+		if !f.called("GET /pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all") {
+			t.Errorf("호출 = %v", f.calls)
+		}
+	}
+}
