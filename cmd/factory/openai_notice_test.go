@@ -51,7 +51,7 @@ func TestHostOpenAIKeyNotice(t *testing.T) {
 
 // doctor 출력에 OpenAI 키 알림 줄이 붙고, 알림은 실패로 세지 않는다.
 func TestDoctor_HostOpenAIKeyNotice(t *testing.T) {
-	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest+"reviewer:\n  command: [\"codex\", \"exec\", \"--json\", \"-\"]\n"))
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n"+validRest+"reviewer:\n  command: [\"codex\", \"exec\", \"--json\", \"--skip-git-repo-check\", \"-\"]\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
