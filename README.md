@@ -317,12 +317,13 @@ agent:
 
 ```yaml
 second_reviewer:
-  command: ["codex", "exec", "--json", "--ephemeral", "-s", "read-only", "-c", "forced_login_method=\"chatgpt\"", "-"]
+  command: ["codex", "exec", "--json", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-c", "forced_login_method=\"chatgpt\"", "-"]
 ```
 
 - `codex exec`는 인자가 `-`면 프롬프트를 표준 입력에서 읽는다. `--json`이면 표준 출력이 이벤트 줄(JSONL)이 된다. 팩토리는 마지막 `item.completed`의 `agent_message` 글을 답으로 읽고 `turn.completed`의 개수를 턴 수로 센다. 리뷰 판정 JSON은 이 답 글에서 찾는다.
 - Codex는 비용을 내지 않아 저널의 비용은 0이다. 토큰 수는 남기지 않는다.
 - 구현 에이전트로 쓸 때는 `-s workspace-write`로 작업 폴더에 쓰게 한다.
+- `--skip-git-repo-check`가 필요하다. 리뷰는 Git 저장소가 아닌 빈 폴더에서 돌고, codex는 신뢰하지 않은 폴더에서 이 옵션 없이 「Not inside a trusted directory and --skip-git-repo-check was not specified.」로 끝난다(첫 실제 실행 #141에서 확인). 읽기 전용 샌드박스라 쓰기 권한은 늘지 않는다.
 - `OPENAI_API_KEY`, `CODEX_API_KEY`는 비밀값이다. 가림과 올릴 내용 검사에 쓰고, 격리 없는 방식의 준비·검증 단계에서 지운다. 에이전트 단계에는 넘긴다.
 - `agent.auth: subscription`이면 이 둘과 `OPENAI_BASE_URL`도 모든 단계에서 지운다. `run`·`poll`·`doctor`는 codex 명령마다 `codex login status`를 에이전트 단계 환경으로 돌려 `Logged in using ChatGPT` 줄이 없으면 멈춘다(`doctor`는 「ChatGPT 로그인」 줄). API 키 로그인의 출력에는 키 일부가 있어 오류에 넣지 않는다.
 - Docker 방식에서 `agent.auth: subscription`이면 codex를 쓸 수 없다. 컨테이너는 이 컴퓨터의 ChatGPT 로그인(`~/.codex/auth.json`이나 키체인)을 읽지 못한다.
