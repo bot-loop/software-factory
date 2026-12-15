@@ -129,9 +129,11 @@ func TestRun_RequireTestsOffByDefault(t *testing.T) {
 }
 
 // 지운 테스트 파일은 바뀐 테스트 파일로 세지 않는다. 관계없는 테스트를 지우기만 해서는 관문을 지나지 못한다.
+// 일감이 테스트 삭제를 허용해 삭제 판정을 건너뛴 경우에도 그렇다.
 func TestRun_RequireTestsIgnoresDeletedTests(t *testing.T) {
 	t.Parallel()
 	d, f := setup(t, ready("T-1"))
+	f.tracker.tasks["T-1"].Body += "\n- 테스트 삭제 허용\n"
 	db := costJournal(t, &d)
 	if err := os.MkdirAll(filepath.Join(f.origin, "other"), 0o755); err != nil {
 		t.Fatal(err)
