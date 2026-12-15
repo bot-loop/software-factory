@@ -298,6 +298,7 @@ func TestDigestMessage(t *testing.T) {
 		Handed:    []journal.Entry{{TaskID: "T-3", Title: "막힌 일", Outcome: "escalated"}},
 		Waiting:   []journal.Entry{{TaskID: "T-1", Title: "오래된 요청", URL: "https://example.com/pr/1", Ended: now.Add(-5*24*time.Hour - time.Hour)}},
 		Merged:    []journal.Entry{{TaskID: "T-0", Title: "끝난 일", URL: "https://example.com/pr/0"}},
+		Closed:    []journal.Entry{{TaskID: "T-4", Title: "버린 일", URL: "https://example.com/pr/4"}},
 	}
 	msg, ok := digestMessage(since, now, []projectDigest{
 		{name: "app-a", digest: news, settles: true},
@@ -307,7 +308,7 @@ func TestDigestMessage(t *testing.T) {
 	})
 	want := `[요약] 2026-12-02 09:00 이후 (프로젝트 4개)
 
-app-a: 올라감 1, 사람에게 넘어감 1, 검토 대기 1, 병합 1
+app-a: 올라감 1, 사람에게 넘어감 1, 검토 대기 1, 병합 1, 닫힘 1
 app-b: 읽지 못함 (저널을 열지 못함)
 app-d: 올라감 1, 사람에게 넘어감 1
 
@@ -320,6 +321,8 @@ app-d: 올라감 1, 사람에게 넘어감 1
 - T-1 오래된 요청 5일째 https://example.com/pr/1
 병합
 - T-0 끝난 일 https://example.com/pr/0
+닫힘
+- T-4 버린 일 https://example.com/pr/4
 
 == app-d
 올라감
@@ -330,8 +333,8 @@ app-d: 올라감 1, 사람에게 넘어감 1
 		t.Errorf("ok = %v, 글:\n%s", ok, msg)
 	}
 
-	// 결말을 모르는 창구의 검토 대기만 있으면 소식이 없는 것이다.
-	quiet := []projectDigest{{name: "app-c", settles: true}, {name: "app-d", digest: journal.Digest{Waiting: news.Waiting}}}
+	// 결말을 모르는 창구의 검토 대기, 병합, 닫힘만 있으면 소식이 없는 것이다.
+	quiet := []projectDigest{{name: "app-c", settles: true}, {name: "app-d", digest: journal.Digest{Waiting: news.Waiting, Merged: news.Merged, Closed: news.Closed}}}
 	if msg, ok := digestMessage(since, now, quiet); ok {
 		t.Errorf("소식이 없는데 글을 만들었습니다:\n%s", msg)
 	}
@@ -379,9 +382,10 @@ func TestDigest(t *testing.T) {
 	}
 	dir := t.TempDir()
 	seedProject(t, dir, "app-a", github, func(j *journal.Journal) {
+		published(j, "T-0", now.AddDate(0, 0, -15))
 		published(j, "T-1", now.AddDate(0, 0, -20))
 		published(j, "T-2", now.AddDate(0, 0, -1))
-		if err := j.Settle("T-1", "merged", now.AddDate(0, 0, -2)); err != nil {
+		if err := errors.Join(j.Settle("T-0", "closed", now.AddDate(0, 0, -1)), j.Settle("T-1", "merged", now.AddDate(0, 0, -2))); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -420,10 +424,11 @@ func TestDigest(t *testing.T) {
 	}
 	got := sent()
 	for _, want := range []string{
-		"app-a: 올라감 1, 사람에게 넘어감 0, 검토 대기 1, 병합 1",
+		"app-a: 올라감 1, 사람에게 넘어감 0, 검토 대기 1, 병합 1, 닫힘 1",
 		"올라감\n- T-2 T-2 제목 cr://T-2",
 		"검토 대기\n- T-2 T-2 제목 0일째 cr://T-2",
 		"병합\n- T-1 T-1 제목 cr://T-1",
+		"닫힘\n- T-0 T-0 제목 cr://T-0",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("보낸 글에 %q가 없습니다:\n%s", want, got)

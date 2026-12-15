@@ -211,14 +211,16 @@ type Digest struct {
 	Handed    []Entry // since나 그 뒤에 시작한 마지막 실행이 사람이 봐야 하는 결과로 끝난 일감
 	Waiting   []Entry // 올린 뒤 결말이 나지 않은 일감. 기간과 상관없이 지금 기다리는 것 전부다
 	Merged    []Entry // since나 그 뒤에 병합이 확인된 일감
+	Closed    []Entry // since나 그 뒤에 병합 없이 닫힌 것이 확인된 일감. 닫힌 뒤 다시 올린 일감은 Waiting에 나온다
 }
 
 // Digest는 since 뒤의 소식을 읽는다.
 // 사람이 봐야 하는 결과는 일감이 in_progress로 남는 네 가지(escalated, blocked, failed, no_change)다.
 // 그 뒤에 같은 일감의 실행이 다시 열렸으면 넘어간 것으로 세지 않는다.
-// 병합은 확인한 때로 고른다. 그때를 적기 전의 저널에서 병합된 것은 나오지 않는다.
+// 병합과 닫힘은 확인한 때로 고른다. 그때를 적기 전의 저널에서 결말이 난 것은 나오지 않는다.
 func (j *Journal) Digest(since time.Time) (Digest, error) {
 	const lastPublished = `id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`
+	const settledSince = `outcome = ?1 AND settled = ?2 AND settled_at >= ?3 AND ` + lastPublished
 	var d Digest
 	from := since.UnixMilli()
 	for _, q := range []struct {
@@ -231,7 +233,8 @@ func (j *Journal) Digest(since time.Time) (Digest, error) {
 			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome != ?6)`,
 			[]any{core.OutcomeEscalated, core.OutcomeBlocked, core.OutcomeFailed, core.OutcomeNoChange, from, core.OutcomeInterrupted}},
 		{&d.Waiting, `outcome = ?1 AND settled = '' AND ` + lastPublished, []any{core.OutcomePublished}},
-		{&d.Merged, `outcome = ?1 AND settled = ?2 AND settled_at >= ?3 AND ` + lastPublished, []any{core.OutcomePublished, core.ReviewMerged, from}},
+		{&d.Merged, settledSince, []any{core.OutcomePublished, core.ReviewMerged, from}},
+		{&d.Closed, settledSince, []any{core.OutcomePublished, core.ReviewClosed, from}},
 	} {
 		rows, err := j.db.Query(`SELECT task_id, title, outcome, url, ended_at FROM runs r WHERE `+q.where+` ORDER BY id`, q.args...)
 		if err != nil {
