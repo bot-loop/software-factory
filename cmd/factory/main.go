@@ -96,6 +96,8 @@ type config struct {
 		TransientPatterns []string `yaml:"transient_patterns"`
 		// 참이면 에이전트가 완료 조건만으로 정할 수 없는 선택을 FACTORY_QUESTION으로 묻고 멈출 수 있다
 		AskQuestions bool `yaml:"ask_questions"`
+		// subscription이면 claude 명령이 Claude 구독(로그인이나 setup-token 토큰)으로만 인증하게 한다. 비우면 셸의 인증을 그대로 쓴다
+		Auth string `yaml:"auth"`
 	} `yaml:"agent"`
 	Reviewer struct {
 		Command []string `yaml:"command"`
@@ -151,7 +153,16 @@ const (
 	// Claude Code의 인증 환경변수. claude -p는 API 키가 있으면 구독 토큰을 쓰지 않는다.
 	apiKeyEnv     = "ANTHROPIC_API_KEY"
 	oauthTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
+	// agent.auth의 값. claude가 구독으로만 인증하게 한다.
+	subscriptionAuth = "subscription"
 )
+
+// claudeRouteEnvs는 claude가 구독 로그인과 구독 토큰을 두고 다른 인증이나 다른 주소로 요청을 보내게 하는 환경변수다.
+// 인증 우선순위는 https://code.claude.com/docs/en/authentication 「Authentication precedence」.
+var claudeRouteEnvs = []string{
+	apiKeyEnv, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
+	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+}
 
 // 이보다 짧은 비밀값은 비밀값 검사와 가림에서 뺀다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
 const minSecretBytes = 8
@@ -353,6 +364,16 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		d.MaxDuration = defaultMaxDuration
 	}
 
+	switch cfg.Agent.Auth {
+	case "", subscriptionAuth:
+	default:
+		return d, fmt.Errorf("agent.auth %q를 모릅니다 (비우거나 %s)", cfg.Agent.Auth, subscriptionAuth)
+	}
+	subscription := cfg.Agent.Auth == subscriptionAuth
+	if subscription && len(claudeCommands(cfg)) == 0 {
+		return d, errors.New("agent.auth subscription은 에이전트나 리뷰어 명령이 claude일 때만 씁니다 (claude 명령이 없습니다)")
+	}
+
 	switch cfg.Sandbox.Kind {
 	case "docker":
 		if cfg.Sandbox.Image == "" {
@@ -369,6 +390,16 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if slices.Contains(cfg.Sandbox.AgentEnv, apiKeyEnv) && slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
 			return d, fmt.Errorf("sandbox.agent_env에 %s와 %s을 함께 넣을 수 없습니다 (claude -p는 API 키가 있으면 구독 토큰을 두고 API 키로 과금합니다)", apiKeyEnv, oauthTokenEnv)
 		}
+		if subscription {
+			for _, name := range claudeRouteEnvs {
+				if slices.Contains(cfg.Sandbox.AgentEnv, name) {
+					return d, fmt.Errorf("agent.auth가 subscription이면 sandbox.agent_env에 %s를 넣을 수 없습니다 (claude가 구독을 두고 다른 인증이나 주소를 씁니다)", name)
+				}
+			}
+			if !slices.Contains(cfg.Sandbox.AgentEnv, oauthTokenEnv) {
+				return d, fmt.Errorf("agent.auth가 subscription이고 sandbox.kind가 docker면 sandbox.agent_env에 %s가 있어야 합니다 (컨테이너는 이 컴퓨터의 로그인을 읽지 못합니다)", oauthTokenEnv)
+			}
+		}
 		d.Runner = runner.Docker{
 			Logf:   d.Logf,
 			Owner:  fmt.Sprintf("%x", sha256.Sum256([]byte(stateDir(cfg, root))))[:16],
@@ -382,7 +413,13 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
 		// 비밀값 이름(agent_env는 여기서 늘 비어 있다)을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다(runner.Host).
-		d.Runner = runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
+		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv}}
+		if subscription {
+			// 구독으로 가지 않게 하는 이름은 비밀값이 아니어도 모든 단계에서 지운다. 설정 파일의 apiKeyHelper는 여기서 못 막아 run·poll이 claude auth status로 본다.
+			host.Drop = append(host.Drop, claudeRouteEnvs...)
+			host.AgentKeep = []string{oauthTokenEnv}
+		}
+		d.Runner = host
 	default:
 		return d, fmt.Errorf("sandbox.kind %q를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다", cfg.Sandbox.Kind)
 	}
@@ -799,6 +836,11 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 			if err := box.Sweep(ctx); err != nil {
 				return err
 			}
+		}
+	}
+	if (cmd == "run" || cmd == "poll") && hostSubscription(cfg) {
+		if err := subscriptionLogin(ctx, deps.Runner, dir, claudeCommands(cfg)); err != nil {
+			return fmt.Errorf("agent.auth subscription: %w", err)
 		}
 	}
 

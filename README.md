@@ -271,17 +271,37 @@ agent:
 - `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않는다. cron처럼 셸 설정을 읽지 않는 곳에서 돌리기 전에 `doctor`로 본다.
 - 구독 인증은 구매자 본인의 사용이 전제다. 다른 사람의 요청을 대신 보내는 용도에는 API 키를 쓴다.
 
-격리 없는 방식(`sandbox: {kind: host}`)에서는 이 컴퓨터에 로그인된 Claude Code가 그대로 쓰인다. 이때 `factory`를 돌리는 셸에 `ANTHROPIC_API_KEY`가 있으면 `claude -p`는 로그인된 구독을 두고 그 키로 과금한다. 에이전트나 리뷰어 명령이 `claude`면 `doctor`가 알린다. 키로 돌리려는 것일 수도 있어서 실패로 세지는 않는다.
+격리 없는 방식(`sandbox: {kind: host}`)에서는 이 컴퓨터에 로그인된 Claude Code가 그대로 쓰인다. 다만 셸에 `ANTHROPIC_API_KEY` 같은 다른 인증이 있으면 `claude -p`는 로그인된 구독을 두고 그쪽을 쓴다. API 요금 없이 구독으로만 돌리려면 `agent.auth: subscription`을 적는다(`examples/personal/`의 예시가 이렇게 한다).
+
+```yaml
+sandbox: {kind: host}
+agent:
+  command: ["claude", "-p", "--permission-mode", "dontAsk", "--allowedTools", "Read,Edit,Write,Glob,Grep"]
+  auth: subscription
+```
+
+- 모든 단계에서 `claude`가 구독을 두고 다른 인증이나 주소로 가게 하는 환경변수를 지운다: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`. 에이전트·리뷰어 단계에는 구독 토큰 `CLAUDE_CODE_OAUTH_TOKEN`만 남긴다.
+- 설정 파일의 `apiKeyHelper`나 `/login`이 저장한 API 키는 환경변수로 막을 수 없다. 그래서 `run`과 `poll`은 일감을 받기 전에 `claude` 명령마다 `claude auth status`를 에이전트 단계 환경으로 돌린다. `authMethod`가 `claude.ai`(로그인)나 `oauth_token`(setup-token 토큰)이 아니면 멈춘다. 오류에는 인증 방식 이름만 적고 계정 같은 출력은 적지 않는다.
+- `doctor`도 같은 확인을 한 줄로 보고한다. 이때 API 키 알림은 붙지 않는다(키가 넘어가지 않는다).
+- Docker 방식에서는 `agent_env`에 `CLAUDE_CODE_OAUTH_TOKEN`이 있어야 하고 위 이름이 있으면 설정 오류다. 컨테이너는 이 컴퓨터의 키체인을 읽지 못한다.
+- 에이전트·리뷰어 명령 가운데 `claude`가 없으면 설정 오류다.
+- 인증 우선순위와 `claude auth status`는 Claude Code 문서(https://code.claude.com/docs/en/authentication, https://code.claude.com/docs/en/cli-reference, 2026-12-15)에서 확인했고 실제 `claude`로는 돌려 보지 않았다.
 
 ```
 통과	명령 claude
-알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)
+통과	Claude 구독 로그인
+```
+
+`agent.auth`를 적지 않으면 셸의 인증을 그대로 쓴다. 이때 셸에 `ANTHROPIC_API_KEY`가 있고 에이전트나 리뷰어 명령이 `claude`면 `doctor`가 알린다. 키로 돌리려는 것일 수도 있어서 실패로 세지는 않는다.
+
+```
+알림	환경변수 ANTHROPIC_API_KEY	값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌리거나 agent.auth: subscription을 적습니다)
 ```
 
 격리 없는 방식도 명령에 넘기는 환경변수에서 팩토리가 아는 비밀값 이름을 지운다. 이름이 같으면(대소문자 구분) 값의 길이와 상관없이 지우고, 그 밖의 환경변수(`PATH`, `HOME`, `GOCACHE` 등)는 그대로 넘긴다. Docker 방식은 반대로 넘길 이름만 적는 허용 목록이다(검증 단계는 환경변수 없음, 에이전트는 `agent_env`만).
 
 - 준비·검증 단계: `GITHUB_TOKEN`, gh CLI가 읽는 `GH_TOKEN`·`GH_ENTERPRISE_TOKEN`·`GITHUB_ENTERPRISE_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름을 지운다. 가림과 올릴 내용 검사에 쓰는 비밀값 이름과 같은 목록이다.
-- 에이전트·리뷰어 단계: 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘긴다.
+- 에이전트·리뷰어 단계: 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘긴다. `agent.auth: subscription`이면 `CLAUDE_CODE_OAUTH_TOKEN`만 넘긴다.
 - git push는 팩토리 프로세스가 직접 하므로 `GITHUB_TOKEN`은 셸에 그대로 둔다.
 
 이름 지우기는 테스트가 환경변수를 찍거나 로그에 남기는 식으로 실수로 새는 경우를 줄이는 장치이고, 같은 사용자의 비밀값을 막지는 못한다. 에이전트와 검증 명령은 이 컴퓨터 사용자 권한으로 돌아서 다음을 읽을 수 있다.
@@ -293,10 +313,10 @@ agent:
 
 #### 격리 없는 방식에서 토큰을 환경변수로 주기
 
-cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 그래서 `examples/personal/`의 예시는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.
+cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없다. 못 읽으면 `agent.auth: subscription`의 확인이 「로그인돼 있지 않습니다」로 `poll`을 멈춘다. 그때는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 준다.
 
-- 토큰은 `claude setup-token`으로 받아 저장소 밖의 권한 600 파일(`~/.config/factory/claude-oauth-token`)에 둔다.
-- `examples/personal/poll.sh`가 그 파일을 읽어 토큰을 넘기고 `GITHUB_TOKEN`은 `gh auth token -u <계정>`에서 받는다(gh에 계정이 여럿이면 계정을 적지 않은 명령은 활성 계정의 토큰을 낸다). `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끄고, `ANTHROPIC_API_KEY`는 지운다.
+- 토큰은 `claude setup-token`으로 받아 저장소 밖의 권한 600 파일(`~/.config/factory/claude-oauth-token`)에 둔다. 파일이 없으면 `examples/personal/poll.sh`는 토큰 없이 이 컴퓨터의 로그인을 쓴다.
+- `examples/personal/poll.sh`가 그 파일이 있으면 읽어 토큰을 넘기고 `GITHUB_TOKEN`은 `gh auth token -u <계정>`에서 받는다(gh에 계정이 여럿이면 계정을 적지 않은 명령은 활성 계정의 토큰을 낸다). `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끄고, `ANTHROPIC_API_KEY`는 지운다.
 - cron은 `examples/personal/crontab`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부른다. 토큰 값은 crontab과 plist 어디에도 적지 않는다.
 - 명령에 `--bare`를 함께 쓰면 `claude`가 `CLAUDE_CODE_OAUTH_TOKEN`을 읽지 않는다.
 - 에이전트 명령은 `--permission-mode dontAsk --allowedTools <목록>`이다. `dontAsk`는 목록에 없는 도구 호출을 묻지 않고 거부하고 실행은 계속한다. 목록에는 파일 읽기·편집 도구와 검증 명령(`Bash(go test:*)` 등)만 둔다. `acceptEdits`는 셸 명령을 허용하지 않아 에이전트가 테스트를 돌리지 못하고, `bypassPermissions`는 격리가 없는 방식에서 범위가 너무 넓다. 리뷰어는 `Read,Glob,Grep`만 쓴다.

@@ -60,16 +60,12 @@ func targetConfig(ctx context.Context, cfg config, stateDir string) (err error) 
 // hostAPIKeyNotice는 격리 없는 방식에서 claude가 로그인된 구독을 두고 API 키로 과금하게 되는 환경이면 알릴 글을 돌려준다.
 // 격리 없는 방식은 이 프로세스의 환경변수를 그대로 넘기고, claude -p는 API 키가 있으면 항상 그 키를 쓴다.
 // 환경변수는 있는지만 본다. 값은 글에 넣지 않는다.
+// agent.auth가 subscription이면 키가 claude에 넘어가지 않으므로 알리지 않는다.
 func hostAPIKeyNotice(cfg config) string {
-	if cfg.Sandbox.Kind != "host" || os.Getenv(apiKeyEnv) == "" {
+	if cfg.Sandbox.Kind != "host" || cfg.Agent.Auth == subscriptionAuth || os.Getenv(apiKeyEnv) == "" || len(claudeCommands(cfg)) == 0 {
 		return ""
 	}
-	for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
-		if len(argv) > 0 && filepath.Base(argv[0]) == "claude" {
-			return fmt.Sprintf("알림\t환경변수 %s\t값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌립니다)", apiKeyEnv)
-		}
-	}
-	return ""
+	return fmt.Sprintf("알림\t환경변수 %s\t값이 있습니다. claude는 이 컴퓨터에 로그인된 구독을 두고 이 키로 과금합니다 (구독으로 돌리려면 이 변수를 지운 셸에서 돌리거나 agent.auth: subscription을 적습니다)", apiKeyEnv)
 }
 
 // hostAccessNotice는 host 방식이면 같은 사용자의 비밀값을 막지 못한다는 알림 글을 돌려준다.
@@ -133,6 +129,10 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 			seen[argv[0]] = true
 			report("명령 "+argv[0], hasCommand(ctx, deps.Runner, stateDir, argv[0]))
 		}
+	}
+
+	if canRun && hostSubscription(cfg) {
+		report("Claude 구독 로그인", subscriptionLogin(ctx, deps.Runner, stateDir, claudeCommands(cfg)))
 	}
 
 	for _, notice := range []string{hostAccessNotice(cfg), hostAPIKeyNotice(cfg)} {
