@@ -429,7 +429,7 @@ func TestPoll_RecordsHowReviewsEnded(t *testing.T) {
 	if _, err := Poll(context.Background(), d, 0); err != nil {
 		t.Fatal(err)
 	}
-	st, err := d.Journal.Stats()
+	st, err := d.Journal.Stats(time.Time{})
 	if err != nil || st.Merged != 1 || st.ClosedUnmerged != 1 || st.InReview != 1 {
 		t.Errorf("집계 = %+v, 오류 = %v", st, err)
 	}

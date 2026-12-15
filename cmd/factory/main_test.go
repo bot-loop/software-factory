@@ -202,3 +202,72 @@ func TestPrintStats_MergeRateOnlyWhenKnown(t *testing.T) {
 		t.Errorf("출력:\n%s", unknown.String())
 	}
 }
+
+func TestParseSince(t *testing.T) {
+	now := time.Date(2026, 12, 9, 15, 30, 0, 0, time.FixedZone("KST", 9*60*60))
+	cases := []struct {
+		args []string
+		want time.Time
+	}{
+		{nil, time.Time{}},
+		{[]string{"-since", "7d"}, now.AddDate(0, 0, -7)},
+		{[]string{"-since=1d"}, now.AddDate(0, 0, -1)},
+		{[]string{"-since", "2026-12-01"}, time.Date(2026, 12, 1, 0, 0, 0, 0, now.Location())},
+	}
+	for _, c := range cases {
+		if got, err := parseSince("stats", c.args, now); err != nil || !got.Equal(c.want) {
+			t.Errorf("%v = %s, 기대 %s, 오류 = %v", c.args, got, c.want, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"-since", "0d"}, {"-since", "-3d"}, {"-since", "7"}, {"-since", "week"}, {"-since", "2026-13-01"},
+		{"-since"}, {"-until", "7d"}, {"7d"},
+	} {
+		if got, err := parseSince("stats", args, now); err == nil {
+			t.Errorf("%v를 받아들였습니다: %s", args, got)
+		}
+	}
+}
+
+// stats -since는 그 뒤에 시작한 실행만 세고 기간을 첫 줄에 적는다. -since가 없으면 출력이 전과 같다.
+func TestRunProject_StatsSince(t *testing.T) {
+	path := writeConfig(t, "sandbox:\n  kind: host\n"+validRest)
+	dir := filepath.Join(filepath.Dir(path), ".factory")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	j, err := journal.Open(filepath.Join(dir, "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for task, started := range map[string]time.Time{"T-1": now.AddDate(0, 0, -10), "T-2": now.Add(-time.Hour)} {
+		run, err := j.Start(task, task, false, started)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Finish(run, "published", 1, "", "", started.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var whole, week strings.Builder
+	if err := runProject(t.Context(), path, []string{"stats"}, &whole, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := runProject(t.Context(), path, []string{"stats", "-since", "7d"}, &week, ""); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(whole.String(), "기간") || !strings.Contains(whole.String(), "published\t2\t") {
+		t.Errorf("전체 출력:\n%s", whole.String())
+	}
+	if !strings.HasPrefix(week.String(), "기간: ") || !strings.Contains(week.String(), "published\t1\t") {
+		t.Errorf("7일 출력:\n%s", week.String())
+	}
+	if err := runProject(t.Context(), path, []string{"stats", "-since", "soon"}, &week, ""); err == nil {
+		t.Error("읽을 수 없는 -since를 받아들였습니다")
+	}
+}

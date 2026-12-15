@@ -69,6 +69,7 @@ factory run 42      # 일감 하나
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 검토를 오래 기다린 일감 알림 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율, 병합률(GitHub PR일 때)
+factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
 ```
 
@@ -122,6 +123,7 @@ projects/
 factory -C projects poll
 factory -C projects scout
 factory -C projects stats
+factory -C projects stats -since 7d   # 프로젝트마다 지난 7일의 집계
 factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍힌다
 ```
 
@@ -228,6 +230,9 @@ colima를 쓰면 `factory.yaml`을 홈 폴더 아래에 둔다. colima는 홈 �
 
 확인함 (2026-12-09, 의존성 선언이 바뀌면 준비 명령을 다시, 로컬 md 일감·격리 없이)
 - 실제 Go 모듈 레포(`setup: go mod download all`, `refresh_setup_on: [go.mod, go.sum]`)에서 에이전트가 `go.mod`에 `github.com/google/uuid`를 더하고 그것을 쓰는 코드를 올렸다. 준비 명령이 한 번 더 돌았고 검증(`go build`, `go run`)이 통과했다. 올라간 브랜치에는 에이전트가 손대지 않은 `go.sum`에 uuid 줄이 들어 있었다. 준비 명령을 `go mod download`로 두면 `go.sum`이 채워지지 않아 검증이 실패했다. Docker 격리로는 돌려 보지 않았다.
+
+확인함 (2026-12-09, 통계의 기간 조건, 로컬 md 일감·격리 없이)
+- 프로젝트 둘에 일감 넷을 `poll`로 돌린 뒤 한 실행의 시작 시각을 저널에서 10일 전으로 고침: `stats`는 올라간 실행 2건, `stats -since 7d`는 첫 줄에 기간을 적고 1건, `-C`와 날짜(`-since 2026-12-09`)로는 프로젝트마다 같은 기간으로 집계. `-since week`와 남는 인자는 오류로 끝남.
 
 못 함
 - 실제 Jira에 붙이는 것. Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험했다. GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있다.

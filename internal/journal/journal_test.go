@@ -2,6 +2,7 @@ package journal
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -62,7 +63,7 @@ func TestJournal_ResumePointAndStats(t *testing.T) {
 	if _, ok, err := j.Done(open, StepOpenCR); err != nil || ok {
 		t.Errorf("하지 않은 단계가 끝난 것으로 나옴: %v %v", ok, err)
 	}
-	st, err := j.Stats()
+	st, err := j.Stats(time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,7 @@ func TestOpen_AddsColumnsToOlderJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = j.Close() }()
-	st, err := j.Stats()
+	st, err := j.Stats(time.Time{})
 	if err != nil || st.FirstTry != 1 || st.Others != (KindStat{Runs: 1, Published: 1}) || st.Bugs.Runs != 0 {
 		t.Errorf("집계 = %+v, 오류 = %v", st, err)
 	}
@@ -153,5 +154,68 @@ func TestPendingReview_RemembersReminderAcrossOpen(t *testing.T) {
 	}
 	if _, ok, err := j.PendingReview("T-1"); err != nil || ok {
 		t.Errorf("병합된 검토 요청이 기다리는 것으로 나옴: %v %v", ok, err)
+	}
+}
+
+// 기간을 주면 그 뒤에 시작한 실행과 그 실행의 단계, 검토 요청의 결말만 센다.
+func TestStats_Since(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	since := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	runs := []struct {
+		task    string
+		started time.Time
+		outcome string // 비면 닫지 않는다
+		verify  bool
+	}{
+		{"T-1", since.Add(-time.Hour), "published", true},
+		{"T-2", since.Add(-time.Minute), "", true},
+		{"T-3", since, "published", true},
+		{"T-4", since.Add(time.Hour), "escalated", false},
+		{"T-5", since.Add(2 * time.Hour), "", true},
+	}
+	for _, r := range runs {
+		run, err := j.Start(r.task, r.task, r.task == "T-4", r.started)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Step(run, 1, StepVerify, r.verify, "", r.started, r.started.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if r.outcome == "" {
+			continue
+		}
+		if err := j.Finish(run, r.outcome, 1, "cr://"+r.task, "", r.started.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, task := range []string{"T-1", "T-3"} {
+		if err := j.Settle(task, "merged"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	st, err := j.Stats(since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Stats{
+		Outcomes: []OutcomeStat{
+			{Outcome: "escalated", Runs: 1, AvgAttempts: 1, AvgSeconds: 60},
+			{Outcome: "published", Runs: 1, AvgAttempts: 1, AvgSeconds: 60},
+		},
+		Published: 1, FirstTry: 1, Merged: 1, Unfinished: 1,
+		Bugs: KindStat{Runs: 1}, Others: KindStat{Runs: 1, Published: 1},
+		VerifyPassed: 2, VerifyTotal: 3,
+	}
+	if !reflect.DeepEqual(st, want) {
+		t.Errorf("기간 집계 = %+v\n기대 %+v", st, want)
+	}
+	all, err := j.Stats(time.Time{})
+	if err != nil || all.Published != 2 || all.Merged != 2 || all.Unfinished != 2 || all.VerifyTotal != 5 {
+		t.Errorf("전체 집계 = %+v, 오류 = %v", all, err)
 	}
 }

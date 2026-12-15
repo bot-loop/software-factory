@@ -277,11 +277,13 @@ type Stats struct {
 	ReviewTotal                      int
 }
 
-// Stats는 지금까지의 실행을 집계한다.
-func (j *Journal) Stats() (Stats, error) {
+// Stats는 since나 그 뒤에 시작한 실행을 집계한다. since가 zero면 저널 전체다.
+// 단계와 검토 요청의 결말도 그 실행들의 것만 센다. 결말이 언제 났는지는 보지 않는다.
+func (j *Journal) Stats(since time.Time) (Stats, error) {
 	var s Stats
+	from := since.UnixMilli()
 	rows, err := j.db.Query(`SELECT outcome, COUNT(*), AVG(attempts), AVG(ended_at - started_at) / 1000.0
-		FROM runs WHERE ended_at IS NOT NULL GROUP BY outcome ORDER BY COUNT(*) DESC, outcome`)
+		FROM runs WHERE ended_at IS NOT NULL AND started_at >= ? GROUP BY outcome ORDER BY COUNT(*) DESC, outcome`, from)
 	if err != nil {
 		return s, err
 	}
@@ -296,28 +298,29 @@ func (j *Journal) Stats() (Stats, error) {
 	if err := rows.Err(); err != nil {
 		return s, err
 	}
-	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL`).Scan(&s.Unfinished); err != nil {
+	if err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE ended_at IS NULL AND started_at >= ?`, from).Scan(&s.Unfinished); err != nil {
 		return s, err
 	}
-	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ?`, core.OutcomePublished).
+	if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(attempts = 1), 0) FROM runs WHERE outcome = ? AND started_at >= ?`, core.OutcomePublished, from).
 		Scan(&s.Published, &s.FirstTry); err != nil {
 		return s, err
 	}
 	for result, n := range map[string]*int{core.ReviewMerged: &s.Merged, core.ReviewClosed: &s.ClosedUnmerged, "": &s.InReview} {
-		err := j.db.QueryRow(`SELECT COUNT(*) FROM runs r WHERE outcome = ?1 AND settled = ?2
-			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`, core.OutcomePublished, result).Scan(n)
+		err := j.db.QueryRow(`SELECT COUNT(*) FROM runs r WHERE outcome = ?1 AND settled = ?2 AND started_at >= ?3
+			AND id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)`, core.OutcomePublished, result, from).Scan(n)
 		if err != nil {
 			return s, err
 		}
 	}
 	for bug, kind := range map[bool]*KindStat{true: &s.Bugs, false: &s.Others} {
-		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ?`, core.OutcomePublished, bug).
-			Scan(&kind.Runs, &kind.Published); err != nil {
+		if err := j.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(outcome = ?), 0) FROM runs WHERE ended_at IS NOT NULL AND bug = ? AND started_at >= ?`,
+			core.OutcomePublished, bug, from).Scan(&kind.Runs, &kind.Published); err != nil {
 			return s, err
 		}
 	}
 	count := func(name string, passed, total *int) error {
-		return j.db.QueryRow(`SELECT COALESCE(SUM(ok), 0), COUNT(*) FROM steps WHERE name = ?`, name).Scan(passed, total)
+		return j.db.QueryRow(`SELECT COALESCE(SUM(ok), 0), COUNT(*) FROM steps WHERE name = ?
+			AND run_id IN (SELECT id FROM runs WHERE started_at >= ?)`, name, from).Scan(passed, total)
 	}
 	if err := count(StepVerify, &s.VerifyPassed, &s.VerifyTotal); err != nil {
 		return s, err

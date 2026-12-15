@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -360,13 +362,39 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 	}
 }
 
+// parseSince는 명령 뒤의 -since를 읽는다. "7d"는 now에서 7일 전이고 "2026-12-01"은 그날 0시(now의 시간대)다.
+// -since가 없으면 zero를 돌려준다.
+func parseSince(cmd string, args []string, now time.Time) (time.Time, error) {
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard) // 오류는 돌려주는 값으로 알린다
+	value := fs.String("since", "", "")
+	if err := fs.Parse(args); err != nil {
+		return time.Time{}, fmt.Errorf("%s: %w", cmd, err)
+	}
+	if fs.NArg() > 0 {
+		return time.Time{}, fmt.Errorf("%s에 모르는 인자 %q가 있습니다", cmd, fs.Arg(0))
+	}
+	if *value == "" {
+		return time.Time{}, nil
+	}
+	if days, ok := strings.CutSuffix(*value, "d"); ok {
+		if n, err := strconv.Atoi(days); err == nil && n > 0 {
+			return now.AddDate(0, 0, -n), nil
+		}
+	}
+	if day, err := time.ParseInLocation(time.DateOnly, *value, now.Location()); err == nil {
+		return day, nil
+	}
+	return time.Time{}, fmt.Errorf("-since %q를 읽을 수 없습니다 (7d 같은 날수나 2026-12-01 같은 날짜)", *value)
+}
+
 const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
   init <레포 주소> [폴더]   레포를 살펴보고 프로젝트 설정과 대상 레포 설정의 초안을 만든다 (-c, -C와 무관)
   list        준비된 일감 목록 (읽기만)
   run <ID>    일감 하나 처리
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
-  stats       지금까지의 실행 집계 (읽기만)
+  stats [-since 7d|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령)을 확인 (읽기만)
 
 -C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
@@ -492,9 +520,16 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 		}
 		return nil
 	case "stats":
-		stats, err := j.Stats()
+		since, err := parseSince(cmd, args[1:], time.Now())
 		if err != nil {
 			return err
+		}
+		stats, err := j.Stats(since)
+		if err != nil {
+			return err
+		}
+		if !since.IsZero() {
+			say(out, "기간: %s 이후에 시작한 실행", since.Format("2006-01-02 15:04"))
 		}
 		_, settles := deps.Publisher.(core.Settler)
 		printStats(out, stats, settles)
