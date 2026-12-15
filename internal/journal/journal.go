@@ -135,6 +135,13 @@ func (j *Journal) Finish(run int64, outcome string, attempts int, url, detail st
 	return err
 }
 
+// StartedSince는 since 뒤에(같은 때 포함) 시작한 실행의 수다. 이어 가기는 실행을 새로 열지 않으므로 세지 않는다.
+func (j *Journal) StartedSince(since time.Time) (int, error) {
+	var n int
+	err := j.db.QueryRow(`SELECT COUNT(*) FROM runs WHERE started_at >= ?`, since.UnixMilli()).Scan(&n)
+	return n, err
+}
+
 // RecordCheck는 점검이 실패해 일감을 만들었음을 적는다. 같은 점검의 앞선 기록은 덮어쓴다.
 func (j *Journal) RecordCheck(name, taskID string, at time.Time) error {
 	_, err := j.db.Exec(`INSERT INTO checks (name, task_id, created_at) VALUES (?, ?, ?)

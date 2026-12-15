@@ -39,6 +39,7 @@ type Deps struct {
 	WorkRoot       string
 	MaxAttempts    int
 	MaxInReview    int           // 검토를 기다리는 일감이 이만큼이면 새 일감을 시작하지 않는다. 0이면 없음
+	MaxRunsPerDay  int           // 오늘(Now의 시간대로 0시부터) 시작한 실행이 이만큼이면 poll이 새 일감과 재작업을 시작하지 않는다. 0이면 없음
 	MaxDuration    time.Duration // 구현 한 번의 시간 상한. 0이면 없음
 	ReviewReminder time.Duration // 올린 뒤 이만큼 지나도 review인 일감을 알린다. 그 뒤로도 이만큼마다 다시 알린다. 0이면 알리지 않는다
 	AllowedAuthors []string      // 비어 있지 않으면 여기 있는 사람이 쓴 일감만 받는다
@@ -522,6 +523,9 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 		if len(items) == 0 {
 			continue
 		}
+		if full, err := d.dailyLimitReached("재작업"); err != nil || full {
+			return results, err
+		}
 		d.Logf("%s 수정 요청 %d건 반영", task.ID, len(items))
 		res, err := d.start(ctx, visible(task), FormatFeedback(items), false)
 		if err != nil {
@@ -530,6 +534,24 @@ func Rework(ctx context.Context, d Deps) (map[string]Result, error) {
 		results[task.ID] = res
 	}
 	return results, nil
+}
+
+// dailyLimitReached는 오늘(Now의 시간대로 0시부터) 시작한 실행이 MaxRunsPerDay에 닿았는지다. 닿았으면 what을 시작하지 않는다고 로그에 남긴다.
+// 저널로 센다. poll은 매번 새 프로세스로 뜨기 때문이다. 새 일감과 재작업은 실행을 새로 열어 세지고, 이어 가기는 열지 않아 세지지 않는다.
+func (d Deps) dailyLimitReached(what string) (bool, error) {
+	if d.MaxRunsPerDay <= 0 {
+		return false, nil
+	}
+	now := d.Now()
+	n, err := d.Journal.StartedSince(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
+	if err != nil {
+		return false, fmt.Errorf("저널: %w", err)
+	}
+	if n < d.MaxRunsPerDay {
+		return false, nil
+	}
+	d.Logf("오늘 시작한 실행이 %d개라 %s을 시작하지 않습니다 (상한 %d)", n, what, d.MaxRunsPerDay)
+	return true, nil
 }
 
 // Remind는 올린 뒤 ReviewReminder를 넘겨 검토를 기다리는 일감을 알린다. 같은 일감은 ReviewReminder마다 한 번만 알린다.
@@ -742,6 +764,11 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		}
 		if d.MaxInReview > 0 && waiting >= d.MaxInReview {
 			d.Logf("검토를 기다리는 일감이 %d개라 새 일감을 시작하지 않습니다 (상한 %d)", waiting, d.MaxInReview)
+			break
+		}
+		if full, err := d.dailyLimitReached("새 일감"); err != nil {
+			return results, err
+		} else if full {
 			break
 		}
 		res, err := Run(ctx, d, task.ID)
