@@ -411,6 +411,124 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 	return diff, files, staged != "", nil
 }
 
+// Delete는 에이전트가 삭제 표시로 알린 파일 하나를 작업 폴더(Tree)에서 지운다. Collect 전에 부른다.
+// path는 작업 폴더 기준 상대 경로다. 지우지 않으면 그 사유가 오류로 나온다.
+// 지우지 않는 것: 절대 경로, 작업 폴더를 벗어나는 경로, .git 아래, 심볼릭 링크를 따라 작업 폴더 밖이나 .git에 닿는 경로,
+// 없는 파일, 디렉터리, 일반 파일이 아닌 것(심볼릭 링크 자체 포함).
+func (w *Workspace) Delete(path string) error {
+	if path == "" {
+		return errors.New("경로가 비어 있음")
+	}
+	if filepath.IsAbs(path) {
+		return errors.New("절대 경로는 지우지 않음")
+	}
+	clean := filepath.Clean(path)
+	if !filepath.IsLocal(clean) {
+		return errors.New("작업 폴더를 벗어나는 경로")
+	}
+	if underGit(clean) {
+		return errors.New(".git 아래는 지우지 않음")
+	}
+	root, err := filepath.EvalSymlinks(w.Tree)
+	if err != nil {
+		return err
+	}
+	// 마지막 이름을 뺀 폴더까지만 링크를 따라가 실제 위치를 본다. 마지막 이름은 따라가지 않고 Lstat으로 본다.
+	dir, err := filepath.EvalSymlinks(filepath.Join(root, filepath.Dir(clean)))
+	if err != nil {
+		return unresolvedReason(root, filepath.Dir(clean))
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return errOutsideLink
+	}
+	if underGit(rel) {
+		return errors.New(".git 아래는 지우지 않음")
+	}
+	target := filepath.Join(dir, filepath.Base(clean))
+	info, err := os.Lstat(target)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return errMissing
+	case err != nil:
+		return errUnreadable
+	case info.IsDir():
+		return errors.New("디렉터리는 지우지 않음")
+	case !info.Mode().IsRegular():
+		return errors.New("일반 파일이 아님")
+	}
+	if err := os.Remove(target); err != nil {
+		return errors.New("지우지 못함")
+	}
+	return nil
+}
+
+var (
+	errOutsideLink = errors.New("심볼릭 링크를 따라 작업 폴더 밖을 가리키는 경로")
+	errLinkLoop    = errors.New("순환하는 심볼릭 링크를 지나는 경로")
+	errLinkChain   = errors.New("심볼릭 링크가 너무 길게 이어지는 경로")
+	errMissing     = errors.New("없는 파일")
+	errUnreadable  = errors.New("경로를 읽을 수 없음")
+)
+
+// maxLinkHops는 사유를 고를 때 대상이 없는 링크를 따라가는 횟수의 상한이다.
+const maxLinkHops = 40
+
+// unresolvedReason은 폴더 경로 rel(root 기준)을 끝까지 따라갈 수 없을 때 그 사유를 고른다.
+// 앞에서부터 한 단계씩 따라가, 없는 단계에 닿기 전에 작업 폴더 밖으로 나가면 "없는 파일"이 아니라 밖을 가리키는 경로로 본다.
+// 대상이 없는 링크는 적힌 대상 경로로 판단한다. 예: out이 밖의 폴더일 때 out/none/x.go, 밖의 없는 폴더를 가리키는 링크 아래.
+// 따라간 링크를 적어 두고, 같은 링크에 다시 닿으면 순환으로 보고 멈춘다. 링크 하나는 한 번만 따라가고 그 횟수도 maxLinkHops를 넘지 않는다.
+func unresolvedReason(root, rel string) error {
+	followed := map[string]bool{}
+	cur := root // 링크를 다 따라간 실제 경로
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for len(parts) > 0 {
+		next := filepath.Join(cur, parts[0])
+		parts = parts[1:]
+		if resolved, err := filepath.EvalSymlinks(next); err == nil {
+			if r, err := filepath.Rel(root, resolved); err != nil || !filepath.IsLocal(r) {
+				return errOutsideLink
+			}
+			cur = resolved
+			continue
+		}
+		info, err := os.Lstat(next)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return errMissing
+		case err != nil:
+			return errUnreadable
+		case info.Mode()&fs.ModeSymlink == 0:
+			return errUnreadable // 있는데 따라갈 수 없는 단계 (권한 등)
+		case followed[next]:
+			return errLinkLoop
+		case len(followed) >= maxLinkHops:
+			return errLinkChain
+		}
+		followed[next] = true
+		target, err := os.Readlink(next)
+		if err != nil {
+			return errUnreadable
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(cur, target)
+		}
+		r, err := filepath.Rel(root, target)
+		if err != nil || !filepath.IsLocal(r) {
+			return errOutsideLink
+		}
+		// 링크 자리에 그 대상 경로를 넣고 작업 폴더 맨 위에서부터 다시 따라간다
+		parts = append(strings.Split(filepath.ToSlash(r), "/"), parts...)
+		cur = root
+	}
+	return errMissing
+}
+
+// underGit은 작업 폴더 기준 상대 경로에 .git 단계가 있는지 본다. 대소문자를 가리지 않는 파일 시스템이 있어 대소문자는 무시한다.
+func underGit(rel string) bool {
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), func(part string) bool { return strings.EqualFold(part, ".git") })
+}
+
 // EmptyScratch는 리뷰어가 돌 폴더(Scratch)를 비우고 그 경로를 돌려준다. 리뷰 한 번마다 부른다.
 // 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일을 다음 리뷰어가 보지 않게 한다.
 func (w *Workspace) EmptyScratch() (string, error) {

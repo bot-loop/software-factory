@@ -351,6 +351,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 
 	feedback, reason := "", "" // feedback은 다음 지시에 넣을 글, reason은 사람에게 보일 글
 	exhausted := ""            // 시도를 다 쓰면 적을 원인. 마지막으로 진 단계다
+	undeleted := ""            // 지난 시도의 삭제 표시 가운데 지우지 않은 줄과 사유. 다음 지시의 feedback에 붙인다
 	allowed := AllowedPaths(task.Body)
 	var refreshed []string // 준비 명령이 다시 써서 올릴 내용에 들어간 파일. 범위 검사에서 뺀다
 	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
@@ -368,7 +369,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		d.Logf("%s 구현 %d/%d", task.ID, attempt, d.MaxAttempts)
 		started := d.Now()
 		ask := d.AskQuestions && human == "" // 재작업은 사람이 이미 지적을 남긴 실행이라 묻지 않는다
-		prompt := ImplementPrompt(task, memo, human, feedback, ws.Protected, ask)
+		prompt := ImplementPrompt(task, memo, human, strings.TrimSpace(feedback+"\n\n"+undeleted), ws.Protected, ask)
 		raw, err := d.Agent.Run(ctx, ws.Tree, prompt)
 		answer := agent.Parse(raw)
 		if err != nil {
@@ -383,6 +384,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			detail := "에이전트가 답이 필요한 질문을 남겼습니다. 일감 글에 답을 적고 ready로 되돌려 주세요.\n- " + strings.Join(questions, "\n- ")
 			return halted(attempt, core.OutcomeBlocked, core.CauseQuestion, headQuestion, detail), nil
 		}
+		// 삭제 표시는 멈춤과 질문 뒤에 본다. 멈추는 답은 파일을 바꾸지 않는다.
+		// 지운 파일은 Collect의 diff에 삭제로 나와 아래 보호 경로·범위·비밀값 검사를 그대로 거친다.
+		undeleted = d.deleteMarked(task.ID, ws, answer.Text)
 		diff, files, changed, err := ws.Collect(ctx)
 		if err != nil {
 			return work{attempts: attempt}, err
@@ -1393,4 +1397,20 @@ func Poll(ctx context.Context, d Deps, limit int) (map[string]Result, error) {
 		}
 	}
 	return results, nil
+}
+
+// deleteMarked는 에이전트 답의 삭제 표시(DeleteMarker)가 가리키는 파일을 작업 폴더에서 지운다.
+// 지우지 않은 줄이 있으면 다음 시도의 지시에 넣을 글을 돌려주고, 없으면 빈 문자열이다.
+func (d Deps) deleteMarked(taskID string, ws *workspace.Workspace, answer string) string {
+	var refused []string
+	for _, p := range Deletes(answer) {
+		if err := ws.Delete(p); err != nil {
+			d.Logf("%s 삭제 표시 `%s`를 지우지 않음: %v", taskID, p, err)
+			refused = append(refused, fmt.Sprintf("- `%s`: %v", p, err))
+		}
+	}
+	if len(refused) == 0 {
+		return ""
+	}
+	return "지난 답의 `" + DeleteMarker + "` 줄 가운데 다음은 지우지 않았다. 지울 수 있는 것은 이 저장소 안의 일반 파일뿐이다.\n" + strings.Join(refused, "\n")
 }
