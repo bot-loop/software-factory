@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -148,6 +149,9 @@ func TestBuild(t *testing.T) {
 			"sandbox.agent_env에 GITHUB_TOKEN를 넣을 수 없습니다"},
 		{"agent_env에 JIRA_API_TOKEN", "sandbox:\n  kind: docker\n  image: img\n  agent_env: [JIRA_API_TOKEN]\n",
 			"sandbox.agent_env에 JIRA_API_TOKEN를 넣을 수 없습니다"},
+		{"agent_env에 구독 토큰만", "sandbox:\n  kind: docker\n  image: img\n  agent_env: [CLAUDE_CODE_OAUTH_TOKEN]\n", ""},
+		{"agent_env에 API 키와 구독 토큰", "sandbox:\n  kind: docker\n  image: img\n  agent_env: [CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY]\n",
+			"sandbox.agent_env에 ANTHROPIC_API_KEY와 CLAUDE_CODE_OAUTH_TOKEN을 함께 넣을 수 없습니다"},
 		{"review_reminder_days 음수", "sandbox:\n  kind: host\nlimits: {review_reminder_days: -1}\n",
 			"limits.review_reminder_days는 0보다 커야 합니다"},
 		{"host에 agent_allow", "sandbox:\n  kind: host\n  agent_allow: [example.com]\n",
@@ -173,6 +177,19 @@ func TestBuild(t *testing.T) {
 				t.Errorf("오류 = %q, %q가 들어 있어야 합니다", err, c.wantErr)
 			}
 		})
+	}
+}
+
+// agent_env에 적은 환경변수가 비어 있으면 run과 poll은 컨테이너를 만들기 전에 멈춘다.
+func TestRunProject_EmptyAgentEnv(t *testing.T) {
+	t.Setenv(tokenEnv, "")
+	t.Setenv("FACTORY_TEST_AGENT_KEY", "")
+	path := writeConfig(t, "sandbox:\n  kind: docker\n  image: img\n  agent_env: [FACTORY_TEST_AGENT_KEY]\n"+validRest)
+	for _, args := range [][]string{{"run", "1"}, {"poll"}} {
+		err := runProject(t.Context(), path, args, io.Discard, "")
+		if want := "환경변수 FACTORY_TEST_AGENT_KEY가 비어 있습니다"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: 오류 = %v, %q가 들어 있어야 합니다", args, err, want)
+		}
 	}
 }
 
