@@ -681,6 +681,50 @@ docker build -t factory-agent-python --build-arg PYTHON=3 images/agent          
   - 구현 세션이 이슈만 보고 일할 수 있게 목적, 배경과 사실, 완료 조건, 범위, 검증, 멈춤 조건 같은 절을 미리 둠
   - 채우지 않은 양식도 접수 조건은 통과하므로 `ready`를 붙이기 전에 사람이 채웠는지 봄
 
+### 고정한 일감으로 설정 견주기
+
+- 지시문, 모델, 리뷰 설정, 위키 규범을 바꾼 뒤 나아졌는지를 같은 일감으로 다시 돌려서 봄
+- 에이전트의 결과는 돌릴 때마다 달라서 한 번의 성공과 실패로는 가를 수 없음. 사례마다 여러 번 돌려 성공 수를 견줌
+- 실제 이슈, PR, 알림, 운영 저널에는 닿지 않음(SPEC §2-5)
+
+```sh
+factory -c base/factory.yaml replay run -label base -cases ../cases -n 3
+factory -c cand/factory.yaml replay run -label cand -cases ../cases -n 3
+factory replay compare -a base -b cand results.csv
+```
+
+- 사례 폴더
+
+```
+cases/
+  login-message/
+    case.yaml      # repo, base_sha, holdout
+    task.md        # 로컬 md 일감과 같은 모양
+    holdout/       # 선택. holdout 명령 전에 올라간 커밋 위에 얹을 파일
+```
+
+```yaml
+# case.yaml
+repo: https://github.com/누구/레포.git
+base_sha: 3f2a9c1            # 저널 runs.base_sha
+holdout:
+  - go test ./internal/login/ -run TestHiddenMessage
+```
+
+- `base_sha`는 그 일감을 처음 돌렸을 때의 커밋임
+  - ontology로 꺼냄: `ontology -d .factory/journal.db list run task_id=42`
+- holdout은 에이전트가 보지 못하는 확인임
+  - 팩토리의 검증은 통과했는데 holdout에서 실패한 실행이 거짓 성공임
+  - 사례 폴더를 대상 레포나 `memory.dir` 안에 두면 에이전트가 읽으므로 따로 둠
+  - holdout 명령은 검증 명령과 같은 방식으로 돎. `sandbox.kind`가 `docker`면 컨테이너 안에서 네트워크가 닫힌 채 비밀값 없이, `host`면 격리 없이 이 컴퓨터에서 돎
+- 결과는 `results.csv`에 실행마다 한 줄씩 덧붙음
+  - 중간에 멈춰도 끝난 실행은 남음
+  - 같은 이름표로 다시 돌리면 줄이 더해지므로 새로 재려면 파일을 지우거나 이름표를 바꿈
+- `compare`는 사례마다와 합계의 성공 수, 거짓 성공 수, 시도 수 중앙값, 비용 합, Fisher 정확 검정의 p를 냄
+  - 후보가 기준보다 나쁘고 그 차이가 유의하면(`-alpha`, 기본 0.05) 3으로 끝남
+  - 반복이 3번이면 3/3 대 0/3도 p = 0.1이라 유의하지 않음. 가르려면 사례를 늘리거나 반복을 늘림
+- 실제 에이전트로 돌리면 사례 수 × 반복 수만큼 사용량을 씀
+
 ### 로컬 md 일감
 
 - `tracker: {kind: localmd, dir: tasks}`로 두면 `tasks/<ID>.md`가 일감임

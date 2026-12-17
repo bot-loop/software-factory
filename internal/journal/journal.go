@@ -679,3 +679,22 @@ func (j *Journal) causes(from int64) ([]CauseStat, error) {
 	}
 	return out, rows.Err()
 }
+
+// LastRun은 저널에 마지막으로 열린 실행의 결과다. replay가 재생한 실행 하나를 읽을 때 쓴다.
+type LastRun struct {
+	Outcome    string
+	Cause      string
+	Attempts   int
+	CostMicros int64
+	PushedSHA  string
+}
+
+// LastRun은 id가 가장 큰 실행을 돌려준다. 실행이 하나도 없으면 ok가 거짓이다.
+func (j *Journal) LastRun() (r LastRun, ok bool, err error) {
+	err = j.db.QueryRow(`SELECT outcome, cause, attempts, cost_micros, pushed_sha FROM runs ORDER BY id DESC LIMIT 1`).
+		Scan(&r.Outcome, &r.Cause, &r.Attempts, &r.CostMicros, &r.PushedSHA)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, false, nil
+	}
+	return r, err == nil, err
+}

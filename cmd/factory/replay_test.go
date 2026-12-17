@@ -1,0 +1,264 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"software-factory/internal/runner"
+)
+
+func TestFisherTwoSided(t *testing.T) {
+	cases := []struct {
+		a, b, c, d int
+		want       float64
+	}{
+		{9, 0, 4, 5, 0.0294}, // b-studio E2: 계약 먼저 9/9 대 격리 병렬 4/9 (README의 p = 0.029)
+		{3, 0, 3, 0, 1},
+		{1, 9, 11, 3, 0.0028}, // 교과서 예
+		{0, 0, 0, 0, 1},
+	}
+	for _, c := range cases {
+		if got := fisherTwoSided(c.a, c.b, c.c, c.d); math.Abs(got-c.want) > 0.0005 {
+			t.Errorf("fisher(%d,%d,%d,%d) = %.4f, want %.4f", c.a, c.b, c.c, c.d, got, c.want)
+		}
+	}
+}
+
+func TestReplayCompare(t *testing.T) {
+	rows := strings.Join(replayHeader, ",") + "\n"
+	for i := 0; i < 9; i++ {
+		rows += "base,x," + string(rune('1'+i)) + ",1,published,,pass,1,100000,5\n"
+	}
+	for i := 0; i < 9; i++ {
+		row := "cand,x," + string(rune('1'+i)) + ",1,published,,pass,2,200000,5\n"
+		if i >= 4 {
+			row = "cand,x," + string(rune('1'+i)) + ",0,published,,fail,2,200000,5\n"
+		}
+		rows += row
+	}
+	path := filepath.Join(t.TempDir(), "r.csv")
+	if err := os.WriteFile(path, []byte(rows), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := replayCmd(context.Background(), "", []string{"compare", "-a", "base", "-b", "cand", path}, &out)
+	var oe *outcomeExit
+	if !errors.As(err, &oe) || oe.code != replayExitWorse {
+		t.Errorf("오류 %v, 기대: 종료 코드 %d\n%s", err, replayExitWorse, out.String())
+	}
+	if code := exitFor(err, &bytes.Buffer{}); code != replayExitWorse {
+		t.Errorf("exitFor = %d, 기대 %d", code, replayExitWorse)
+	}
+	for _, want := range []string{"합계\t9/9\t4/9", "거짓 성공(올라갔지만 holdout 실패)\t0\t5", "p = 0.029", "시도 수 중앙값\t1\t2"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("출력에 %q가 없습니다\n%s", want, out.String())
+		}
+	}
+	// 방향을 뒤집으면 후보가 나은 것이라 0으로 끝난다.
+	out.Reset()
+	if err := replayCmd(context.Background(), "", []string{"compare", "-a", "cand", "-b", "base", path}, &out); err != nil {
+		t.Errorf("뒤집은 비교: %v\n%s", err, out.String())
+	}
+	// 결과 파일이 아닌 것은 오류다.
+	bad := filepath.Join(t.TempDir(), "bad.csv")
+	if err := os.WriteFile(bad, []byte("a,b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := replayCmd(context.Background(), "", []string{"compare", "-a", "base", "-b", "cand", bad}, &out); err == nil || errors.As(err, &oe) {
+		t.Errorf("머리 줄이 다른 파일: %v", err)
+	}
+}
+
+// 가짜 에이전트 둘로 한 바퀴를 돈다. 검증은 둘 다 통과하고 holdout은 하나만 통과한다.
+// 견줄 설정의 heartbeat와 하루 한도는 재생에 걸리지 않고, base_sha 뒤의 커밋은 보이지 않는다.
+func TestReplayRun_HoldoutSplitsFalseSuccess(t *testing.T) {
+	gitIdentity(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(rel, body string, mode os.FileMode) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sh := func(wd string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Dir = wd
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	// 대상 레포: 검증은 done.txt가 있는지만 본다. base_sha 뒤에 커밋이 하나 더 있다.
+	target := filepath.Join(dir, "target")
+	write("target/.factory.yaml", "verify:\n  - test -f done.txt\n", 0o644)
+	sh(target, "git", "init", "-q", "-b", "main")
+	sh(target, "git", "add", ".")
+	sh(target, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "init")
+	sha := sh(target, "git", "rev-parse", "HEAD")
+	write("target/later.txt", "base_sha 뒤에 생긴 파일\n", 0o644)
+	sh(target, "git", "add", ".")
+	sh(target, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "later")
+
+	// 사례: holdout은 done.txt의 내용까지 본다. 검증은 통과하고 holdout은 실패하는 에이전트를 가른다.
+	write("cases/done/case.yaml", "repo: "+target+"\nbase_sha: "+sha+"\nholdout:\n  - grep -q good done.txt\n  - test ! -f later.txt\n", 0o644)
+	write("cases/done/task.md", "---\ntitle: done 파일 만들기\nstatus: done\n---\n## 완료 조건\n\n- done.txt가 있다\n", 0o644)
+	for name, content := range map[string]string{"good": "good", "bad": "bad"} {
+		write(name+"/agent.sh", "#!/bin/sh\ncat >/dev/null\necho "+content+" > done.txt\n", 0o755)
+		write(name+"/factory.yaml", "sandbox: {kind: host}\nagent:\n  command: [\""+filepath.Join(dir, name, "agent.sh")+"\"]\n"+
+			"heartbeat: {url_env: NOPE}\nlimits: {max_attempts: 2, max_minutes: 5, max_runs_per_day: 1}\n"+
+			"work_dir: "+filepath.Join(dir, "prod-state")+"\n", 0o644)
+	}
+
+	results := filepath.Join(dir, "results.csv")
+	for _, label := range []string{"good", "bad"} {
+		var out bytes.Buffer
+		err := replayCmd(context.Background(), filepath.Join(dir, label, "factory.yaml"), []string{"run", "-cases", filepath.Join(dir, "cases"),
+			"-label", label, "-n", "2", "-out", results, "-work", filepath.Join(dir, "work")}, &out)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", label, err, out.String())
+		}
+	}
+	raw, err := os.ReadFile(results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(raw)
+	for _, want := range []string{"good,done,1,1,published,,pass,1,", "good,done,2,1,published,,pass,1,", "bad,done,1,0,published,,fail,1,", "bad,done,2,0,published,,fail,1,"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("결과에 %q가 없습니다\n%s", want, got)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "prod-state")); err == nil {
+		t.Error("견줄 설정의 work_dir(운영 상태 폴더)에 재생이 썼습니다")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "work", "good", "done", "1", ".factory", "journal.db")); err != nil {
+		t.Errorf("재생 프로젝트 폴더에 저널이 없습니다: %v", err)
+	}
+	if strings.Count(got, strings.Join(replayHeader, ",")) != 1 {
+		t.Errorf("머리 줄이 한 번이 아닙니다\n%s", got)
+	}
+}
+
+// 에이전트가 올린 커밋에 폴더 밖을 가리키는 링크가 있어도 holdout 파일은 그 폴더 밖에 쓰이지 않는다.
+func TestReplayOverlay_StaysInsideTree(t *testing.T) {
+	dir := t.TempDir()
+	tree, outside, src := filepath.Join(dir, "tree"), filepath.Join(dir, "outside"), filepath.Join(dir, "src")
+	for _, d := range []string{tree, outside, filepath.Join(src, "sub"), filepath.Join(src, "link")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(filepath.Join(outside, "victim.txt"), "원래 글")
+	put(filepath.Join(src, "sub", "a_test.go"), "숨긴 테스트")
+	put(filepath.Join(src, "file.txt"), "새 글")
+
+	// 파일 자리에 밖을 가리키는 링크: 링크를 지우고 새 파일을 만든다. 밖의 파일은 그대로다.
+	if err := os.Symlink(filepath.Join(outside, "victim.txt"), filepath.Join(tree, "file.txt")); err != nil {
+		t.Fatal(err)
+	}
+	only := filepath.Join(dir, "only")
+	if err := os.MkdirAll(filepath.Join(only, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put(filepath.Join(only, "file.txt"), "새 글")
+	put(filepath.Join(only, "sub", "a_test.go"), "숨긴 테스트")
+	if err := replayOverlay(tree, only); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(outside, "victim.txt")); string(got) != "원래 글" {
+		t.Errorf("폴더 밖의 파일이 바뀌었습니다: %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(tree, "sub", "a_test.go")); string(got) != "숨긴 테스트" {
+		t.Errorf("얹은 파일: %q", got)
+	}
+	if info, err := os.Lstat(filepath.Join(tree, "file.txt")); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("file.txt가 보통 파일이 아닙니다: %v %v", info, err)
+	}
+
+	// 폴더 자리에 밖을 가리키는 링크: 그 아래에 쓰지 않고 오류로 끝난다.
+	if err := os.Symlink(outside, filepath.Join(tree, "link")); err != nil {
+		t.Fatal(err)
+	}
+	put(filepath.Join(src, "link", "planted.txt"), "심은 글")
+	if err := replayOverlay(tree, src); err == nil {
+		t.Error("밖을 가리키는 폴더 링크 아래에 쓰는 것을 받아들였습니다")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "planted.txt")); err == nil {
+		t.Error("폴더 밖에 파일이 생겼습니다")
+	}
+}
+
+// holdout 명령은 검증 단계로 실행기에 넘어간다. 실패는 fail, 실행하지 못한 것은 오류다.
+func TestReplayHoldout_RunsAsVerifyPhase(t *testing.T) {
+	dir := t.TempDir()
+	origin := filepath.Join(dir, "origin")
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", origin, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if err := os.MkdirAll(origin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q", "-b", "main")
+	git("commit", "-q", "--allow-empty", "-m", "init")
+	sha := git("rev-parse", "HEAD")
+
+	for i, c := range []struct {
+		exit    int
+		err     error
+		want    string
+		wantErr bool
+	}{{0, nil, "pass", false}, {1, nil, "fail", false}, {-1, errors.New("이미지가 없습니다"), "", true}} {
+		proj := filepath.Join(dir, "proj", string(rune('a'+i)))
+		if err := os.MkdirAll(proj, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rec := &phaseRecorder{exit: c.exit, err: c.err}
+		got, err := replayHoldout(context.Background(), rec, origin, sha, filepath.Join(dir, "case"), proj, []string{"make check"})
+		if got != c.want || (err != nil) != c.wantErr {
+			t.Errorf("exit %d, err %v: %q, %v", c.exit, c.err, got, err)
+		}
+		if len(rec.phases) != 1 || rec.phases[0] != runner.PhaseVerify || rec.dirs[0] != filepath.Join(proj, "holdout") {
+			t.Errorf("단계 %v, 폴더 %v", rec.phases, rec.dirs)
+		}
+	}
+}
+
+type phaseRecorder struct {
+	exit   int
+	err    error
+	phases []runner.Phase
+	dirs   []string
+}
+
+func (r *phaseRecorder) Run(_ context.Context, dir string, phase runner.Phase, _ []string, _ string) (string, int, error) {
+	r.phases, r.dirs = append(r.phases, phase), append(r.dirs, dir)
+	return "", r.exit, r.err
+}

@@ -598,3 +598,47 @@ func TestOpen_AddsVersionColumnsToOlderJournal(t *testing.T) {
 		}
 	}
 }
+
+func TestJournal_LastRun(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, ok, err := j.LastRun(); err != nil || ok {
+		t.Fatalf("빈 저널: ok=%v, err=%v", ok, err)
+	}
+	t0 := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	first, err := j.Start("T-1", "앞 실행", false, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Finish(first, core.OutcomePublished, 1, "", "", t0); err != nil {
+		t.Fatal(err)
+	}
+	last, err := j.Start("T-1", "뒤 실행", false, t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.StepUsage(last, 1, StepAgent, true, "", t0, t0, 250000, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Pushed(last, "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.FinishCause(last, core.OutcomeEscalated, "too_large", 2, "", "사유", t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := j.LastRun()
+	if err != nil || !ok {
+		t.Fatalf("ok=%v, err=%v", ok, err)
+	}
+	want := LastRun{Outcome: core.OutcomeEscalated, Cause: "too_large", Attempts: 2, CostMicros: 250000, PushedSHA: "abc123"}
+	if got != want {
+		t.Errorf("LastRun = %+v, 기대 %+v", got, want)
+	}
+}

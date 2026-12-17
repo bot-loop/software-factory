@@ -259,6 +259,53 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 2는 쓰지 않음.
 - `-C`로 여러 프로젝트에 돌리다 다른 프로젝트의 오류와 섞이면 오류가 우선이라 1임.
 - `poll`, `scout`, 그 밖의 명령은 이 옵션을 받지 않음.
+- `replay compare`는 옵션 없이도 3을 씀(§2-5).
+
+## 2-5. 재생
+
+- `replay`는 고정해 둔 일감(사례)을 새 프로젝트 폴더에서 다시 돌려 설정 둘의 결과를 견줌.
+- 실제 일감 창구, 결과물 창구, 알림, 운영 저널, `memory.dir`의 실행 기록에는 닿지 않음.
+
+사례
+- 사례 폴더 하나가 일감 하나임: `case.yaml`, `task.md`, 선택으로 `holdout/`.
+- `case.yaml`의 키는 셋임.
+  - `repo`: 대상 레포의 주소나 경로.
+  - `base_sha`: 그 일감을 처음 돌렸을 때의 base 커밋(저널 `runs.base_sha`).
+  - `holdout`: 올라간 커밋에서 돌릴 명령 목록. 없어도 됨.
+- `task.md`는 로컬 md 일감과 같은 모양이고 `status` 줄이 있어야 함.
+- `holdout/`의 파일은 holdout 명령을 돌리기 전에 올라간 커밋 위에 얹음.
+- 사례는 에이전트가 읽을 수 있는 곳(대상 레포, `memory.dir`)에 두지 않음. 팩토리는 이것을 검사하지 않음.
+
+`replay run`
+- 견줄 설정은 `-c`로 줌. `-C`와는 함께 쓰지 않음.
+- 사례마다 `-n`번(기본 3) 돌리고 실행마다 결과 CSV(`-out`, 기본 `results.csv`)에 한 줄을 덧붙임.
+- 실행마다 `<-work>/<-label>/<사례>/<회차>`에 프로젝트 폴더를 새로 만듦. 있던 폴더는 지우고 만듦.
+  1. 대상 레포를 `origin.git`으로 따로 복제하고 `replay-base` 브랜치를 `base_sha`에 세움.
+  2. `task.md`를 `status: ready`로 바꿔 `tasks/R-1.md`로 씀.
+  3. 견줄 설정을 아래처럼 바꿔 `factory.yaml`로 씀.
+  4. 그 설정으로 `run R-1`을 돌리고 그 폴더의 저널에서 마지막 실행을 읽음.
+  5. 결과가 `published`이고 `holdout`이 있으면 `pushed_sha`를 새 폴더에 꺼내 명령을 차례로 돌림.
+- 설정에서 바꾸는 것
+  - `repo`는 `origin.git`과 `replay-base`, `tracker`는 `localmd`, `publisher`는 `local`, `notifier`는 `log`.
+  - `heartbeat`, `work_dir`, `limits`의 `max_runs_per_day`·`max_in_review`·`review_reminder_days`는 뺌.
+  - `memory.dir`은 그 폴더 바로 아래의 `.md` 파일만 프로젝트 폴더로 복사해 그쪽을 가리킴.
+  - 그 밖의 키(에이전트, 격리 방식, 리뷰, 시도 한도)는 그대로임. 견주려는 것이 이것임.
+- holdout 명령은 검증 명령과 같은 실행기, 같은 단계로 돎(§4).
+  - `sandbox.kind`가 `docker`면 컨테이너 안에서 네트워크가 닫힌 채 비밀값 없이 돎.
+  - `host`면 격리 없이 이 컴퓨터에서 돌고 비밀값 이름만 환경에서 지움.
+  - 명령이 0이 아닌 코드로 끝나면 `fail`이고, 실행하지 못했으면(이미지 없음 등) 오류로 끝남.
+  - `holdout/`의 파일은 꺼낸 폴더 안에만 씀. 올라간 커밋의 링크가 폴더 밖을 가리키면 따라가지 않고 오류로 끝남.
+- 성공은 결과가 `published`이고 holdout이 실패하지 않은 것임.
+  - `published`인데 holdout이 실패한 실행이 거짓 성공임.
+- CSV의 열은 `label`, `case`, `repeat`, `success`, `outcome`, `cause`, `holdout`, `attempts`, `cost_micros`, `seconds`임.
+  - `holdout`은 `pass`, `fail`, `none`(돌리지 않음) 가운데 하나임.
+
+`replay compare`
+- `replay compare -a <기준> -b <후보> [-alpha 0.05] <결과 CSV>`는 두 이름표의 줄을 견줌.
+- 사례마다와 합계의 성공 수, 거짓 성공 수, 시도 수 중앙값, 비용 합, Fisher 정확 검정(양쪽)의 p를 냄.
+- 후보의 성공 비율이 기준보다 낮고 p가 `-alpha`보다 작으면 3으로 끝남. `오류:` 줄은 쓰지 않음.
+  - 그 밖에는 0, 읽지 못했으면 1임.
+- 반복 수가 적으면 차이가 커도 유의하지 않음. 3대 3에서 3/3 대 0/3의 p는 0.1임.
 
 ## 3. 저널과 이어 가기
 
