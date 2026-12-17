@@ -252,6 +252,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 줄은 `<ID> <결과(원인)> <지난 시간> <제목> <주소>`를 탭으로 나눈 것임.
   - 지난 시간은 도는 중이면 시작부터, 아니면 끝난 때부터임.
 - 일감 창구에 묻지 않음. 사람이 이슈를 닫았어도 저널이 모르면 그대로 나옴.
+- `status`와 `stats`는 저널만 읽으므로 일감 창구가 GitHub여도 `GITHUB_TOKEN` 없이 돎.
 
 ## 2-4. 스크립트에서 부르기
 

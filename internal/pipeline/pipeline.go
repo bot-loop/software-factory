@@ -93,11 +93,17 @@ type Result struct {
 
 const outputTail = 4000
 
+// tail은 s의 끝 n바이트를 앞에 …를 붙여 낸다. 한글처럼 여러 바이트인 글자 중간에서 자르지 않도록
+// 자르는 자리를 다음 글자의 시작까지 민다. 그래서 n보다 짧을 수 있다.
 func tail(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return "…" + s[len(s)-n:]
+	cut := len(s) - n
+	for cut < len(s) && !utf8.RuneStart(s[cut]) {
+		cut++
+	}
+	return "…" + s[cut:]
 }
 
 const (

@@ -137,6 +137,10 @@ type config struct {
 		PromptMaxBytes int `yaml:"prompt_max_bytes"`
 	} `yaml:"record"`
 	WorkDir string `yaml:"work_dir"`
+
+	// readOnly면 저널만 읽는 명령(status, stats)이다. 일감 창구를 부르지 않으므로 GitHub 토큰을 요구하지 않는다.
+	// 설정 파일에서는 읽지 않는다(내보내지 않은 필드).
+	readOnly bool
 }
 
 // notifierConfig는 알림을 보낼 곳이다. 프로젝트 설정과 요약 설정(digest.yaml)이 같은 모양을 쓴다.
@@ -439,7 +443,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if gh.Owner == "" || gh.Repo == "" {
 			return errors.New("github를 쓰려면 tracker.owner와 tracker.repo가 필요합니다")
 		}
-		if gh.Token == "" {
+		if gh.Token == "" && !cfg.readOnly {
 			return fmt.Errorf("github를 쓰려면 환경변수 %s가 필요합니다", tokenEnv)
 		}
 		return nil
@@ -889,10 +893,16 @@ func run(ctx context.Context, args []string) error {
 
 // openProject는 설정 파일을 읽고 저널을 열고 역할을 채운다. dir는 상태 폴더다. 저널(deps.Journal)은 부른 쪽이 닫는다.
 func openProject(cfgPath, logPrefix string) (cfg config, deps pipeline.Deps, dir string, err error) {
+	return openProjectAs(cfgPath, logPrefix, false)
+}
+
+// openProjectAs는 openProject와 같고, readOnly면 저널만 읽는 명령으로 연다(config.readOnly).
+func openProjectAs(cfgPath, logPrefix string, readOnly bool) (cfg config, deps pipeline.Deps, dir string, err error) {
 	cfg, root, err := loadConfig(cfgPath)
 	if err != nil {
 		return cfg, deps, "", err
 	}
+	cfg.readOnly = readOnly
 	dir = stateDir(cfg, root)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return cfg, deps, dir, err
@@ -920,7 +930,8 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 
 // projectRun은 runProject의 본체다. poll이면 살아 있음 신호를 beats에 모으고 보내지는 않는다(-C면 모든 프로젝트가 끝난 뒤 한 번).
 func projectRun(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string, beats *heartbeats) (err error) {
-	cfg, deps, dir, err := openProject(cfgPath, logPrefix)
+	readOnly := len(args) > 0 && (args[0] == "status" || args[0] == "stats")
+	cfg, deps, dir, err := openProjectAs(cfgPath, logPrefix, readOnly)
 	if err != nil {
 		return err
 	}

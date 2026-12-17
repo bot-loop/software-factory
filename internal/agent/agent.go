@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"software-factory/internal/runner"
 )
@@ -79,6 +80,9 @@ const errTail = 2000
 
 // Run은 명령을 부른다. 일시 오류로 다시 불렀으면 앞 호출들의 비용과 턴 수를 돌려줄 출력에 더한다(withEarlier).
 func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
+	// 지시 글에는 검증 출력처럼 바깥에서 온 글이 들어간다. 에이전트 명령은 UTF-8만 받으므로
+	// (codex exec는 아니면 읽기를 거부한다) 깨진 바이트를 U+FFFD로 바꿔 넘긴다.
+	prompt = strings.ToValidUTF8(prompt, "\uFFFD")
 	var earlier Result // 다시 부르기 전 호출들의 비용과 턴 수 합
 	for retried := 0; ; retried++ {
 		raw, exit, err := c.Runner.Run(ctx, dir, runner.PhaseAgent, c.Argv, prompt)
@@ -99,7 +103,11 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 		if line == "" || retried >= c.Retries {
 			msg := strings.TrimSpace(out)
 			if len(msg) > errTail {
-				msg = msg[len(msg)-errTail:]
+				cut := len(msg) - errTail
+				for cut < len(msg) && !utf8.RuneStart(msg[cut]) {
+					cut++
+				}
+				msg = msg[cut:]
 			}
 			note := ""
 			if retried > 0 {
