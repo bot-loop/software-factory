@@ -281,6 +281,20 @@ func (p *Peek) CheckConfig(ctx context.Context) error {
 	return err
 }
 
+// Commands는 그 브랜치의 대상 레포 설정이 실행 환경에서 돌리는 셸 명령 글이다(준비, 검증, 점검 순).
+// 설정이 없거나 잘못됐으면 CheckConfig와 같은 오류다.
+func (p *Peek) Commands(ctx context.Context) ([]string, error) {
+	cfg, err := readConfig(ctx, p.dir, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	cmds := append(append([]string{}, cfg.Setup...), cfg.Verify...)
+	for _, c := range cfg.Checks {
+		cmds = append(cmds, c.Run)
+	}
+	return cmds, nil
+}
+
 // RootFiles는 레포 맨 위 폴더에 있는 이름들이다.
 func (p *Peek) RootFiles(ctx context.Context) ([]string, error) {
 	out, err := gitx.Run(ctx, p.dir, "ls-tree", "--name-only", "-z", "HEAD")

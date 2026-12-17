@@ -43,18 +43,128 @@ func hasCommand(ctx context.Context, r runner.Runner, stateDir, bin string) (err
 	return err
 }
 
-// targetConfig는 대상 레포의 base 브랜치에 설정 파일이 있고 올바른지 본다.
-func targetConfig(ctx context.Context, cfg config, stateDir string) (err error) {
+// missingCommands는 names 가운데 에이전트가 돌 실행 환경(컨테이너나 이 컴퓨터)에 없는 것이다. 컨테이너를 한 번만 띄운다.
+func missingCommands(ctx context.Context, r runner.Runner, stateDir string, names []string) (missing []string, err error) {
+	dir, err := os.MkdirTemp(stateDir, "doctor-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, workspace.RemoveAll(dir), workspace.RemoveAll(dir+".home")) }()
+	if box, ok := r.(runner.Docker); ok {
+		box.Owner = ""
+		r = box
+	}
+	script := `for c do command -v "$c" >/dev/null 2>&1 || echo "$c"; done`
+	out, exit, err := r.Run(ctx, dir, runner.PhaseVerify, append([]string{"sh", "-c", script, "sh"}, names...), "")
+	if err != nil {
+		return nil, err
+	}
+	if exit != 0 {
+		return nil, fmt.Errorf("확인 명령이 %d로 끝났습니다: %s", exit, strings.TrimSpace(out))
+	}
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if n := strings.TrimSpace(line); want[n] {
+			missing = append(missing, n)
+		}
+	}
+	return missing, nil
+}
+
+// prefixWords는 뒤에 오는 낱말을 명령으로 부르는 셸 낱말이다.
+var prefixWords = map[string]bool{"!": true, "if": true, "then": true, "else": true, "elif": true, "do": true, "while": true, "until": true, "exec": true, "command": true, "time": true}
+
+// notCommands는 명령 자리에 와도 PATH에서 찾지 않는 셸 내장과 문법 낱말이다. for와 case는 그 조각 전체를 건너뛴다.
+var notCommands = map[string]bool{"test": true, "[": true, "[[": true, "cd": true, "echo": true, "printf": true, "true": true, "false": true,
+	"exit": true, "export": true, "set": true, "unset": true, ":": true, ".": true, "fi": true, "done": true, "for": true, "case": true,
+	"esac": true, "read": true, "shift": true, "return": true, "wait": true, "trap": true, "local": true, "eval": true}
+
+// commandNames는 셸 명령 글에서 명령 자리에 오는 이름을 순서대로 한 번씩 뽑는다.
+// 셸을 다 풀지 않는 근사다. 작은따옴표 안은 나누지 않고, 큰따옴표 안에서는 $( 와 백틱만 새 명령으로 본다.
+// 레포 안 파일(./gradlew 같은 / 든 이름), 변수, 셸 내장은 뺀다. 작업 폴더가 없는 곳에서 찾을 수 없기 때문이다.
+func commandNames(script string) []string {
+	var segs []string
+	var cur strings.Builder
+	cut := func() { segs = append(segs, cur.String()); cur.Reset() }
+	single, double := false, false
+	for i := 0; i < len(script); i++ {
+		c := script[i]
+		switch {
+		case single:
+			if c == '\'' {
+				single = false
+			} else {
+				cur.WriteByte(c)
+			}
+		case c == '\'' && !double:
+			single = true
+		case c == '"':
+			double = !double
+		case c == '$' && i+1 < len(script) && script[i+1] == '(':
+			cut()
+			i++
+		case c == '`' || c == ')':
+			cut()
+		case double:
+			cur.WriteByte(c)
+		case c == '&' && i > 0 && (script[i-1] == '>' || script[i-1] == '<'):
+			cur.WriteByte(c) // 2>&1 같은 재지정
+		case strings.IndexByte(";|&(\n{}", c) >= 0:
+			cut()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	cut()
+
+	var names []string
+	seen := map[string]bool{}
+	for _, seg := range segs {
+		for _, w := range strings.Fields(seg) {
+			if prefixWords[w] || isAssignment(w) {
+				continue
+			}
+			if !notCommands[w] && !seen[w] && !strings.ContainsAny(w, "/$<>=") && !strings.HasPrefix(w, "-") {
+				seen[w] = true
+				names = append(names, w)
+			}
+			break
+		}
+	}
+	return names
+}
+
+// isAssignment는 명령 앞의 환경변수 지정(CGO_ENABLED=0)인지다.
+func isAssignment(w string) bool {
+	eq := strings.IndexByte(w, '=')
+	if eq <= 0 {
+		return false
+	}
+	for i, r := range w[:eq] {
+		letter := r == '_' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z'
+		digit := i > 0 && r >= '0' && r <= '9'
+		if !letter && !digit {
+			return false
+		}
+	}
+	return true
+}
+
+// targetConfig는 대상 레포의 base 브랜치에 설정 파일이 있고 올바른지 보고, 그 설정이 돌리는 셸 명령 글을 돌려준다.
+func targetConfig(ctx context.Context, cfg config, stateDir string) (cmds []string, err error) {
 	tmp, err := os.MkdirTemp(stateDir, "doctor-")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(tmp)) }()
 	peek, err := workspace.Look(ctx, cfg.Repo.URL, cfg.Repo.Base, filepath.Join(tmp, "repo"))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return peek.CheckConfig(ctx)
+	return peek.Commands(ctx)
 }
 
 // hostAPIKeyNotice는 격리 없는 방식에서 claude가 로그인된 구독을 두고 API 키로 과금하게 되는 환경이면 알릴 글을 돌려준다.
@@ -130,9 +240,12 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 		}
 	}
 
+	var repoCmds []string
 	if report("대상 레포의 "+cfg.Repo.Base+" 브랜치",
 		quiet(ctx, "git", "ls-remote", "--exit-code", "--heads", "--", cfg.Repo.URL, cfg.Repo.Base)) {
-		report("대상 레포의 "+workspace.ConfigPath, targetConfig(ctx, cfg, stateDir))
+		var err error
+		repoCmds, err = targetConfig(ctx, cfg, stateDir)
+		report("대상 레포의 "+workspace.ConfigPath, err)
 	}
 	_, err := deps.Tracker.ListReady(ctx)
 	report("일감 창구", err)
@@ -146,6 +259,25 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 			seen[argv[0]] = true
 			report("명령 "+argv[0], hasCommand(ctx, deps.Runner, stateDir, argv[0]))
 		}
+	}
+
+	// 검증 명령이 부르는 도구가 없으면 에이전트가 시도를 다 쓰고서야 드러난다.
+	var names []string
+	seenName := map[string]bool{}
+	for _, c := range repoCmds {
+		for _, n := range commandNames(c) {
+			if !seenName[n] {
+				seenName[n] = true
+				names = append(names, n)
+			}
+		}
+	}
+	if canRun && len(names) > 0 {
+		missing, err := missingCommands(ctx, deps.Runner, stateDir, names)
+		if err == nil && len(missing) > 0 {
+			err = fmt.Errorf("실행 환경에 없습니다: %s", strings.Join(missing, ", "))
+		}
+		report("대상 레포 명령 "+strings.Join(names, ", "), err)
 	}
 
 	if canRun && hostSubscription(cfg) {

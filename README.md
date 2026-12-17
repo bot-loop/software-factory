@@ -194,7 +194,7 @@ factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과
 factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다. 병합률도 그 실행들의 것이다 (그 주에 결말이 난 것은 digest가 싣는다)
 factory stats -since 4w   # 온 주 넷과 이번 주. 28일 전이 든 주의 월요일 0시부터라 주의 어느 날에 돌려도 같다. 0w는 이번 주 월요일부터
 factory -C projects digest -since 7d   # 프로젝트들의 지난 7일을 메시지 하나로 모아 보낸다 (아래 「레포 여러 개」)
-factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령
+factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령, 대상 레포의 준비·검증·점검 명령이 부르는 도구
 ```
 
 - GitHub PR이면 `stats`와 `digest`의 병합 수 옆에 `(손대지 않음 M)`이 붙음
@@ -281,6 +281,9 @@ factory init https://github.com/me/my-service.git
 
 - 그다음 `factory -c my-service/factory.yaml doctor`로 갖춰졌는지 봄
   - `doctor`는 대상 레포의 `.factory.yaml`이 있고 올바른지도 확인함
+  - 그 파일의 `setup`, `verify`, `checks` 명령이 부르는 도구가 에이전트가 도는 실행 환경(이 컴퓨터나 컨테이너)에 있는지도 봄(「대상 레포 명령」 줄)
+    - 셸 글에서 명령 자리의 이름만 뽑는 근사임. 셸 내장(`test`, `cd` 등), 변수, `/`가 든 레포 안 파일(`./gradlew`)은 찾지 않음
+    - 없으면 실패로 셈. 2026-12-18 실제 운영에서 `golangci-lint`가 PATH에 없어 일감이 시도 3회를 다 쓰고 멈춘 뒤 더함
 
 ### 레포 여러 개
 
@@ -679,7 +682,7 @@ docker build -t factory-agent-python --build-arg PYTHON=3 images/agent          
 
 - 빌드 인자는 함께 줄 수 있음
 - 대상 레포의 검증 명령이 부르는 도구가 이미지에 있어야 함
-  - `doctor`는 에이전트와 리뷰어 명령만 확인하고 검증 명령은 확인하지 않음
+  - `doctor`가 검증 명령이 부르는 도구를 이미지 안에서 찾음(「대상 레포 명령」 줄)
 
 - `GO_VERSION`은 대상 레포 `go.mod`의 `go` 줄 이상으로 줌
   - 낮으면 Go가 그 버전의 도구 모음을 내려받으려 함
