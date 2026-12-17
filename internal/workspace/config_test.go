@@ -56,3 +56,23 @@ func TestReadConfig_MissingFileIsConfigError(t *testing.T) {
 		t.Errorf("있는 설정을 읽지 못함: %v", err)
 	}
 }
+
+// 점검의 done은 한 줄이어야 하고 scope는 읽을 수 있는 경로 규칙이어야 한다.
+func TestReadConfig_CheckDoneAndScope(t *testing.T) {
+	base := "verify:\n  - \"true\"\nchecks:\n  - name: 보강\n    run: \"true\"\n"
+	for extra, wantErr := range map[string]bool{
+		"    done: [기준을 낮추지 않는다]\n    scope: [\"internal/**\", \"*_test.go\"]\n": false,
+		"    done: [\"\"]\n":            true,
+		"    done: [\"한 줄\\n두 줄\"]\n":   true,
+		"    scope: [\"a`b\"]\n":        true,
+		"    scope: [\"internal/[\"]\n": true,
+	} {
+		cfg, err := readConfig(context.Background(), configRepo(t, map[string]string{ConfigPath: base + extra}), "HEAD")
+		if (err != nil) != wantErr || (err != nil && !errors.Is(err, ErrConfig)) {
+			t.Errorf("%q: 오류 = %v, 기대 오류 %v", extra, err, wantErr)
+		}
+		if err == nil && (len(cfg.Checks[0].Done) != 1 || len(cfg.Checks[0].Scope) != 2) {
+			t.Errorf("읽은 점검 = %+v", cfg.Checks[0])
+		}
+	}
+}

@@ -61,6 +61,10 @@ type Check struct {
 	Name    string `yaml:"name"`
 	Run     string `yaml:"run"`
 	Network bool   `yaml:"network"` // 바깥 접속이 필요한 점검 (의존성 새 버전 확인 등)
+	// Done은 점검이 만드는 일감의 완료 조건에 더할 항목이다. "명령이 0으로 끝난다"만으로는 기준을 낮춰 통과시키는 것을 가르지 못하는 점검에 쓴다.
+	Done []string `yaml:"done"`
+	// Scope는 그 일감이 고쳐도 되는 경로다. 일감 본문의 범위 절이 되어 밖을 고친 시도는 올라가지 않는다.
+	Scope []string `yaml:"scope"`
 }
 
 // DefaultProtected는 에이전트가 바꾸면 자동 진행을 멈추는 경로다: CI, 에이전트 설정과 규칙, 검증 설정.
@@ -217,6 +221,17 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {
 			return cfg, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
+		}
+		for _, item := range c.Done {
+			if strings.TrimSpace(item) == "" || strings.Contains(item, "\n") {
+				return cfg, fmt.Errorf("%w: %s의 점검 %q의 done 항목은 비어 있지 않은 한 줄이어야 합니다", ErrConfig, ConfigPath, c.Name)
+			}
+		}
+		for _, rule := range c.Scope {
+			// 백틱은 범위 절이 경로를 가르는 글자라 경로 안에 있으면 다른 경로로 읽힌다.
+			if err := CheckPathRule(rule); err != nil || strings.Contains(rule, "`") {
+				return cfg, fmt.Errorf("%w: %s의 점검 %q의 scope 규칙 %q를 읽을 수 없습니다: %v", ErrConfig, ConfigPath, c.Name, rule, err)
+			}
 		}
 	}
 	return cfg, nil

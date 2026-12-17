@@ -1185,7 +1185,7 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 		res := CheckResult{Name: c.Name, Passed: ok}
 		if !ok {
 			body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
-				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + merges
+				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + checkExtras(c) + merges
 			recent, at, found, err := d.Journal.CheckTask(c.Name)
 			if err != nil {
 				return results, fmt.Errorf("저널: %w", err)
@@ -1205,6 +1205,18 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 		results = append(results, res)
 	}
 	return results, nil
+}
+
+// checkExtras는 점검이 정한 추가 완료 조건과 범위 절이다. 완료 조건 절 바로 뒤에 이어 붙는다.
+func checkExtras(c workspace.Check) string {
+	var b strings.Builder
+	for _, item := range c.Done {
+		b.WriteString("- " + strings.TrimSpace(item) + "\n")
+	}
+	if len(c.Scope) > 0 {
+		b.WriteString("\n## 범위\n\n- 고쳐도 되는 경로: `" + strings.Join(c.Scope, "`, `") + "`\n")
+	}
+	return b.String()
 }
 
 // recentMerges는 점검 실패 일감 본문 끝에 붙일 최근 병합 목록이다. ScoutMerged가 0이거나 그 기간에 병합이 없으면 빈 글이다.

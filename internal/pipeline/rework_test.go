@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -270,5 +271,30 @@ func TestScout_DoesNotCreateTwiceWhenTrackerLags(t *testing.T) {
 	d.Now = func() time.Time { return later }
 	if _, err := Scout(context.Background(), d); err != nil || tracker.created != 2 {
 		t.Fatalf("시간이 지난 뒤에는 창구에 다시 물어야 함: 만든 수 = %d, 오류 = %v", tracker.created, err)
+	}
+}
+
+// 점검이 정한 추가 완료 조건과 범위가 만든 일감에 들어가고, 범위는 파이프라인이 읽는 모양이다.
+func TestScout_CheckDoneAndScopeGoIntoTask(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t)
+	commitConfig(t, f.origin, "verify:\n  - \"true\"\nchecks:\n  - name: 테스트 보강\n    run: test -f covered.txt\n"+
+		"    done:\n      - 기준 값을 낮추지 않는다\n      - 단언 없는 테스트를 더하지 않는다\n    scope: [\"internal/**\", \"*_test.go\"]\n", "")
+	d.ScoutMerged = 0
+
+	results, err := Scout(context.Background(), d)
+	if err != nil || len(results) != 1 || !results[0].Created {
+		t.Fatalf("결과 = %+v, 오류 = %v", results, err)
+	}
+	body := f.tracker.tasks[results[0].TaskID].Body
+	want := "## 완료 조건\n\n- `test -f covered.txt`이 0으로 끝난다\n- 기준 값을 낮추지 않는다\n- 단언 없는 테스트를 더하지 않는다\n\n## 범위\n\n- 고쳐도 되는 경로: `internal/**`, `*_test.go`\n"
+	if !strings.HasSuffix(body, want) {
+		t.Errorf("본문 끝이 다릅니다:\n%s", body)
+	}
+	if got := AllowedPaths(body); !slices.Equal(got, []string{"internal/**", "*_test.go"}) {
+		t.Errorf("AllowedPaths = %v", got)
+	}
+	if problem := SpecProblem(body, nil); problem != "" {
+		t.Errorf("완료 조건 문제: %q", problem)
 	}
 }

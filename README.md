@@ -15,6 +15,8 @@
 
 - 동작 규칙은 [SPEC.md](SPEC.md)에 있음
 
+- 세 저장소가 어떻게 이어지는지는 [docs/지도.md](docs/지도.md), 왜 이렇게 만들었는지는 [docs/결정.md](docs/결정.md)에 있음
+
 ## 빌드와 검사
 
 ```sh
@@ -412,6 +414,24 @@ checks:
     run: ./gradlew --no-daemon dependencyUpdates --fail-on-outdated
     network: true
 ```
+
+- 명령이 0으로 끝나는 것만으로 부족한 점검은 `done`과 `scope`를 적음
+  - `done`: 만든 일감의 완료 조건에 더할 항목
+  - `scope`: 만든 일감이 고쳐도 되는 경로. 밖을 고친 시도는 올라가지 않음
+
+```yaml
+checks:
+  - name: 테스트 보강
+    run: sh examples/checks/go-coverage-floor.sh 60   # 기준 아래인 패키지를 내고 1로 끝남
+    done:
+      - 더한 테스트마다 실패할 수 있는 단언이 있다
+    scope: ["*_test.go"]
+```
+
+- `examples/checks/go-coverage-floor.sh`는 Go 패키지마다 문장 커버리지를 재는 예시임
+  - 기준 값과 스크립트는 보호 경로에 둠. 에이전트가 기준을 낮춰 통과시키지 못하게 함
+  - 커버리지 수치는 단언 없는 테스트로도 오름. 이것은 `done` 항목과 리뷰어가 봄
+
 
 ### Claude 구독으로 돌리기
 
