@@ -601,6 +601,42 @@ func say(out io.Writer, format string, args ...any) {
 	_, _ = fmt.Fprintf(out, format+"\n", args...)
 }
 
+// printBoard는 지금 사람이 알아야 할 일감을 세 묶음으로 낸다. 빈 묶음도 머리 줄은 내서 "없음"이 보이게 한다.
+func printBoard(out io.Writer, running, blocked, waiting []journal.BoardRow, now time.Time) {
+	for _, g := range []struct {
+		head string
+		rows []journal.BoardRow
+	}{
+		{"사람 차례", blocked},
+		{"검토 대기", waiting},
+		{"도는 중", running},
+	} {
+		say(out, "%s %d", g.head, len(g.rows))
+		for _, r := range g.rows {
+			what := r.Outcome
+			if r.Cause != "" {
+				what += "(" + r.Cause + ")"
+			}
+			if what == "" {
+				what = "-"
+			}
+			say(out, "  %s\t%s\t%s\t%s\t%s", r.TaskID, what, age(now.Sub(r.Since)), r.Title, r.URL)
+		}
+	}
+}
+
+// age는 지난 시간을 가장 큰 단위 하나로 적는다.
+func age(d time.Duration) string {
+	switch {
+	case d >= 24*time.Hour:
+		return fmt.Sprintf("%d일", int(d.Hours())/24)
+	case d >= time.Hour:
+		return fmt.Sprintf("%d시간", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%d분", max(int(d.Minutes()), 0))
+	}
+}
+
 func printResult(out io.Writer, id string, r pipeline.Result) {
 	outcome := r.Outcome
 	if outcome == "" {
@@ -751,6 +787,7 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
   clean       결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
+  status      지금 사람 차례인 일감(멈춘 것), 검토를 기다리는 것, 도는 중인 것. 일감마다 가장 나중 실행만 본다 (읽기만)
   stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
   digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   replay run -label <이름> [-cases 폴더] [-n 횟수]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다 (실제 일감 창구에는 닿지 않는다)
@@ -951,6 +988,13 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 		}
 		_, settles := deps.Publisher.(core.Settler)
 		printStats(out, stats, settles)
+		return nil
+	case "status":
+		running, blocked, waiting, err := j.Board()
+		if err != nil {
+			return err
+		}
+		printBoard(out, running, blocked, waiting, time.Now())
 		return nil
 	case "doctor":
 		return doctor(ctx, out, cfg, deps, dir)

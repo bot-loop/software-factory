@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"software-factory/internal/core"
+	"software-factory/internal/journal"
 	"software-factory/internal/pipeline"
 )
 
@@ -183,5 +185,23 @@ func gitIdentity(t *testing.T) {
 	}
 	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
 		t.Setenv(k, "t@example.com")
+	}
+}
+
+func TestPrintBoard(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	var out strings.Builder
+	printBoard(&out,
+		[]journal.BoardRow{{TaskID: "T-3", Title: "도는 일감", Since: now.Add(-5 * time.Minute)}},
+		[]journal.BoardRow{{TaskID: "T-2", Title: "막힌 일감", Outcome: "escalated", Cause: "question", Since: now.Add(-50 * time.Hour)}},
+		nil, now)
+	want := "사람 차례 1\n  T-2\tescalated(question)\t2일\t막힌 일감\t\n검토 대기 0\n도는 중 1\n  T-3\t-\t5분\t도는 일감\t\n"
+	if out.String() != want {
+		t.Errorf("출력:\n%q\n기대:\n%q", out.String(), want)
+	}
+	for d, want := range map[time.Duration]string{90 * time.Minute: "1시간", -time.Second: "0분", 24 * time.Hour: "1일"} {
+		if got := age(d); got != want {
+			t.Errorf("age(%v) = %q, 기대 %q", d, got, want)
+		}
 	}
 }

@@ -698,3 +698,44 @@ func (j *Journal) LastRun() (r LastRun, ok bool, err error) {
 	}
 	return r, err == nil, err
 }
+
+// BoardRow는 지금 상태 표의 한 줄이다. 일감마다 가장 나중 실행 하나만 본다.
+type BoardRow struct {
+	TaskID  string
+	Title   string
+	Outcome string
+	Cause   string
+	URL     string
+	Since   time.Time // 도는 중이면 시작한 때, 아니면 끝난 때
+}
+
+// Board는 지금 사람이 알아야 할 일감이다: 도는 중(running), 사람 차례(blocked), 검토 대기(waiting).
+// 일감의 가장 나중 실행만 본다. 앞 실행이 멈췄어도 다시 돌려 올라갔으면 사람 차례가 아니다.
+// 결말이 난 검토 요청, 바꿀 것이 없던 실행, 건너뛴 실행은 어디에도 넣지 않는다.
+func (j *Journal) Board() (running, blocked, waiting []BoardRow, err error) {
+	rows, err := j.db.Query(`SELECT task_id, title, outcome, cause, url, started_at, COALESCE(ended_at, 0), settled
+		FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY task_id) ORDER BY id`)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var r BoardRow
+		var started, ended int64
+		var settled string
+		if err := rows.Scan(&r.TaskID, &r.Title, &r.Outcome, &r.Cause, &r.URL, &started, &ended, &settled); err != nil {
+			return nil, nil, nil, err
+		}
+		r.Since = time.UnixMilli(ended)
+		switch {
+		case r.Outcome == "":
+			r.Since = time.UnixMilli(started)
+			running = append(running, r)
+		case r.Outcome == core.OutcomePublished && settled == "":
+			waiting = append(waiting, r)
+		case r.Outcome == core.OutcomeEscalated || r.Outcome == core.OutcomeBlocked || r.Outcome == core.OutcomeFailed:
+			blocked = append(blocked, r)
+		}
+	}
+	return running, blocked, waiting, rows.Err()
+}

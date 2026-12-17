@@ -642,3 +642,60 @@ func TestJournal_LastRun(t *testing.T) {
 		t.Errorf("LastRun = %+v, 기대 %+v", got, want)
 	}
 }
+
+// 일감마다 가장 나중 실행만 본다. 멈췄다가 다시 돌려 올라간 일감은 사람 차례가 아니다.
+func TestJournal_Board(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	t0 := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	end := func(task, outcome, cause string) int64 {
+		t.Helper()
+		id, err := j.Start(task, task+" 제목", false, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outcome != "" {
+			if err := j.FinishCause(id, outcome, cause, 1, "https://example.com/"+task, "", t0.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	end("T-1", core.OutcomeEscalated, core.CauseVerifyExhausted) // 멈췄다가
+	end("T-1", core.OutcomePublished, "")                        // 다시 돌려 올라감: 검토 대기
+	end("T-2", core.OutcomeEscalated, core.CauseQuestion)        // 사람 차례
+	end("T-3", "", "")                                           // 도는 중
+	end("T-4", core.OutcomePublished, "")                        // 병합됨: 어디에도 없음
+	if err := j.Settle("T-4", "merged", "", t0.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	end("T-5", core.OutcomeNoChange, core.CauseNoChange) // 어디에도 없음
+
+	running, blocked, waiting, err := j.Board()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func(rows []BoardRow) []string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.TaskID+":"+r.Cause)
+		}
+		return out
+	}
+	if got := ids(running); !reflect.DeepEqual(got, []string{"T-3:"}) || !running[0].Since.Equal(t0) {
+		t.Errorf("도는 중 = %v %v", got, running)
+	}
+	if got := ids(blocked); !reflect.DeepEqual(got, []string{"T-2:question"}) || !blocked[0].Since.Equal(t0.Add(time.Hour)) {
+		t.Errorf("사람 차례 = %v", got)
+	}
+	if got := ids(waiting); !reflect.DeepEqual(got, []string{"T-1:"}) || waiting[0].URL != "https://example.com/T-1" {
+		t.Errorf("검토 대기 = %v", got)
+	}
+}

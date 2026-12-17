@@ -185,6 +185,7 @@ factory run -exit-code 42        # 결과마다 다른 종료 코드: published 
 factory poll        # 멈춘 실행 이어 가기 → PR 수정 요청 반영 → 검토를 오래 기다린 일감 알림 → 준비된 일감을 우선순위 순으로
 factory scout       # 대상 레포의 점검을 돌려 실패한 것을 draft 일감으로
 factory clean       # 결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
+factory status      # 지금 사람 차례인 일감(멈춘 것), 검토를 기다리는 것, 도는 중인 것. -C로 주면 프로젝트마다 (읽기만)
 factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과율, 리뷰 승인율, 첫 시도에 올라간 비율, 결함 일감과 그 밖의 올라간 비율, 병합률(GitHub PR일 때)
 factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다. 병합률도 그 실행들의 것이다 (그 주에 결말이 난 것은 digest가 싣는다)
 factory stats -since 4w   # 온 주 넷과 이번 주. 28일 전이 든 주의 월요일 0시부터라 주의 어느 날에 돌려도 같다. 0w는 이번 주 월요일부터
