@@ -23,7 +23,7 @@
 
 ```sh
 go build -o bin/factory ./cmd/factory
-gofmt -l . && go vet ./... && golangci-lint run ./... && go test ./...
+"$(go env GOROOT)/bin/gofmt" -l . && go vet ./... && golangci-lint run ./... && go test ./...
 ```
 
 ## 쓰는 법

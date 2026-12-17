@@ -20,7 +20,7 @@ func TestSuggest(t *testing.T) {
 		setup   []string
 		verify  []string
 	}{
-		{"Go", []string{"go.mod", "main.go"}, nil, []string{"go mod download"}, []string{`test -z "$(gofmt -l .)"`, "go vet ./...", "go test ./..."}},
+		{"Go", []string{"go.mod", "main.go"}, nil, []string{"go mod download"}, []string{`test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"`, "go vet ./...", "go test ./..."}},
 		{"pnpm은 있는 스크립트만", []string{"package.json", "pnpm-lock.yaml"}, []string{"test", "dev", "lint"},
 			[]string{"pnpm install --frozen-lockfile"}, []string{"pnpm run lint", "pnpm run test"}},
 		{"npm에 스크립트가 없으면 검증이 빔", []string{"package.json"}, nil, []string{"npm ci"}, nil},
@@ -79,7 +79,7 @@ func TestInitProject(t *testing.T) {
 		Setup  []string `yaml:"setup"`
 		Verify []string `yaml:"verify"`
 	}
-	if err := yaml.Unmarshal(raw, &target); err != nil || len(target.Verify) != 3 || target.Verify[0] != `test -z "$(gofmt -l .)"` {
+	if err := yaml.Unmarshal(raw, &target); err != nil || len(target.Verify) != 3 || target.Verify[0] != `test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"` {
 		t.Errorf("대상 레포 초안 = %+v, 오류 = %v\n%s", target, err, raw)
 	}
 

@@ -29,7 +29,7 @@ func suggest(files, scripts []string) suggestion {
 	has := func(name string) bool { return slices.Contains(files, name) }
 	switch {
 	case has("go.mod"):
-		return suggestion{"Go", []string{"go mod download"}, []string{`test -z "$(gofmt -l .)"`, "go vet ./...", "go test ./..."}}
+		return suggestion{"Go", []string{"go mod download"}, []string{`test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"`, "go vet ./...", "go test ./..."}}
 	case has("Cargo.toml"):
 		return suggestion{"Rust", []string{"cargo fetch"}, []string{"cargo fmt --check", "cargo test --offline"}}
 	case has("gradlew"):

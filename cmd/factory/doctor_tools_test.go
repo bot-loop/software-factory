@@ -17,6 +17,7 @@ func TestCommandNames(t *testing.T) {
 	}{
 		{"go test ./...", []string{"go"}},
 		{`test -z "$(gofmt -l .)"`, []string{"gofmt"}},
+		{`test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"`, []string{"go"}},
 		{"golangci-lint run ./... 2>&1 | tee lint.log", []string{"golangci-lint", "tee"}},
 		{"CGO_ENABLED=0 go build ./...", []string{"go"}},
 		{"python3 -m unittest discover -s tests", []string{"python3"}},
