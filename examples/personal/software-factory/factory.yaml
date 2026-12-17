@@ -22,7 +22,7 @@ agent:
   command: ["claude", "-p", "--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(go build:*),Bash(go test:*),Bash(go vet:*),Bash(gofmt:*),Bash(golangci-lint run:*)"]
   auth: subscription           # 구독(키체인 로그인이나 setup-token 토큰)으로만 인증한다. 아니면 run·poll이 시작하지 않는다
 
-# Docker 격리로 돌릴 때는 위의 sandbox와 agent를 지우고 아래를 쓴다 (이미지 만들기와 구독 토큰은 README).
+# Docker 격리로 돌릴 때는 위의 sandbox와 agent를 지우고 아래를 쓴다. 아래쪽 second_reviewer도 지운다(컨테이너는 이 컴퓨터의 ChatGPT 로그인을 읽지 못해 codex를 쓸 수 없다) (이미지 만들기와 구독 토큰은 README).
 # 검증이 Go와 golangci-lint를 부른다. 이미지: docker build -t factory-agent-go --build-arg GO_VERSION=1.27.4 --build-arg GOLANGCI_LINT_VERSION=2.15.0 images/agent
 # sandbox:
 #   kind: docker

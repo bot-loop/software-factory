@@ -93,13 +93,13 @@ factory를 돌릴 폴더에 `factory.yaml`을 둠.
 repo: {url: git@github.com:me/app.git, base: main}
 
 tracker:
-  kind: github            # localmd | github
+  kind: github            # localmd | github | jira (jira는 아래 「Jira를 일감 창구로」)
   owner: me
   repo: app
   ready_label: ready
   allowed_authors: [me]   # github에서는 필수
-publisher: {kind: github} # local | github
-notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | webhook
+publisher: {kind: github} # local | github. local이면 dir(안 적으면 changes)에 검토 요청을 md로 남긴다
+notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | webhook. log면 path(안 적으면 .factory/notify.log)에 쌓는다
 heartbeat: {url_env: FACTORY_HEARTBEAT}  # 선택. poll 한 바퀴가 끝날 때마다 이 주소(Healthchecks식)로 성공, 오류면 <주소>/fail
 
 sandbox:
@@ -110,6 +110,7 @@ sandbox:
   agent_allow: [api.anthropic.com]   # 에이전트는 이 호스트로만 나간다
   proxy_image: factory-proxy
   agent_env: [ANTHROPIC_API_KEY]
+  # agent_network: true  # 에이전트 단계에 네트워크를 전부 연다. agent_allow와 함께 쓰면 설정 오류
 
 agent:
   command: ["claude", "-p", "--dangerously-skip-permissions"]  # 권한 확인을 끈다. 컨테이너 안이라서 쓴다
@@ -134,6 +135,7 @@ limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review:
 # scout_merged_days: scout가 점검 실패로 만드는 일감 본문 끝에 이 날수 안에 병합을 확인한 팩토리 검토 요청(일감 ID, 제목, 주소)을 `## 최근 병합한 팩토리 검토 요청` 절로 붙인다. 원인인지는 보지 않고 후보만 보인다. 병합은 GitHub PR일 때만 저널에 남는다. 안 적거나 0이면 붙이지 않음
 # max_ci_reworks: GitHub PR의 check가 다 끝났고 실패가 있으면 사람의 수정 요청이 없을 때 그 실패를 지적으로 재작업한다. 같은 head 커밋에는 한 번, 일감마다 이 수까지. 상한에 닿으면 알림만 보낸다. 켠다면 2~3을 권함. 안 적거나 0이면 check를 보지 않음
 record: {prompt_max_bytes: 65536}
+# work_dir: 저널, 잠금, 일감 폴더를 두는 상태 폴더. 안 적으면 설정 파일 옆의 .factory. 상대 경로는 설정 파일이 있는 폴더 기준
 # record.prompt_max_bytes: 에이전트 단계마다 지시 글을 <상태 폴더>/prompts/<실행>-<시도>-<단계>.txt에 이 바이트까지 남긴다(넘으면 앞부분만, 끝에 …(잘림)). 비밀값은 가린다. 지우는 것은 사람 몫이다. 안 적거나 0이면 남기지 않음(지시 글의 해시는 늘 저널에 적는다)
 ```
 
@@ -273,7 +275,7 @@ factory init https://github.com/me/my-service.git
   - `allowed_authors`는 비어 있어서 채워야 돎
 
 - 대상 레포에 `.factory.yaml`이 없으면 `my-service/target.factory.yaml`도 생김
-  - 레포 맨 위의 파일(`go.mod`, `package.json`과 잠금 파일, `gradlew`, `pom.xml`, `Cargo.toml`, `pyproject.toml`)로 준비·검증 명령을 짐작한 초안임
+  - 레포 맨 위의 파일(`go.mod`, `package.json`과 잠금 파일, `gradlew`, `pom.xml`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `setup.py`)로 준비·검증 명령을 짐작한 초안임
   - 짐작이므로 그 레포에서 직접 돌려 보고 고친 뒤, 사람이 기본 브랜치에 `.factory.yaml`로 올림
   - `init`은 대상 레포에 아무것도 쓰지 않음
 
@@ -491,7 +493,7 @@ agent:
   - 이때 API 키 알림은 붙지 않음(키가 넘어가지 않음)
 - Docker 방식에서는 `agent_env`에 `CLAUDE_CODE_OAUTH_TOKEN`이 있어야 하고 위 이름이 있으면 설정 오류임
   - 컨테이너는 이 컴퓨터의 키체인을 읽지 못함
-- 에이전트·리뷰어 명령 가운데 `claude`가 없으면 설정 오류임
+- 에이전트·리뷰어 명령 가운데 `claude`도 `codex`도 없으면 설정 오류임
 - 인증 우선순위와 `claude auth status`는 Claude Code 문서(https://code.claude.com/docs/en/authentication, https://code.claude.com/docs/en/cli-reference, 2026-12-15)에서 확인함
   - 실제 `claude`로는 돌려 보지 않음
 
@@ -1012,6 +1014,17 @@ kind: bug          # 선택. 결함을 고치는 일감
   - `poll`과 `run`은 돌리지 않음
   - `crontab`도 cron에 걸어 보지 않음
 
+확인함 (2026-12-18, Docker 이미지와 허용 목록)
+- `docker build`로 `factory-proxy`, `factory-agent-go`(`GO_VERSION=1.27.4`, `GOLANGCI_LINT_VERSION=2.15.0`), `factory-agent-python`(`PYTHON=3`)을 만듦
+- `examples/personal/llm-wiki`의 Docker 주석을 푼 설정(`second_reviewer`를 지움)으로 `doctor`
+  - docker 데몬, 이미지 둘, 대상 레포, `.factory.yaml`, 일감 창구, 명령 `claude`가 통과함
+  - `CLAUDE_CODE_OAUTH_TOKEN`이 비어 있어 실패하고 1로 끝남
+- 팩토리의 `openEgress`, `Args`와 같은 옵션(`--internal` 네트워크, `--cap-drop ALL`, `--user`)으로 프록시와 에이전트 컨테이너를 손으로 띄워 `curl`
+  - `api.anthropic.com` 404, `platform.claude.com` 200, `claude.ai` 403: 셋 다 닿음
+  - `example.com`, `github.com`: 프록시가 막음
+  - 프록시 없이와 `--network none`: 어디에도 못 나감
+- 이미지 안의 `claude --version`: `2.1.332 (Claude Code)`
+
 못 함
 - 실제 Jira에 붙이는 것
   - Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험함
@@ -1025,5 +1038,5 @@ kind: bug          # 선택. 결함을 고치는 일감
   - 구독 토큰일 때 `agent_allow`에 필요한 최소 호스트가 무엇인지도 이때 확인해야 함
 - 에이전트 이미지의 `GOLANGCI_LINT_VERSION`, `PYTHON` 빌드 인자로 이미지를 만드는 것
   - golangci-lint를 받아 체크섬을 확인하고 푸는 단계는 이 컴퓨터의 sh로 돌려 봄(아키텍처 둘 통과, 틀린 체크섬·모르는 아키텍처·없는 버전은 0이 아닌 코드)
-  - `docker build`는 돌리지 않음
+  - `docker build`는 2026-12-18에 돌려 통과함(위 「확인함」)
 - Spring·Rust·프런트 레포를 대상으로 한 실행

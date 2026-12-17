@@ -8,7 +8,7 @@
 
 | 역할 | 하는 일 | 지금 있는 어댑터 |
 |---|---|---|
-| Tracker | 일감 목록·조회, 상태 변경, 코멘트, draft 일감 만들기 | 로컬 md, GitHub Issues |
+| Tracker | 일감 목록·조회, 상태 변경, 코멘트, draft 일감 만들기 | 로컬 md, GitHub Issues, Jira |
 | Publisher | 올린 브랜치로 검토 요청 열기, 사람의 수정 요청 읽기 | 로컬 기록, GitHub PR |
 | Notifier | 알림 | 로그 파일, Slack·Discord 웹훅 |
 | Agent | 작업 폴더에서 지시를 수행 (구현·리뷰 공용) | 임의의 명령 (지시는 표준 입력) |
@@ -36,6 +36,7 @@ Discord 웹훅의 알림 나누기
    - 일감의 제목·본문에서 숨은 글을 지움 (§5). 이후 모든 단계가 지운 글을 씀.
    - 작성자 허용 목록이 있으면 목록에 없는 작성자의 일감은 `skipped`.
    - 본문에 완료 조건 절이 없거나, 항목이 없거나, 항목에 미정 표시가 있으면 `skipped`.
+   - 대상 레포 base의 `.factory.yaml`에 `required_sections`가 있으면 그 절이 본문에 없는 일감도 `skipped`. 그 파일을 읽지 못하면 이 검사만 건너뜀.
    - 선행 일감 중 `done`이 아닌 것이 있으면 `waiting` (알림 없음).
 2. **접수**: 상태를 `in_progress`로 바꾸고 저널에 실행을 엶.
 3. **작업 폴더 준비** (§4): 대상 레포의 base 커밋에서 설정을 읽음.
@@ -219,10 +220,10 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | 항목 | 고르는 기준 |
 |---|---|
 | 올라감 | 기간 안에 시작한 실행이 올린 일감 |
-| 사람에게 넘어감 | 일감의 마지막 실행(`interrupted` 제외)이 기간 안에 시작해 `escalated`·`blocked`·`failed`·`no_change`로 끝난 일감. 그 뒤에 다시 열린 실행이 있으면 뺀다 |
-| 검토 대기 | 올린 뒤 결말이 나지 않은 일감 전부. 기간과 상관없이 지금 기다리는 것이고 올린 지 며칠째인지 적는다 |
+| 사람에게 넘어감 | 일감의 마지막 실행(`interrupted` 제외)이 기간 안에 시작해 `escalated`·`blocked`·`failed`·`no_change`로 끝난 일감. 그 뒤에 다시 열린 실행이 있으면 뺌 |
+| 검토 대기 | 올린 뒤 결말이 나지 않은 일감 전부. 기간과 상관없이 지금 기다리는 것이고 올린 지 며칠째인지 적음 |
 | 병합 | 기간 안에 `poll`이 병합을 확인한 일감 |
-| 닫힘 | 기간 안에 `poll`이 병합 없이 닫힌 것을 확인한 일감. 닫힌 뒤 다시 올린 일감은 검토 대기에 싣는다 |
+| 닫힘 | 기간 안에 `poll`이 병합 없이 닫힌 것을 확인한 일감. 닫힌 뒤 다시 올린 일감은 검토 대기에 실음 |
 
 - 저널만 읽음. 일감 창구와 결과물 창구에는 묻지 않으므로 마지막 `poll`까지의 일이 실림.
   - 관문에서 `skipped`·`waiting`이 된 일감은 실행이 열리지 않아 실리지 않음.
@@ -271,7 +272,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | 코드 | 뜻 |
 |---|---|
 | 0 | `published` |
-| 1 | 오류. 결과를 내지 못했다(설정, 잠금, 일감 창구, 저널) |
+| 1 | 오류. 결과를 내지 못함(설정, 잠금, 일감 창구, 저널) |
 | 10 | `no_change` |
 | 11 | `skipped` |
 | 12 | `waiting` |
@@ -420,6 +421,9 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `repro_exhausted` | `escalated` | 시도 소진, 마지막 시도가 결함 재현 확인에서 짐 |
 | `tests_missing` | `escalated` | 시도 소진, 마지막 시도가 `require_tests_for`에 맞는 파일을 바꾸고 테스트를 바꾸지 않음 |
 | `tests_weakened` | `escalated` | 시도 소진, 마지막 시도가 테스트 파일을 지웠거나 건너뛰기 표시를 더함 (일감 본문에 `테스트 삭제 허용` 줄이 없을 때) |
+| `base_broken` | `escalated` | 에이전트를 부르기 전 base 그대로 돌린 검증이 실패함 (`verify_baseline`) |
+| `secret_leak` | `escalated` | 올릴 내용의 추가 줄에 비밀값이 들어 있음 (§4 「비밀값」). 다시 시키지 않음 |
+| `budget` | `escalated` | 에이전트가 자기 상한에 닿았거나 실행의 비용 합이 `max_cost_usd`에 닿음 |
 | `refresh_exhausted` | `escalated` | 시도 소진, 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐 |
 | `timeout` | `escalated` | 시간 상한 |
 | `agent_error` | `failed` | 구현·리뷰 에이전트 명령 실패 |
@@ -427,7 +431,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `usage_limit` | `interrupted` | 사용량 한도 |
 | `error` | `failed` | 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기) |
 
-단계 이름: `accept`, `setup`, `agent`, `require_tests`, `verify`, `review`, `review2`, `push`, `open_cr`, `comment`, `set_review`.
+단계 이름: `accept`, `setup`, `baseline`, `agent`, `require_tests`, `verify`, `verify_rerun`, `review`, `review2`, `repro`, `push`, `open_cr`, `comment`, `set_review`.
 
 ### 이어 가기와 poll
 
@@ -494,7 +498,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `push`가 성공한 실행: 저널에 성공으로 남은 단계는 건너뛰고 남은 단계만 함. 검토 요청 본문은 `push` 단계의 내용에서 읽음.
   - `push` 전의 실행: `interrupted`로 닫고, 일감이 아직 `in_progress`면 새 실행으로 처음부터 함.
 - `push` 뒤 단계의 성공을 저널에 적지 못하면 오류임. 적지 못한 단계는 다음에 또 실행되기 때문임.
-- 같은 상태 폴더로 `run`·`poll`이 둘 뜨지 못하게 파일 잠금을 검.
+- 같은 상태 폴더로 `run`·`poll`·`scout`·`clean`이 둘 뜨지 못하게 파일 잠금을 검.
 
 ## 4. 작업 폴더와 격리
 
@@ -550,6 +554,7 @@ verify_baseline: true  # 선택. 에이전트를 부르기 전에 base 그대로
 max_changed_files: 20  # 선택. 바꾼 파일 수 상한 (§2의 5)
 require_tests_for:     # 선택. 이 규칙에 맞는 파일을 바꾸면 테스트 파일도 바꿔야 한다 (§2의 5)
   - src/main/
+required_sections: [검증, 범위]  # 선택. 일감 본문에 있어야 하는 절 제목 (§2의 1)
 ```
 
 ### 의존성 선언 파일(`refresh_setup_on`)
@@ -665,7 +670,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 ### Docker 정리와 허용 호스트
 
 - Docker Runner는 만드는 컨테이너와 네트워크에 상태 폴더마다 다른 표(`factory.owner`)를 붙임.
-  - `run`·`poll`·`scout`는 잠금을 쥔 뒤 같은 표가 붙은 것을 먼저 지움.
+  - `run`·`poll`·`scout`·`clean`은 잠금을 쥔 뒤 같은 표가 붙은 것을 먼저 지움.
   - SIGKILL처럼 받을 수 없는 신호로 죽은 실행이 남긴 것이 여기서 치워짐.
 - `agent_allow`를 쓰면 에이전트 컨테이너마다 바깥과 끊긴 네트워크(`--internal`)와 프록시 컨테이너를 하나씩 만들고, 끝나면 둘 다 지움.
   - 에이전트 컨테이너는 프록시에만 닿고, 프록시는 허용한 호스트로 가는 요청만 넘김.

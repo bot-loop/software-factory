@@ -47,3 +47,62 @@ func TestExamples(t *testing.T) {
 		}
 	}
 }
+
+// 예시의 Docker 주석은 사람이 그 안내대로 고치면 설정 검증을 통과해야 한다.
+// host 쪽 sandbox·agent와 second_reviewer를 지우고 주석을 푼 설정을 만들어 본다.
+// 두 번째 리뷰어(codex)가 예시에 들어온 뒤 주석이 낡아 설정 오류가 난 적이 있다.
+func TestExamples_DockerVariant(t *testing.T) {
+	t.Setenv(tokenEnv, "tok")
+	t.Setenv(oauthTokenEnv, "oauth-token-for-test")
+	paths, err := filepath.Glob(filepath.Join("..", "..", "examples", "*", "*", "factory.yaml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("예시 프로젝트 설정이 없습니다 (오류 %v)", err)
+	}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(raw), "<계정>", "me")
+		if !strings.Contains(text, "# sandbox:") {
+			continue // Docker 주석이 없는 예시
+		}
+		if strings.Contains(text, "\nsecond_reviewer:") && !strings.Contains(text, "second_reviewer도 지운다") {
+			t.Errorf("%s: Docker 주석이 second_reviewer를 지우라고 말하지 않습니다", path)
+		}
+		var out []string
+		skip := false
+		for _, line := range strings.Split(text, "\n") {
+			switch {
+			case line == "sandbox: {kind: host}":
+				continue
+			case line == "agent:" || line == "second_reviewer:":
+				skip = true
+				continue
+			case skip && strings.HasPrefix(line, "  "):
+				continue
+			}
+			skip = false
+			for _, p := range []string{"# sandbox:", "# agent:", "#   "} {
+				if strings.HasPrefix(line, p) {
+					line = strings.TrimPrefix(line, "# ")
+					break
+				}
+			}
+			out = append(out, line)
+		}
+		docker := strings.Join(out, "\n")
+		if !strings.Contains(docker, "\n  kind: docker") {
+			t.Errorf("%s: 주석을 풀어도 docker 방식이 되지 않습니다:\n%s", path, docker)
+			continue
+		}
+		_, deps, _, err := openProject(writeConfig(t, docker), "")
+		if err != nil {
+			t.Errorf("%s의 Docker 주석을 푼 설정: %v", path, err)
+			continue
+		}
+		if err := deps.Journal.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+}
