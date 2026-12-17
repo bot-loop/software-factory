@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -615,6 +616,54 @@ func printResult(out io.Writer, id string, r pipeline.Result) {
 	}
 }
 
+// run -exit-code의 종료 코드. 0은 올라감, 1은 오류(결과를 내지 못함), 2는 쓰지 않는다. SPEC.md §2-4와 같아야 한다.
+var outcomeCodes = map[string]int{
+	core.OutcomePublished:   0,
+	core.OutcomeNoChange:    10,
+	core.OutcomeSkipped:     11,
+	core.OutcomeWaiting:     12,
+	core.OutcomeEscalated:   13,
+	core.OutcomeBlocked:     14,
+	core.OutcomeFailed:      15,
+	core.OutcomeInterrupted: 16,
+}
+
+// 결과가 비었거나(끝나지 않아 다음 poll에서 이어 감) 표에 없는 결과의 코드. 모르는 결과를 올라간 것으로 읽지 않게 한다.
+const codeUnfinished = 17
+
+func outcomeCode(outcome string) int {
+	if code, ok := outcomeCodes[outcome]; ok {
+		return code
+	}
+	return codeUnfinished
+}
+
+// outcomeExit는 run -exit-code가 올라가지 않은 결과를 종료 코드로 알리는 오류다. 결과는 이미 찍었다.
+type outcomeExit struct {
+	code    int
+	outcome string
+}
+
+func (e *outcomeExit) Error() string {
+	return fmt.Sprintf("결과 %q (종료 코드 %d)", e.outcome, e.code)
+}
+
+// printResultJSON은 결과를 JSON 객체 한 줄로 쓴다. 키는 SPEC.md §2-4에 적은 다섯 개다.
+func printResultJSON(out io.Writer, id string, r pipeline.Result) error {
+	raw, err := json.Marshal(struct {
+		Task     string `json:"task"`
+		Outcome  string `json:"outcome"`
+		Attempts int    `json:"attempts"`
+		URL      string `json:"url"`
+		Detail   string `json:"detail"`
+	}{id, r.Outcome, r.Attempts, r.URL, r.Detail})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s\n", raw)
+	return err
+}
+
 // settles는 결과물 창구가 검토 요청의 결말을 알 수 있는지다. 알 수 없으면 병합률을 보이지 않는다.
 func printStats(out io.Writer, s journal.Stats, settles bool) {
 	rate := func(part, total int) string {
@@ -698,7 +747,7 @@ func parseSince(cmd string, args []string, now time.Time) (time.Time, error) {
 const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
   init <레포 주소> [폴더]   레포를 살펴보고 프로젝트 설정과 대상 레포 설정의 초안을 만든다 (-c, -C와 무관)
   list        준비된 일감 목록 (읽기만)
-  run <ID>    일감 하나 처리
+  run [-json] [-exit-code] <ID>   일감 하나 처리. -json이면 결과를 JSON 한 줄로, -exit-code면 결과마다 다른 종료 코드로
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
   scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
   clean       결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
@@ -923,14 +972,28 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 		}
 		return err
 	case "run":
-		if len(args) != 2 {
-			return errors.New("run에는 일감 ID 하나가 필요합니다")
+		rfs := flag.NewFlagSet("run", flag.ContinueOnError)
+		rfs.SetOutput(io.Discard)
+		asJSON := rfs.Bool("json", false, "결과를 JSON 한 줄로")
+		exitCode := rfs.Bool("exit-code", false, "결과마다 다른 종료 코드로 끝난다")
+		if err := rfs.Parse(args[1:]); err != nil || rfs.NArg() != 1 {
+			return errors.New("run에는 일감 ID 하나가 필요합니다 (run [-json] [-exit-code] <ID>)")
 		}
-		res, err := pipeline.Run(ctx, deps, args[1])
+		id := rfs.Arg(0)
+		res, err := pipeline.Run(ctx, deps, id)
 		if err != nil {
 			return err
 		}
-		printResult(out, args[1], res)
+		if *asJSON {
+			if err := printResultJSON(out, id, res); err != nil {
+				return err
+			}
+		} else {
+			printResult(out, id, res)
+		}
+		if code := outcomeCode(res.Outcome); *exitCode && code != 0 {
+			return &outcomeExit{code: code, outcome: res.Outcome}
+		}
 		return nil
 	case "poll":
 		results, err := pipeline.Poll(ctx, deps, cfg.Limits.MaxTasksPerPoll)
@@ -949,12 +1012,21 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 	}
 }
 
+// exitFor는 오류를 종료 코드로 바꾼다. run -exit-code의 결과 코드는 오류 글 없이 그 코드로, 나머지는 글을 적고 1이다.
+// -C에서 다른 오류와 섞였으면 오류가 우선이라 1이다.
+func exitFor(err error, stderr io.Writer) int {
+	if oe, ok := err.(*outcomeExit); ok {
+		return oe.code
+	}
+	say(stderr, "오류: %v", err)
+	return 1
+}
+
 func main() {
 	// cron·launchd·kill이 보내는 신호에도 컨테이너와 네트워크를 치우고 끝나게 한다.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "오류:", err)
-		os.Exit(1)
+		os.Exit(exitFor(err, os.Stderr))
 	}
 }
