@@ -659,8 +659,8 @@ agent:
 docker build -t factory-proxy images/proxy
 docker build -t factory-agent images/agent                              # Claude Code + git
 docker build -t factory-agent --build-arg JAVA=17 images/agent          # + JDK 17
-docker build -t factory-agent --build-arg GO_VERSION=1.24.4 images/agent
-docker build -t factory-agent-go --build-arg GO_VERSION=1.27.4 --build-arg GOLANGCI_LINT_VERSION=2.15.0 images/agent   # + golangci-lint
+docker build -t factory-agent --build-arg GO_VERSION=1.27.5 images/agent
+docker build -t factory-agent-go --build-arg GO_VERSION=1.27.5 --build-arg GOLANGCI_LINT_VERSION=2.15.0 images/agent   # + golangci-lint
 docker build -t factory-agent-python --build-arg PYTHON=3 images/agent                                                # + python3
 ```
 
@@ -673,6 +673,8 @@ docker build -t factory-agent-python --build-arg PYTHON=3 images/agent          
 
 - `GO_VERSION`은 대상 레포 `go.mod`의 `go` 줄 이상으로 줌
   - 낮으면 Go가 그 버전의 도구 모음을 내려받으려 함
+  - 받은 파일의 SHA-256을 확인한 뒤 풂. Dockerfile에 든 체크섬은 1.27.5의 것임
+  - 다른 버전은 `https://go.dev/dl/?mode=json`에서 `GO_SHA256_AMD64`와 `GO_SHA256_ARM64`를 함께 줌. 맞지 않으면 빌드가 멈춤
 - `GOLANGCI_LINT_VERSION`은 릴리스 파일을 받아 SHA-256을 확인한 뒤 넣음
   - Dockerfile에 든 체크섬은 2.15.0(CI와 같은 버전)의 것임
   - 다른 버전은 그 릴리스의 `checksums.txt`에서 `GOLANGCI_LINT_SHA256_AMD64`와 `GOLANGCI_LINT_SHA256_ARM64`를 함께 줌
