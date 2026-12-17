@@ -310,14 +310,20 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 
 - 모든 프로젝트의 실행을 한 번에 조회하려면 ontology 레포의 `ontology -C projects list run outcome=escalated`를 씀
 
-- 주기적으로 돌리려면 cron에 검
+- 주기적으로 돌리려면 cron이나 systemd 타이머에 검
   - 같은 폴더로 둘이 겹치면 뒤의 것이 거절되므로 겹쳐도 안전함
+  - 세 명령 모두 `examples/personal/poll.sh`를 부름. 토큰을 파일에서 읽어 넘기는 일은 이 스크립트 한 곳에서만 함
 
 ```
-*/10 * * * *  cd ~/factory-projects && factory -C . poll  >> poll.log 2>&1
-0 7 * * 1     cd ~/factory-projects && factory -C . scout >> scout.log 2>&1
-0 9 * * 1     cd ~/factory-projects && factory -C . digest -since 7d >> digest-cron.log 2>&1
+*/10 * * * *  sh ~/factory-projects/poll.sh
+0 7 * * 1     sh ~/factory-projects/poll.sh scout
+0 9 * * 1     sh ~/factory-projects/poll.sh digest -since 7d
 ```
+
+- 리눅스 서버는 `examples/personal/systemd/`의 사용자 타이머를 써도 됨
+  - poll은 10분마다(앞 poll이 끝난 뒤부터 셈), scout는 월요일 07시, digest는 월요일 09시
+  - `~/.config/systemd/user/`에 복사하고 `systemctl --user enable --now factory-poll.timer factory-scout.timer factory-digest.timer`
+  - 로그인하지 않은 동안에도 돌리려면 `loginctl enable-linger $USER`
 
 - cron이 아예 돌지 않거나(컴퓨터가 잠듦, 등록이 풀림) `poll`이 매번 오류로 끝나도 `poll.log`를 열기 전에는 모름
 - 대비 방법
@@ -339,7 +345,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 
 - `examples/personal/`은 레포 셋(software-factory, llm-wiki, ontology)을 GitHub 이슈와 PR로 맡기는 `-C` 폴더임
   - 프로젝트마다 `factory.yaml`이 있음
-  - 한 주 요약을 보낼 곳을 적은 `digest.yaml`과 cron에 붙일 `crontab`이 함께 들어 있음
+  - 한 주 요약을 보낼 곳을 적은 `digest.yaml`, 주기 실행이 부르는 `poll.sh`, cron에 붙일 `crontab`, 리눅스용 `systemd/`, macOS용 `launchd/`가 함께 들어 있음
 
 ```sh
 cp -R examples/personal ~/factory-projects
@@ -351,8 +357,8 @@ GITHUB_TOKEN=$(gh auth token -u <계정>) factory -C ~/factory-projects doctor
   - Docker 격리 쪽은 같은 파일에 주석으로 있음
 - 대상 레포마다 `ready` 레이블을 만들어 둠
   - 그 레이블을 붙인 이슈만 접수함
-- `crontab`은 `PATH`와 토큰을 cron에 주는 방법을 적은 예시임
-  - cron에서 실제로 돌려 보지는 않음
+- `crontab`은 `PATH`를 cron에 주는 방법을 적은 예시임
+  - cron과 systemd 타이머는 2026-12-18에 리눅스 컨테이너에서 돌려 봄(아래 「확인함」)
 - 예시가 설정 검증을 통과하는지는 테스트(`TestExamples`)가 봄
   - 설정 항목이 바뀌면 예시도 함께 고침
 
@@ -581,18 +587,22 @@ second_reviewer:
 
 #### 격리 없는 방식에서 토큰을 환경변수로 주기
 
-- cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없음
+- macOS의 cron과 launchd는 로그인한 셸이 아니라서 `claude`가 키체인의 로그인을 읽는다는 보장이 없음
+- 리눅스 서버에는 키체인이 없고 `gh` 로그인도 없을 수 있음. 토큰을 모두 파일로 둠
   - 못 읽으면 `agent.auth: subscription`의 확인이 「로그인돼 있지 않습니다」로 `poll`을 멈춤
   - 그때는 구독 토큰을 환경변수 `CLAUDE_CODE_OAUTH_TOKEN`으로 줌
 
 - 토큰은 `claude setup-token`으로 받아 저장소 밖의 권한 600 파일(`~/.config/factory/claude-oauth-token`)에 둠
   - 파일이 없으면 `examples/personal/poll.sh`는 토큰 없이 이 컴퓨터의 로그인을 씀
 - `examples/personal/poll.sh`가 그 파일이 있으면 읽어 토큰을 넘김
-  - `GITHUB_TOKEN`은 `gh auth token -u <계정>`에서 받음(gh에 계정이 여럿이면 계정을 적지 않은 명령은 활성 계정의 토큰을 냄)
+  - `GITHUB_TOKEN`은 권한 600 파일 `~/.config/factory/github-token`이 있으면 거기서, 없으면 `gh auth token -u <계정>`에서 받음(gh에 계정이 여럿이면 계정을 적지 않은 명령은 활성 계정의 토큰을 냄)
+    - 둘 다 없으면 그 사실을 로그에 한 줄 남기고 1로 끝남
+  - `~/.config/factory/digest-webhook`이 있으면 `DIGEST_WEBHOOK`으로 넘김
+  - 첫 인자가 명령임. 없으면 `poll`이고 로그는 `poll.log`, 그 밖의 명령은 `<명령>-cron.log`
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끔
   - `ANTHROPIC_API_KEY`는 지움
-- cron은 `examples/personal/crontab`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부름
-  - 토큰 값은 crontab과 plist 어디에도 적지 않음
+- cron은 `examples/personal/crontab`, systemd는 `examples/personal/systemd/`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부름
+  - 토큰 값은 crontab, 유닛 파일, plist 어디에도 적지 않음
 - 명령에 `--bare`를 함께 쓰면 `claude`가 `CLAUDE_CODE_OAUTH_TOKEN`을 읽지 않음
 - 에이전트 명령은 `--permission-mode dontAsk --allowedTools <목록>`임
   - `dontAsk`는 목록에 없는 도구 호출을 묻지 않고 거부하고 실행은 계속함
@@ -1015,6 +1025,34 @@ kind: bug          # 선택. 결함을 고치는 일감
 - Docker 쪽 주석을 푼 설정은 설정 검증을 지나 `stats`가 0으로 끝나는 데까지만 봄
   - `poll`과 `run`은 돌리지 않음
   - `crontab`도 cron에 걸어 보지 않음
+
+확인함 (2026-12-18, 실제 세 저장소 운영)
+- 폴더: `examples/personal`을 `~/factory-projects`로 복사, 격리 없는 방식, 구독 로그인, `poll.sh`로 손으로 실행
+- `poll`
+  - llm-wiki #121: 1회차는 두 번째 리뷰어(codex)가 "input is not valid UTF-8"로 거부해 `failed`. 검증 출력을 바이트로 잘라 한글이 깨진 것(#178). 고친 뒤 다시 돌려 시도 1회로 PR이 열림
+  - llm-wiki #124: 시도 1회로 PR이 열림. 레이블을 붙이자마자 돌린 첫 `poll`은 GitHub 목록에 아직 없어 가져가지 않았고 다음 `poll`이 가져감
+  - 병합 뒤 다음 `poll`이 `검토 요청: merged`를 적고 저널 `settled=merged`, `merged_head=same`
+  - 같은 날 네 번째 `poll`의 재작업은 `오늘 시작한 실행이 3개라 재작업을 시작하지 않습니다 (상한 3)`로 멈춤
+- `status`, `stats`는 `GITHUB_TOKEN` 없이 0으로 끝남(고치기 전에는 토큰을 요구함, #179)
+- `digest -since 1w`: `올라감 1, 사람에게 넘어감 0, 검토 대기 0, 병합 1 (손대지 않음 1)`
+- `scout`
+  - llm-wiki: 점검 6개 중 「새 원본이 언급하는 관찰 페이지」가 실패해 draft 일감(#125)이 됨
+  - software-factory: 「알려진 취약점」(Go 1.27.4 표준 라이브러리)과 「테스트 보강」이 실패해 draft 일감(#181, #182)이 됨. #181은 Go 1.27.5로 올려 닫음
+  - ontology: `.factory.yaml`에 `checks`가 없어 아무것도 하지 않음. 뒤에 점검을 더함
+
+확인함 (2026-12-18, 리눅스 주기 실행)
+- `debian:bookworm-slim` 컨테이너에서 systemd를 PID 1로 띄우고 일반 사용자로 시험
+  - `factory`는 `CGO_ENABLED=0 GOOS=linux`로 교차 빌드함(SQLite 드라이버가 순수 Go라 C 컴파일러가 필요 없음)
+  - 일감 창구는 로컬 md, 에이전트는 `sh -c 'echo hi > hello.txt'`, GitHub 토큰은 `~/.config/factory/github-token`의 가짜 값
+- systemd 사용자 타이머
+  - `systemd-analyze --user verify`가 유닛 여섯 개를 오류 없이 통과
+  - `loginctl enable-linger` 뒤 `systemctl --user enable --now`로 타이머 셋을 켬
+  - poll 타이머가 혼자 불러 `ready` 일감을 처리하고(`published`), 다음 실행이 끝난 시각부터 10분 뒤로 잡힘
+  - scout 서비스는 `scout-cron.log`, digest 서비스는 `digest-cron.log`와 `digest.log`(`{kind: log}`)에 남김
+- cron
+  - `examples/personal/crontab`의 poll 줄을 매분으로 바꿔 걸자 cron이 그 사용자로 `poll.sh`를 불러 일감을 처리함
+- 실제 GitHub와 실제 Claude Code로는 리눅스에서 돌려 보지 않음
+  - 리눅스 서버에서는 `claude setup-token`으로 받은 토큰과 GitHub 토큰을 파일로 둠(`poll.sh`)
 
 확인함 (2026-12-18, Docker 이미지와 허용 목록)
 - `docker build`로 `factory-proxy`, `factory-agent-go`(`GO_VERSION=1.27.4`, `GOLANGCI_LINT_VERSION=2.15.0`), `factory-agent-python`(`PYTHON=3`)을 만듦

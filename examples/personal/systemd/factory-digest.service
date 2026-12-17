@@ -1,0 +1,8 @@
+# 세 프로젝트의 한 주 소식을 digest.yaml에 적힌 곳으로 보낸다. factory-digest.timer가 부른다.
+[Unit]
+Description=factory weekly digest
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/go/bin:%h/.local/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/sh %h/factory-projects/poll.sh digest -since 7d

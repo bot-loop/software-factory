@@ -1,0 +1,16 @@
+# 리눅스 서버에서 ~/factory-projects의 poll을 한 번 돌리는 systemd 사용자 서비스. factory-poll.timer가 부른다.
+# 이 폴더의 파일을 ~/.config/systemd/user/에 복사하고:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now factory-poll.timer factory-scout.timer factory-digest.timer
+#   loginctl enable-linger $USER     # 로그인하지 않은 동안에도 타이머가 돈다
+# 토큰은 여기에 적지 않는다. poll.sh가 ~/.config/factory/의 권한 600 파일에서 읽는다.
+[Unit]
+Description=factory poll
+
+[Service]
+Type=oneshot
+# factory, claude, gh, git과 검증 명령(go, golangci-lint, python3)이 있는 폴더. %h는 홈 폴더다
+Environment=PATH=%h/go/bin:%h/.local/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/sh %h/factory-projects/poll.sh
+# 한 일감은 limits.max_minutes(예시 30분) 안에 끝난다. 여유를 둔다
+TimeoutStartSec=45min

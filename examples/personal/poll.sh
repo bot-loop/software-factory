@@ -1,19 +1,42 @@
 #!/bin/sh
-# cron과 launchd가 poll을 돌릴 때 부르는 스크립트. 이 폴더를 ~/factory-projects로 복사했다고 본다.
-# 토큰 파일이 없으면 이 컴퓨터에 로그인된 claude(키체인)를 쓴다. 로그인을 못 읽으면 poll이 claude auth status에서 멈추고 poll.log에 남긴다.
-# 그때는 구독 토큰을 claude setup-token으로 받아 저장소 밖의 권한 600 파일에 둔다. 이 스크립트와 plist, crontab에는 값을 적지 않는다.
-#   mkdir -p ~/.config/factory && (umask 077 && cat > ~/.config/factory/claude-oauth-token)   # 토큰을 붙여 넣고 Ctrl-D
-# 파일이 있으면 claude가 키체인 로그인 대신 이 토큰을 쓴다. 명령에 --bare를 붙이면 토큰을 읽지 않는다.
+# cron, systemd 타이머, launchd가 factory를 부를 때 쓰는 스크립트. 이 폴더를 ~/factory-projects로 복사했다고 본다.
+#   sh poll.sh                     poll (로그는 poll.log)
+#   sh poll.sh scout               scout (로그는 scout-cron.log)
+#   sh poll.sh digest -since 7d    한 주 요약 (로그는 digest-cron.log)
+# 토큰 값은 이 스크립트와 crontab, 타이머, plist에 적지 않는다. 저장소 밖의 권한 600 파일에 둔다.
+#   mkdir -p ~/.config/factory && (umask 077 && cat > ~/.config/factory/claude-oauth-token)   # 붙여 넣고 Ctrl-D
+#   (umask 077 && cat > ~/.config/factory/github-token)                                       # GitHub 개인 토큰
+#   (umask 077 && cat > ~/.config/factory/digest-webhook)                                     # digest.yaml이 웹훅일 때
+# claude-oauth-token이 없으면 이 컴퓨터에 로그인된 claude를 쓴다. 로그인을 못 읽으면 poll이 claude auth status에서 멈추고 로그에 남긴다.
+# claude 명령에 --bare를 붙이면 토큰을 읽지 않는다.
+# github-token이 없으면 gh에 로그인된 계정의 토큰을 쓴다. 리눅스 서버처럼 gh 로그인이 없는 곳에서는 파일을 둔다.
 set -eu
-token_file="$HOME/.config/factory/claude-oauth-token"
-if [ -f "$token_file" ]; then
-  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$token_file")
+cmd=${1:-poll}
+[ $# -gt 0 ] && shift
+conf="$HOME/.config/factory"
+cd "$HOME/factory-projects"
+case "$cmd" in
+  poll) log=poll.log ;;
+  *) log="$cmd-cron.log" ;;
+esac
+
+if [ -f "$conf/claude-oauth-token" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$conf/claude-oauth-token")
   export CLAUDE_CODE_OAUTH_TOKEN
 fi
+if [ -f "$conf/github-token" ]; then
+  GITHUB_TOKEN=$(cat "$conf/github-token")
 # gh에 계정이 둘 이상 로그인돼 있으면 계정을 적지 않은 gh auth token은 활성 계정의 토큰을 낸다. 대상 레포의 계정으로 고정한다
-GITHUB_TOKEN=$(gh auth token -u <계정>)
+elif ! GITHUB_TOKEN=$(gh auth token -u <계정> 2>/dev/null); then
+  echo "$(date '+%F %T') GitHub 토큰이 없습니다: $conf/github-token을 두거나 gh auth login을 합니다" >> "$log"
+  exit 1
+fi
+export GITHUB_TOKEN
+if [ -f "$conf/digest-webhook" ]; then
+  DIGEST_WEBHOOK=$(cat "$conf/digest-webhook")
+  export DIGEST_WEBHOOK
+fi
 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1   # 자동 업데이트와 텔레메트리를 끈다
-export GITHUB_TOKEN CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
 unset ANTHROPIC_API_KEY   # 있으면 claude -p가 구독을 두고 이 키로 과금한다
-cd "$HOME/factory-projects"
-exec factory -C . poll >> poll.log 2>&1
+exec factory -C . "$cmd" "$@" >> "$log" 2>&1
