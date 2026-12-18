@@ -91,11 +91,12 @@ type Workspace struct {
 	// 대상 레포 설정의 require_tests_for. 비어 있으면 테스트를 요구하지 않는다
 	RequireTests []string
 
-	afterSetup string          // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
-	verifyDir  string          // 검증을 돌리는 폴더. 시도마다 새로 만든다
-	refreshOn  []string        // 의존성 선언 파일의 규칙. 올릴 내용이 이것을 바꾸면 준비 명령을 다시 돌린다
-	setupKey   string          // 준비 폴더가 지금 어떤 의존성 선언으로 준비됐는지. 빈 값이면 base의 것
-	tracked    map[string]bool // base에서 git이 관리하는 파일. 준비 폴더에서 이것을 뺀 나머지가 준비 명령이 만든 것이다
+	afterSetup string            // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
+	verifyDir  string            // 검증을 돌리는 폴더. 시도마다 새로 만든다
+	refreshOn  []string          // 의존성 선언 파일의 규칙. 올릴 내용이 이것을 바꾸면 준비 명령을 다시 돌린다
+	setupKey   string            // 준비 폴더가 지금 어떤 의존성 선언으로 준비됐는지. 빈 값이면 base의 것
+	tracked    map[string]bool   // base에서 git이 관리하는 파일. 준비 폴더에서 이것을 뺀 나머지가 준비 명령이 만든 것이다
+	setupInput map[string][]byte // 준비 명령을 돌리기 직전 준비 폴더의 의존성 선언 파일 내용. 준비 명령이 다시 쓴 것을 가리는 데 쓴다
 	// 작업 브랜치와 origin/<Base>의 갈림점(merge-base). 이 일감의 변경은 여기서부터 센다.
 	// 새 일감은 origin/<Base>와 같다. 재작업이나 이어 가기는 브랜치를 만든 때의 base라서, 그 뒤 base에 들어온 남의 변경이 섞이지 않는다
 	forkPoint string
@@ -156,7 +157,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if err != nil {
 		return nil, fmt.Errorf("작업 브랜치 %s와 %s의 갈림점을 찾지 못했습니다: %w", w.Branch, base, err)
 	}
-	w.forkPoint = fork // 새 일감이면 BaseSHA와 같다
+	w.forkPoint = fork
 	cfg, err := readConfig(ctx, w.Clean, "origin/"+base)
 	if err != nil {
 		return nil, err
@@ -167,8 +168,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
 	w.RequireTests = cfg.RequireTestsFor
 
-	// 준비 폴더와 같은 기준(갈림점)의 파일 목록이다. 그래야 그사이 base에 생긴 파일을 준비 명령이 만든 것으로 착각하지 않는다
-	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", w.forkPoint)
+	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
 		return nil, err
 	}
@@ -778,7 +778,7 @@ type Refreshed struct {
 }
 
 // RefreshSetup은 올릴 내용이 의존성 선언 파일(대상 레포 설정의 refresh_setup_on)을 바꿨으면 준비 명령을 다시 돌린다.
-// 준비 폴더는 base(재작업이면 갈림점)의 파일에 그 선언 파일들만 얹어 새로 만든다. 에이전트가 고친 다른 파일은 들어가지 않는다.
+// 준비 폴더는 base의 파일에 그 선언 파일들만 얹어 새로 만든다. 에이전트가 고친 다른 파일은 들어가지 않는다.
 // 준비 명령이 선언 파일을 다시 썼으면(잠금 파일 등) 그것을 에이전트의 폴더로 가져와 올릴 내용에 넣는다.
 // 네트워크가 닫힌 에이전트는 잠금 파일을 만들 수 없기 때문이다.
 // Collect 뒤에 부른다. files는 base와 달라진 파일이다. 선언이 지난번 준비 때와 같으면 돌리지 않는다.
@@ -833,13 +833,10 @@ func (w *Workspace) declares(file string) bool {
 
 // takeRewritten은 준비 명령이 다시 쓴 선언 파일을 준비 폴더에서 에이전트의 폴더로 가져온다.
 // 보는 것은 base에 있던 선언 파일과 에이전트가 바꾼 선언 파일뿐이다. 받아 온 의존성 안에 있는 같은 이름의 파일은 보지 않는다.
+// 준비 명령이 손대지 않은 파일은 가져오지 않는다. 재작업에서 base가 앞으로 갔으면 준비 폴더의 base 파일이
+// 작업 브랜치의 것과 달라, 남이 base에서 바꾼 잠금 파일이 이 일감의 변경으로 들어왔다(2026-12-18 QA).
 func (w *Workspace) takeRewritten(declared []string) error {
-	names := slices.Clone(declared)
-	for name := range w.tracked {
-		if w.declares(name) && !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
+	names := w.declaredNames(declared)
 	for _, name := range names {
 		src := filepath.Join(w.afterSetup, filepath.FromSlash(name))
 		info, err := os.Lstat(src)
@@ -850,6 +847,9 @@ func (w *Workspace) takeRewritten(declared []string) error {
 		if err != nil {
 			return err
 		}
+		if before, ok := w.setupInput[name]; ok && bytes.Equal(before, want) {
+			continue
+		}
 		dst := filepath.Join(w.Tree, filepath.FromSlash(name))
 		if have, err := os.ReadFile(dst); err == nil && bytes.Equal(have, want) {
 			continue
@@ -859,6 +859,17 @@ func (w *Workspace) takeRewritten(declared []string) error {
 		}
 	}
 	return nil
+}
+
+// declaredNames는 declared에 base가 관리하는 선언 파일을 더한 이름들이다.
+func (w *Workspace) declaredNames(declared []string) []string {
+	names := slices.Clone(declared)
+	for name := range w.tracked {
+		if w.declares(name) && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // replaceFile은 root 아래 name 자리에 새 파일을 쓴다. root는 에이전트가 쓰던 폴더라서, 가는 길에 심볼릭 링크가 있으면 쓰지 않고
@@ -879,13 +890,19 @@ func replaceFile(root, name string, content []byte, perm fs.FileMode) error {
 	return os.WriteFile(target, content, perm)
 }
 
-// setupWith는 준비 폴더를 갈림점의 파일에 overlay(올릴 내용의 파일)만 얹어 만들고 준비 명령을 돌린다.
+// setupWith는 준비 폴더를 base의 파일에 overlay(올릴 내용의 파일)만 얹어 만들고 준비 명령을 돌린다.
 func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, failed, output string, err error) {
 	if err := w.exportBase(ctx, w.afterSetup); err != nil {
 		return false, "", "", err
 	}
 	if err := w.overlayStaged(ctx, w.afterSetup, overlay, true); err != nil {
 		return false, "", "", err
+	}
+	w.setupInput = map[string][]byte{}
+	for _, name := range w.declaredNames(overlay) {
+		if b, err := os.ReadFile(filepath.Join(w.afterSetup, filepath.FromSlash(name))); err == nil {
+			w.setupInput[name] = b
+		}
 	}
 	if ok, failed, output, err = w.runAll(ctx, w.afterSetup, runner.PhaseSetup, w.Setup); err != nil || !ok {
 		return ok, failed, output, err
@@ -896,14 +913,11 @@ func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, f
 	return true, "", output, copyIfExists(runner.HomeDir(w.afterSetup), runner.HomeDir(w.Tree))
 }
 
-// exportBase는 작업 브랜치가 base에서 갈라진 커밋의 파일을 dir에 꺼낸다. 새 일감이면 base 끝과 같다.
-// 재작업에서 그사이 base가 앞으로 갔어도 준비 폴더와 재현 확인 폴더가 브랜치와 같은 기준에서 시작한다.
-// base 끝으로 꺼내면 남이 base에서 바꾼 선언 파일을 이 일감의 폴더로 가져오고 이 일감의 변경으로 셌다(2026-12-18 QA).
-// 인덱스를 따로 써서 Clean에 스테이징된 내용은 건드리지 않는다.
+// exportBase는 base 커밋의 파일을 dir에 꺼낸다. 인덱스를 따로 써서 Clean에 스테이징된 내용은 건드리지 않는다.
 func (w *Workspace) exportBase(ctx context.Context, dir string) (err error) {
 	index := w.Clean + ".index"
 	defer func() { err = errors.Join(err, os.RemoveAll(index)) }()
-	if _, err := gitx.RunIndex(ctx, w.Clean, index, "read-tree", w.forkPoint); err != nil {
+	if _, err := gitx.RunIndex(ctx, w.Clean, index, "read-tree", "origin/"+w.Base); err != nil {
 		return err
 	}
 	if _, err := gitx.RunIndex(ctx, w.Clean, index, "checkout-index", "--all", "--prefix="+dir+string(filepath.Separator)); err != nil {

@@ -283,6 +283,8 @@ factory init https://github.com/me/my-service.git
   - `doctor`는 대상 레포의 `.factory.yaml`이 있고 올바른지도 확인함
   - 그 파일의 `setup`, `verify`, `checks` 명령이 부르는 도구가 에이전트가 도는 실행 환경(이 컴퓨터나 컨테이너)에 있는지도 봄(「대상 레포 명령」 줄)
     - 셸 파서(`mvdan.cc/sh`)로 읽어 명령 자리의 이름만 뽑음. heredoc 본문, 주석, 산술식, 글 안에서 정의한 함수는 명령으로 보지 않음
+    - POSIX 셸로 먼저 읽고 안 되면 bash로 읽음. 명령은 `sh -c`로 돌고 리눅스와 Docker 이미지의 `sh`는 dash임
+      - bash로만 읽히는 글(`[[ ]]`, 배열, `<(…)`)과 읽지 못한 글은 「알림」 줄로 알림. 실패로 세지 않음
     - `env`, `timeout`, `nice`, `time`, `exec`, `nohup`, `command` 뒤의 실제 도구를 찾음. `command -v`는 찾기라 빼기
     - 셸 내장(`test`, `cd` 등), 변수, `/`가 든 레포 안 파일(`./gradlew`)은 찾지 않음. 파서가 읽지 못하는 글은 판단하지 않음
     - 없으면 실패로 셈. 2026-12-18 실제 운영에서 `golangci-lint`가 PATH에 없어 일감이 시도 3회를 다 쓰고 멈춘 뒤 더함

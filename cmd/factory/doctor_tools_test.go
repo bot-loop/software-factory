@@ -56,6 +56,17 @@ func TestCommandNames(t *testing.T) {
 		{"nice -n 5 go test", []string{"go"}},
 		{"time -p go test", []string{"go"}},
 		{"command -v golangci-lint >/dev/null || exit 0", nil},
+		// 2026-12-18 2차 QA. 값을 받는 옵션의 값, 셸이 바꿔 읽는 낱말을 명령으로 읽었다.
+		{"env -u FOO go test", []string{"go"}},
+		{"env -C dir go test", []string{"go"}},
+		{"exec -a name go test", []string{"go"}},
+		{`\go test`, nil},
+		{"{go,make} x", nil},
+		// bash 파서는 (( 를 산술식으로 읽어 실패한다. POSIX로 먼저 읽는다.
+		{"((cd /tmp && pwd); echo done)", nil},
+		{"go test ./... && ((cd a; make) || true)", []string{"go", "make"}},
+		// bash 문법도 이름은 뽑는다(알림은 shellNote).
+		{"[[ -f go.mod ]] && go build", []string{"go"}},
 		// 파서가 읽지 못하는 글은 판단하지 않는다.
 		{"if then fi (", nil},
 	}
@@ -117,6 +128,21 @@ func (e exitRunner) Run(context.Context, string, runner.Phase, []string, string)
 }
 
 // 실행 환경이 작업 폴더에 쓰지 못하면 doctor가 실패로 센다. 쓸 수 있으면 통과다.
+// 도구를 확인하지 못한 글과 dash에서 실패할 수 있는 글은 doctor가 알린다. 실패로 세지는 않는다.
+func TestShellNote(t *testing.T) {
+	for script, want := range map[string]string{
+		"go test ./...":                 "",
+		"((cd /tmp && pwd); echo done)": "",
+		"[[ -f go.mod ]] && go build":   "bash 문법이라",
+		"x=$((cd /; pwd)); go test":     "읽지 못해",
+	} {
+		got := shellNote(script)
+		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("shellNote(%q) = %q, 기대 %q", script, got, want)
+		}
+	}
+}
+
 func TestWorkDirWritable(t *testing.T) {
 	state := t.TempDir()
 	if err := workDirWritable(context.Background(), exitRunner{exit: 1, out: "touch: cannot touch '.factory-doctor': Permission denied\n"}, state); err == nil ||

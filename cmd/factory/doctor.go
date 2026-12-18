@@ -108,9 +108,10 @@ var notCommands = map[string]bool{"test": true, "[": true, "cd": true, "echo": t
 // 셸 파서(mvdan.cc/sh)로 읽는다. heredoc 본문, 주석, 산술식, 따옴표 안 공백을 명령으로 잘못 읽지 않기 위해서다.
 // 레포 안 파일(./gradlew 같은 / 든 이름), 변수나 따옴표로 된 이름, 셸 내장, 글 안에서 정의한 함수는 뺀다.
 // 파서가 읽지 못하는 글은 판단하지 않고 빈 목록을 돌려준다. 없는 도구를 놓치는 쪽이 doctor를 잘못 실패시키는 쪽보다 낫다.
+// 그때와 bash 문법일 때는 shellNote가 알릴 글을 낸다.
 func commandNames(script string) []string {
-	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
-	if err != nil {
+	f, _ := parseShell(script)
+	if f == nil {
 		return nil
 	}
 	funcs := map[string]bool{}
@@ -128,13 +129,38 @@ func commandNames(script string) []string {
 			return true
 		}
 		w := commandWord(call.Args)
-		if w != "" && !notCommands[w] && !funcs[w] && !seen[w] && !strings.Contains(w, "/") {
+		// \go, {go,make}, *.sh처럼 셸이 바꿔 읽는 글자가 든 낱말은 그대로 찾을 수 없다
+		if w != "" && !notCommands[w] && !funcs[w] && !seen[w] && !strings.ContainsAny(w, "/\\{}*?[]~") {
 			seen[w] = true
 			names = append(names, w)
 		}
 		return true
 	})
 	return names
+}
+
+// parseShell은 검증 명령 글을 POSIX 셸로 읽고, 안 되면 bash로 읽는다. 명령은 sh -c로 돌고 리눅스와 Docker 이미지의 sh는 dash다.
+// bash로만 읽히면 note가 "bash"이고, 둘 다 안 되면 파일이 nil이고 note가 "unreadable"이다.
+func parseShell(script string) (f *syntax.File, note string) {
+	if f, err := syntax.NewParser(syntax.Variant(syntax.LangPOSIX)).Parse(strings.NewReader(script), ""); err == nil {
+		return f, ""
+	}
+	if f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), ""); err == nil {
+		return f, "bash"
+	}
+	return nil, "unreadable"
+}
+
+// shellNote는 doctor가 알릴 글이다. 도구를 확인하지 못했거나 dash에서 실패할 수 있는 글이면 비어 있지 않다.
+func shellNote(script string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(script), "\n")
+	switch _, note := parseShell(script); note {
+	case "bash":
+		return fmt.Sprintf("알림\t대상 레포 명령\tbash 문법이라 sh가 dash인 곳(리눅스, Docker 이미지)에서 실패할 수 있습니다: %s", line)
+	case "unreadable":
+		return fmt.Sprintf("알림\t대상 레포 명령\t셸 글을 읽지 못해 부르는 도구를 확인하지 않았습니다: %s", line)
+	}
+	return ""
 }
 
 // commandWord는 한 명령의 낱말들에서 실제로 실행되는 이름을 고른다. 앞에 붙는 감싸개(env, timeout 등)는 건너뛴다.
@@ -158,11 +184,16 @@ func commandWord(args []*syntax.Word) string {
 				return ""
 			}
 			args = skipFlags(args[1:])
-		case "exec", "nohup", "time":
+		case "exec":
+			args = skipFlags(args[1:], "-a")
+		case "nohup", "time":
 			args = skipFlags(args[1:])
 		case "env":
 			args = args[1:]
 			for len(args) > 0 && (strings.HasPrefix(args[0].Lit(), "-") || isAssignment(args[0].Lit())) {
+				if slices.Contains([]string{"-u", "-C", "-S", "--unset", "--chdir", "--split-string"}, args[0].Lit()) && len(args) > 1 {
+					args = args[1:]
+				}
 				args = args[1:]
 			}
 		case "nice":
@@ -311,6 +342,9 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 	var names []string
 	seenName := map[string]bool{}
 	for _, c := range repoCmds {
+		if note := shellNote(c); note != "" {
+			say(out, "%s", note)
+		}
 		for _, n := range commandNames(c) {
 			if !seenName[n] {
 				seenName[n] = true

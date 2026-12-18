@@ -18,6 +18,7 @@ export USER
 cmd=${1:-poll}
 [ $# -gt 0 ] && shift
 conf="$HOME/.config/factory"
+# 이 폴더가 없으면 로그를 둘 곳도 없어 까닭은 표준 오류로만 나간다(cron은 메일로, systemd는 journalctl로 남긴다)
 cd "$HOME/factory-projects"
 case "$cmd" in
   poll) log=poll.log ;;
@@ -28,7 +29,7 @@ if [ ! -t 1 ]; then
   exec >> "$log" 2>&1
 fi
 
-# 토큰 파일은 줄바꿈, CR, 앞뒤 공백을 지우고 읽는다. 없거나 비어 있으면 빈 글이다
+# 토큰 파일은 공백, 탭, CR, 줄바꿈을 모두 지우고 읽는다(토큰과 웹훅 주소에는 공백이 없다). 없거나 비어 있으면 빈 글이다
 secret() {
   [ -f "$1" ] || return 0
   tr -d ' \t\r\n' < "$1"

@@ -61,10 +61,10 @@ func TestCollect_ReworkIgnoresBaseMovedSince(t *testing.T) {
 	}
 }
 
-// 재작업에서 준비 명령을 다시 돌릴 때도 브랜치가 갈라진 시점을 기준으로 한다.
-// 2026-12-18 QA. 준비 폴더를 base 끝으로 만들어, 그사이 남이 base에서 바꾼 선언 파일(extra.lock)을
+// 재작업에서 준비 명령을 다시 돌려도 준비 명령이 다시 쓰지 않은 선언 파일은 가져오지 않는다.
+// 2026-12-18 QA. 준비 폴더는 base 끝에서 꺼내므로, 그사이 남이 base에서 바꾼 선언 파일(extra.lock)을
 // 이 일감의 폴더로 가져오고 이 일감의 변경으로 셌다.
-func TestRefreshSetup_ReworkUsesForkPoint(t *testing.T) {
+func TestRefreshSetup_ReworkTakesOnlyRewritten(t *testing.T) {
 	isolateGit(t)
 	ctx := context.Background()
 	remote := remoteRepo(t, map[string]string{
@@ -116,7 +116,72 @@ func TestRefreshSetup_ReworkUsesForkPoint(t *testing.T) {
 	if got := readFile(t, filepath.Join(again.afterSetup, "deps", "lib.txt")); got != "v2\n" {
 		t.Errorf("준비 명령이 브랜치의 선언(v2)으로 돌지 않음: %q", got)
 	}
-	if got := readFile(t, filepath.Join(again.afterSetup, "extra.lock")); got != "old\n" {
-		t.Errorf("준비 폴더의 extra.lock = %q, 갈림점의 것(old)이어야 함", got)
+
+}
+
+// pushToBase는 다른 사람이 main에 files를 올린 것처럼 원격을 앞으로 보낸다.
+func pushToBase(t *testing.T, remote string, files map[string]string) {
+	t.Helper()
+	other := filepath.Join(t.TempDir(), "other")
+	gitIn(t, filepath.Dir(other), "clone", "--quiet", remote, other)
+	for name, body := range files {
+		writeFile(t, filepath.Join(other, filepath.FromSlash(name)), body)
+	}
+	gitIn(t, other, "add", "-A")
+	gitIn(t, other, "commit", "--quiet", "-m", "다른 변경")
+	gitIn(t, other, "push", "--quiet", "origin", "main")
+}
+
+// firstAttemptPushed는 T-1의 첫 시도가 app.txt를 고쳐 작업 브랜치를 올린 상태를 만든다.
+func firstAttemptPushed(t *testing.T, remote, root string) {
+	t.Helper()
+	w, err := Prepare(context.Background(), runner.Host{}, remote, "main", root, "T-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(w.Tree, "app.txt"), "changed\n")
+	if _, _, _, err := w.Collect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.CommitAndPush(context.Background(), "첫 시도"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 준비 명령은 base 끝의 설정으로 돌므로 준비 폴더도 base 끝의 파일로 만든다.
+// 2026-12-18 2차 QA. 준비 폴더를 갈림점에서 꺼내자, base에서 설정과 함께 생긴 준비 스크립트가 없어 재작업이 멈췄다.
+func TestRunSetup_ReworkAfterBaseChangedSetup(t *testing.T) {
+	isolateGit(t)
+	remote, root := remoteRepo(t, map[string]string{ConfigPath: "setup:\n  - echo old\nverify:\n  - test -f app.txt\n", "app.txt": "a\n"}), t.TempDir()
+	firstAttemptPushed(t, remote, root)
+	pushToBase(t, remote, map[string]string{
+		ConfigPath:        "setup:\n  - sh scripts/boot.sh\nverify:\n  - test -f app.txt\n",
+		"scripts/boot.sh": "mkdir -p deps && echo ok > deps/x\n",
+	})
+	again, err := Prepare(context.Background(), runner.Host{}, remote, "main", root, "T-1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, failed, out, err := again.RunSetup(context.Background()); err != nil || !ok {
+		t.Errorf("재작업의 준비 실패 %q: %s %v", failed, out, err)
+	}
+}
+
+// 기준선 확인은 지금의 base가 이미 깨졌는지를 본다. 남은 작업 브랜치에서 다시 시작해도 base 끝으로 본다.
+// 2026-12-18 2차 QA. 갈림점으로 보자 base에서 이미 고쳐진 실패로 에이전트를 부르지 않고 멈췄다.
+func TestRunVerifyOnBase_UsesBaseTipWhenBranchExists(t *testing.T) {
+	isolateGit(t)
+	remote, root := remoteRepo(t, map[string]string{ConfigPath: "verify:\n  - test -f ok.flag\nverify_baseline: true\n", "app.txt": "a\n"}), t.TempDir()
+	firstAttemptPushed(t, remote, root)
+	pushToBase(t, remote, map[string]string{"ok.flag": "x\n"})
+	again, err := Prepare(context.Background(), runner.Host{}, remote, "main", root, "T-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _, _, err := again.RunSetup(context.Background()); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if ok, failed, out, err := again.RunVerifyOnBase(context.Background(), nil); err != nil || !ok {
+		t.Errorf("base 끝은 통과하는데 기준선이 실패 %q: %s %v", failed, out, err)
 	}
 }
