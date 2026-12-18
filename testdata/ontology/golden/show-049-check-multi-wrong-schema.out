@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: alpha.db: 객체 multi: SQL logic error: no such table: multi (1)

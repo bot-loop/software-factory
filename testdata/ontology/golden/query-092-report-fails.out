@@ -1,0 +1,18 @@
+exit: 1
+--- stdout
+# first: 첫째
+project	outcome	count
+alpha	published	33
+alpha	escalated	16
+alpha	interrupted	13
+alpha		2
+beta	published	8
+beta	escalated	2
+beta	interrupted	2
+gamma	published	5
+gamma	escalated	1
+
+# second: 둘째는 없는 종류
+project	outcome	count
+--- stderr
+오류: 질의 second: projects/alpha/.factory/journal.db: 객체 종류 "nope"를 모릅니다 (run)

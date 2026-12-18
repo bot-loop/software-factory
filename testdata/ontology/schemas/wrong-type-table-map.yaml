@@ -1,0 +1,2 @@
+objects:
+  a: {table: {x: 1}, key: id}

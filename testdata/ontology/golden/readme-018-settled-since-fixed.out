@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+12	T-15	published	1	https://example.test/alpha/pull/12		0	merged	2026-12-07T21:26:31+09:00		746216	cfe1d8b009f857163d85b17798cb3dc74293295e	changed		ceabd6fa0b624b1d049ebbf98f8a3d355090cdd0		3a54bcc0015336a78ce7444c2a993b84bbd98d81	2026-12-07T21:16:31+09:00		2026-12-07T15:23:46+09:00	2026-12-07T15:25:47+09:00
+908	T-94	published	2	https://example.test/alpha/pull/908		0	merged	2026-12-01T09:00:00+09:00		0		changed				535ef5ca16209340872eb261f409065ac457c249	2026-12-01T08:59:00+09:00	2026-12-04T09:00:00+09:00	2026-11-30T23:59:59+09:00	2026-12-01T01:00:00+09:00
+--- stderr

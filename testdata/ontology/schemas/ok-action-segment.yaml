@@ -1,0 +1,5 @@
+objects:
+  run: {table: runs, key: id, properties: [task_id, outcome, cause, started_at], times: [started_at], segments: {open: [outcome=published]}}
+actions:
+  - {name: open-ones, description: 열린 검토 요청, on: run, when: ['@open'], latest_per: task_id, command: 'show {id} {outcome}'}
+  - {name: second, description: 둘째, on: run, when: [cause=no_change], command: 'echo {id} {cause}'}

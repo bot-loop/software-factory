@@ -1,0 +1,6 @@
+objects:
+  run: {table: runs, key: id}
+queries:
+  - &a {name: qa, description: 첫째, args: [list, run]}
+  - <<: {description: 인라인, args: [count, run, outcome]}
+    name: m1

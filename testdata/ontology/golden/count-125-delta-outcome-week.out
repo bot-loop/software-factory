@@ -1,0 +1,48 @@
+exit: 0
+--- stdout
+outcome	started_at:week	count	delta
+	2026-09-28	0	
+	2026-10-05	0	0
+	2026-10-12	0	0
+	2026-10-19	0	0
+	2026-10-26	0	0
+	2026-11-02	0	0
+	2026-11-09	0	0
+	2026-11-16	0	0
+	2026-11-23	0	0
+	2026-11-30	0	0
+	2026-12-07	2	2
+escalated	2026-09-28	0	
+escalated	2026-10-05	0	0
+escalated	2026-10-12	0	0
+escalated	2026-10-19	1	1
+escalated	2026-10-26	1	0
+escalated	2026-11-02	1	0
+escalated	2026-11-09	3	2
+escalated	2026-11-16	0	-3
+escalated	2026-11-23	0	0
+escalated	2026-11-30	8	8
+escalated	2026-12-07	1	-7
+interrupted	2026-09-28	0	
+interrupted	2026-10-05	0	0
+interrupted	2026-10-12	0	0
+interrupted	2026-10-19	1	1
+interrupted	2026-10-26	0	-1
+interrupted	2026-11-02	1	1
+interrupted	2026-11-09	0	-1
+interrupted	2026-11-16	0	0
+interrupted	2026-11-23	2	2
+interrupted	2026-11-30	7	5
+interrupted	2026-12-07	2	-5
+published	2026-09-28	0	
+published	2026-10-05	3	3
+published	2026-10-12	2	-1
+published	2026-10-19	1	-1
+published	2026-10-26	5	4
+published	2026-11-02	3	-2
+published	2026-11-09	6	3
+published	2026-11-16	3	-3
+published	2026-11-23	1	-2
+published	2026-11-30	7	6
+published	2026-12-07	1	-6
+--- stderr

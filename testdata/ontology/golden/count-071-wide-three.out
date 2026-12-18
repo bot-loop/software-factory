@@ -1,0 +1,48 @@
+exit: 0
+--- stdout
+started_at:week	outcome	0	1
+2026-09-28		0	0
+2026-09-28	escalated	0	0
+2026-09-28	interrupted	0	0
+2026-09-28	published	0	0
+2026-10-05		0	0
+2026-10-05	escalated	0	0
+2026-10-05	interrupted	0	0
+2026-10-05	published	2	1
+2026-10-12		0	0
+2026-10-12	escalated	0	0
+2026-10-12	interrupted	0	0
+2026-10-12	published	2	0
+2026-10-19		0	0
+2026-10-19	escalated	1	0
+2026-10-19	interrupted	1	0
+2026-10-19	published	0	1
+2026-10-26		0	0
+2026-10-26	escalated	1	0
+2026-10-26	interrupted	0	0
+2026-10-26	published	5	0
+2026-11-02		0	0
+2026-11-02	escalated	1	0
+2026-11-02	interrupted	1	0
+2026-11-02	published	3	0
+2026-11-09		0	0
+2026-11-09	escalated	3	0
+2026-11-09	interrupted	0	0
+2026-11-09	published	4	2
+2026-11-16		0	0
+2026-11-16	escalated	0	0
+2026-11-16	interrupted	0	0
+2026-11-16	published	2	1
+2026-11-23		0	0
+2026-11-23	escalated	0	0
+2026-11-23	interrupted	1	1
+2026-11-23	published	1	0
+2026-11-30		0	0
+2026-11-30	escalated	7	1
+2026-11-30	interrupted	7	0
+2026-11-30	published	6	1
+2026-12-07		2	0
+2026-12-07	escalated	1	0
+2026-12-07	interrupted	2	0
+2026-12-07	published	1	0
+--- stderr

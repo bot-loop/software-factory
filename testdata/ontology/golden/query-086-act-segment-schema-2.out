@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+key	command
+19	echo 19 no_change
+910	echo 910 no_change
+931	echo 931 no_change
+932	echo 932 no_change
+937	echo 937 no_change
+--- stderr

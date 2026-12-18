@@ -1,0 +1,302 @@
+exit: 0
+--- stdout
+[
+  {
+    "project": "alpha",
+    "value": "2026-09-28",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "value": "2026-10-05",
+    "count": 3,
+    "min": 1,
+    "median": 1,
+    "max": 1,
+    "total": 3
+  },
+  {
+    "project": "alpha",
+    "value": "2026-10-12",
+    "count": 2,
+    "min": 2,
+    "median": 2,
+    "max": 2,
+    "total": 4
+  },
+  {
+    "project": "alpha",
+    "value": "2026-10-19",
+    "count": 3,
+    "min": 1,
+    "median": 1,
+    "max": 1,
+    "total": 3
+  },
+  {
+    "project": "alpha",
+    "value": "2026-10-26",
+    "count": 6,
+    "min": 1,
+    "median": 1,
+    "max": 3,
+    "total": 9
+  },
+  {
+    "project": "alpha",
+    "value": "2026-11-02",
+    "count": 5,
+    "min": 1,
+    "median": 2,
+    "max": 4,
+    "total": 12
+  },
+  {
+    "project": "alpha",
+    "value": "2026-11-09",
+    "count": 9,
+    "min": 1,
+    "median": 2,
+    "max": 5,
+    "total": 23
+  },
+  {
+    "project": "alpha",
+    "value": "2026-11-16",
+    "count": 3,
+    "min": 1,
+    "median": 4,
+    "max": 4,
+    "total": 9
+  },
+  {
+    "project": "alpha",
+    "value": "2026-11-23",
+    "count": 3,
+    "min": 3,
+    "median": 4,
+    "max": 4,
+    "total": 11
+  },
+  {
+    "project": "alpha",
+    "value": "2026-11-30",
+    "count": 22,
+    "min": 1,
+    "median": 1,
+    "max": 4,
+    "total": 29
+  },
+  {
+    "project": "alpha",
+    "value": "2026-12-07",
+    "count": 6,
+    "min": 0,
+    "median": 1,
+    "max": 1,
+    "total": 5
+  },
+  {
+    "project": "beta",
+    "value": "2026-09-28",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "value": "2026-10-05",
+    "count": 1,
+    "min": 1,
+    "median": 1,
+    "max": 1,
+    "total": 1
+  },
+  {
+    "project": "beta",
+    "value": "2026-10-12",
+    "count": 3,
+    "min": 1,
+    "median": 1,
+    "max": 2,
+    "total": 4
+  },
+  {
+    "project": "beta",
+    "value": "2026-10-19",
+    "count": 1,
+    "min": 1,
+    "median": 1,
+    "max": 1,
+    "total": 1
+  },
+  {
+    "project": "beta",
+    "value": "2026-10-26",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "value": "2026-11-02",
+    "count": 1,
+    "min": 3,
+    "median": 3,
+    "max": 3,
+    "total": 3
+  },
+  {
+    "project": "beta",
+    "value": "2026-11-09",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "value": "2026-11-16",
+    "count": 3,
+    "min": 1,
+    "median": 2,
+    "max": 3,
+    "total": 6
+  },
+  {
+    "project": "beta",
+    "value": "2026-11-23",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "value": "2026-11-30",
+    "count": 3,
+    "min": 1,
+    "median": 1,
+    "max": 4,
+    "total": 6
+  },
+  {
+    "project": "beta",
+    "value": "2026-12-07",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-09-28",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-10-05",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-10-12",
+    "count": 1,
+    "min": 2,
+    "median": 2,
+    "max": 2,
+    "total": 2
+  },
+  {
+    "project": "gamma",
+    "value": "2026-10-19",
+    "count": 1,
+    "min": 3,
+    "median": 3,
+    "max": 3,
+    "total": 3
+  },
+  {
+    "project": "gamma",
+    "value": "2026-10-26",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-11-02",
+    "count": 1,
+    "min": 1,
+    "median": 1,
+    "max": 1,
+    "total": 1
+  },
+  {
+    "project": "gamma",
+    "value": "2026-11-09",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-11-16",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-11-23",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "value": "2026-11-30",
+    "count": 3,
+    "min": 1,
+    "median": 1,
+    "max": 3,
+    "total": 5
+  },
+  {
+    "project": "gamma",
+    "value": "2026-12-07",
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  }
+]
+--- stderr

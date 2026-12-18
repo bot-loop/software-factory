@@ -1,0 +1,4 @@
+objects:
+  run: {table: runs, key: id, properties: [outcome, started_at], times: [started_at]}
+queries:
+  - {name: loop, description: 가, params: {cmd: q}, args: ['{cmd}', loop]}

@@ -1,0 +1,9 @@
+objects:
+  a:
+    table: runs
+    key: id
+    properties: [x]
+    descriptions:
+      x: >
+        한 줄로
+        접힌다

@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+909	T-95	published	1	https://example.test/alpha/pull/909		0				0									2026-03-08T01:30:00-05:00	2026-03-08T03:00:00-04:00
+--- stderr

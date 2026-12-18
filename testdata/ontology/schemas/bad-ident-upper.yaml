@@ -1,0 +1,2 @@
+objects:
+  A: {table: runs, key: id}

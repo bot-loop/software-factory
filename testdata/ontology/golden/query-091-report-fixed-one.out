@@ -1,0 +1,40 @@
+exit: 0
+--- stdout
+# weekly: 주마다 결과별 실행 수
+started_at:week	published
+2026-10-26	0
+2026-11-02	1
+2026-11-09	0
+2026-11-16	0
+2026-11-23	0
+2026-11-30	3
+2026-12-07	0
+
+# shares: 주마다 결말 비율
+settled_at:week	total	closed	merged
+2026-10-26	0		
+2026-11-02	1	0%	100%
+2026-11-09	0		
+2026-11-16	0		
+2026-11-23	0		
+2026-11-30	2	50%	50%
+2026-12-07	0		
+
+# waits: 병합된 검토 요청이 기다린 시간
+settled_at:week	count	min	median	max	total
+2026-10-26	0				
+2026-11-02	1	23.3	23.3	23.3	23.3
+2026-11-09	0				
+2026-11-16	0				
+2026-11-23	0				
+2026-11-30	1	6	6	6	6
+2026-12-07	0				
+
+# escalated: 사람에게 넘어간 실행
+project	key	task_id	outcome	attempts	settled	settled_at	ended_at	started_at	cost_micros
+
+# per-project: 프로젝트별 결과
+project	outcome	count
+solo	published	5
+solo	escalated	1
+--- stderr

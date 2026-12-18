@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 액션 a: on "nope": 객체 종류가 아닙니다 (run)

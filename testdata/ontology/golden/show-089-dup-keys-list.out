@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+key	grp	v	at
+1	b	7	2026-05-29T05:28:20+09:00
+2	a	1	
+3			
+--- stderr

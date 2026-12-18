@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+started_at:month		escalated	interrupted	published
+2026-10-01	0	3	2	15
+2026-11-01	0	9	3	22
+2026-12-01	2	6	10	8
+--- stderr

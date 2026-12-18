@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 액션 a: when에 조건을 하나 이상 적습니다

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: 파생 속성 n: where: 조건 "nope=1"를 읽을 수 없습니다 (id, run_id, ok, name 뒤에 >=, <=, !=, =, >, <와 값)

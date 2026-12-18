@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 링크 x: 열 "other"가 객체 a의 key나 properties에 없습니다

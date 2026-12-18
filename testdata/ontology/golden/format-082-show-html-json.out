@@ -1,0 +1,58 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "934",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "base_broken",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "<b>굵게</b> & \u2028줄구분 \u2029문단 \\역슬래시\\ \u0001제어",
+      "ended_at": "2026-12-01T15:30:00+09:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "escalated",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T15:00:00+09:00",
+      "task_id": "T-74",
+      "url": ""
+    },
+    "links": [
+      {
+        "link": "task",
+        "out": true,
+        "type": "task",
+        "keys": [
+          "T-74"
+        ]
+      },
+      {
+        "link": "run",
+        "out": false,
+        "type": "step",
+        "keys": [
+          "227",
+          "228"
+        ]
+      },
+      {
+        "link": "run",
+        "out": false,
+        "type": "context",
+        "keys": [
+          "131",
+          "132"
+        ]
+      }
+    ]
+  }
+]
+--- stderr

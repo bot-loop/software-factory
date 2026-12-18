@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"report에는 -s와 -C만 씁니다 (-json)"}

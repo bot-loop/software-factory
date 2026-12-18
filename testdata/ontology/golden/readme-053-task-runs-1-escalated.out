@@ -1,0 +1,11 @@
+exit: 0
+--- stdout
+key	title
+T-4	로그 레벨 조정
+T-70	탭 과 줄바꿈
+T-71	=SUM(A1)
+T-72	-1+1
+T-73	앞공백
+T-74	<script>alert(1)</script> & 'quote' "dq"
+T-77	따옴표 ' 하나
+--- stderr

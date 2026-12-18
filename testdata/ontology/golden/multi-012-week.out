@@ -1,0 +1,37 @@
+exit: 0
+--- stdout
+project	started_at:week	count
+alpha	2026-09-28	0
+alpha	2026-10-05	3
+alpha	2026-10-12	2
+alpha	2026-10-19	3
+alpha	2026-10-26	6
+alpha	2026-11-02	5
+alpha	2026-11-09	9
+alpha	2026-11-16	3
+alpha	2026-11-23	3
+alpha	2026-11-30	22
+alpha	2026-12-07	6
+beta	2026-09-28	0
+beta	2026-10-05	1
+beta	2026-10-12	3
+beta	2026-10-19	1
+beta	2026-10-26	0
+beta	2026-11-02	1
+beta	2026-11-09	0
+beta	2026-11-16	3
+beta	2026-11-23	0
+beta	2026-11-30	3
+beta	2026-12-07	0
+gamma	2026-09-28	0
+gamma	2026-10-05	0
+gamma	2026-10-12	1
+gamma	2026-10-19	1
+gamma	2026-10-26	0
+gamma	2026-11-02	1
+gamma	2026-11-09	0
+gamma	2026-11-16	0
+gamma	2026-11-23	0
+gamma	2026-11-30	3
+gamma	2026-12-07	0
+--- stderr

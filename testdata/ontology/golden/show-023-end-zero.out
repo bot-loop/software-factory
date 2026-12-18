@@ -1,0 +1,27 @@
+exit: 0
+--- stdout
+run 902
+  task_id: T-91
+  outcome: 
+  attempts: 1
+  url: 
+  detail: 
+  bug: 0
+  settled: 
+  settled_at: 
+  reminded_at: 
+  cost_micros: 0
+  pushed_sha: 
+  merged_head: 
+  cause: 
+  base_sha: 
+  ci_sha: 
+  merge_sha: 
+  merged_at: 
+  reverted_at: 
+  started_at: 2026-12-08T10:00:00+09:00
+  ended_at: 
+  --> task task: T-91
+  <-- run step: 151, 152, 153
+  <-- run context: 80, 81, 82
+--- stderr

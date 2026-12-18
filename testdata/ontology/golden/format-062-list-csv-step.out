@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+key,run_id,attempt,name,ok,detail,cost_micros,turns,model,prompt_sha,started_at,ended_at
+1,1,1,agent,1,,737389,5,opus,3fb91cc927ee610c6f82ef0ce1a816c8942640c640f9f0f04021a12ee34b3491,2026-11-11T19:46:43+09:00,2026-11-11T19:54:43+09:00
+2,1,1,verify,1,,0,0,,,2026-11-11T19:54:43+09:00,2026-11-11T19:59:23+09:00
+3,1,1,review,0,lint 오류,825012,37,opus,559cf393aad62c81dee20d829e34d81ef61763191d32262cf5865446dfe71a9f,2026-11-11T19:59:23+09:00,2026-11-11T20:05:22+09:00
+--- stderr

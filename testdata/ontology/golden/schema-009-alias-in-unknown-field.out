@@ -1,0 +1,45 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/alias-in-unknown-field.yaml: yaml: unmarshal errors:
+  line 3: field x not found in type main.Schema
+  line 4: field y0 not found in type main.Schema
+  line 5: field y1 not found in type main.Schema
+  line 6: field y2 not found in type main.Schema
+  line 7: field y3 not found in type main.Schema
+  line 8: field y4 not found in type main.Schema
+  line 9: field y5 not found in type main.Schema
+  line 10: field y6 not found in type main.Schema
+  line 11: field y7 not found in type main.Schema
+  line 12: field y8 not found in type main.Schema
+  line 13: field y9 not found in type main.Schema
+  line 14: field y10 not found in type main.Schema
+  line 15: field y11 not found in type main.Schema
+  line 16: field y12 not found in type main.Schema
+  line 17: field y13 not found in type main.Schema
+  line 18: field y14 not found in type main.Schema
+  line 19: field y15 not found in type main.Schema
+  line 20: field y16 not found in type main.Schema
+  line 21: field y17 not found in type main.Schema
+  line 22: field y18 not found in type main.Schema
+  line 23: field y19 not found in type main.Schema
+  line 24: field y20 not found in type main.Schema
+  line 25: field y21 not found in type main.Schema
+  line 26: field y22 not found in type main.Schema
+  line 27: field y23 not found in type main.Schema
+  line 28: field y24 not found in type main.Schema
+  line 29: field y25 not found in type main.Schema
+  line 30: field y26 not found in type main.Schema
+  line 31: field y27 not found in type main.Schema
+  line 32: field y28 not found in type main.Schema
+  line 33: field y29 not found in type main.Schema
+  line 34: field y30 not found in type main.Schema
+  line 35: field y31 not found in type main.Schema
+  line 36: field y32 not found in type main.Schema
+  line 37: field y33 not found in type main.Schema
+  line 38: field y34 not found in type main.Schema
+  line 39: field y35 not found in type main.Schema
+  line 40: field y36 not found in type main.Schema
+  line 41: field y37 not found in type main.Schema
+  line 42: field y38 not found in type main.Schema
+  line 43: field y39 not found in type main.Schema

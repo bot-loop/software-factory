@@ -1,0 +1,49 @@
+exit: 1
+--- stdout
+--- stderr
+사용법: ontology [-s schema.yaml] [-json | -csv] [-fail] [-wide | -share | -stat <숫자 속성 | 시각-시각:단위> | -ratio <조건> | -delta] (-d <저널 파일> | -C <프로젝트들의 폴더> [-sum]) <명령>
+  check                             스키마의 표와 열이 저널에 있는지, 시각 속성과 숫자 속성이 정수 열인지 확인
+                                    스키마가 읽지 않는 열과 times에 없는 _at 정수 열은 알림: 줄로 알리고 종료 코드는 그대로
+  types                             객체 종류, 속성 설명, 링크 (저널 없이도 된다)
+  list <종류> [조건 ...]            그 종류의 객체. 조건을 주면 모두 맞는 것만
+  count <종류> <열>[,<열> ...] [조건 ...]  조건에 맞는 객체를 열의 값별로 센 수. 많은 값부터
+  show <종류> <key>                 객체 하나의 속성과, 링크로 이어진 객체 (-d만)
+  q [<이름> [매개변수=값 ...]]       스키마의 queries에 저장된 질의. 이름 없이 주면 목록 (저널 없이도 된다)
+  act [<이름> [조건 ...]]             스키마의 actions에 적은 액션. 조건에 맞는 객체마다 채운 명령 줄을 찍기만 하고 실행하지 않는다
+                                    이름 없이 주면 목록 (저널 없이도 된다)
+  report                            저장된 질의 모두를 기본 매개변수로 차례로. 질의마다 "# 이름: 설명" 줄 뒤에 표 (-C만)
+  version                           빌드 판과 -json 출력 모양의 판 번호(json_contract). 스키마와 저널 없이 된다
+
+조건은 속성=값, 또는 시각 속성과 숫자 속성을 >= <= > <로 견주는 'started_at>=2026-12-01', 'attempts>=2'다. 셸이 >와 <를 리다이렉션으로 읽으므로 따옴표로 감싼다.
+속성!=값은 속성=값이 고르지 않는 객체 전부다. 값이 NULL인 객체도 들고, 'outcome!='는 결과가 있는 것이다. 'outcome!=escalated'는 사람에게 넘어가지 않은 실행이다.
+시각 속성에 값 없이 쓴 ended_at=는 표에 빈 칸으로 찍히는 것(끝나지 않은 실행)이고 'ended_at!='는 시각이 있는 것이다.
+견줄 값은 2026-12-01, 2026-12-01T09:00, 2026-12-01T09:00:00, 2026-12-01T09:00:00+09:00으로 적는다. 시간대를 안 적으면 이 기계의 시간대다.
+7d처럼 날수를 적으면 지금부터 7일 전의 이 시각이다. 'started_at>=7d'는 지난 7일에 시작한 것이다.
+4w처럼 주의 수를 적으면 28일 전이 든 주의 월요일 0시다. 'started_at>=4w'는 온 주 넷과 이번 주에 시작한 것이고 0w는 이번 주 월요일 0시다.
+숫자 속성(스키마의 numbers)은 정수와 견준다.
+조건 자리의 @waiting은 스키마의 segments에 적은 그 종류의 조건 묶음으로 펼쳐진다. list run @waiting은 list run outcome=published settled_at=과 같다.
+계산 속성(스키마의 durations)은 두 시각의 차이에 붙인 이름이다. 'review_h>48'처럼 크기로 견주고 -stat review_h처럼 요약한다.
+파생 속성(스키마의 derived)은 링크로 이어진 객체의 수, 합, 최소, 최대다. 숫자 속성처럼 조건, count의 열, -stat에 쓴다. list task 'runs>=2'는 실행이 둘 이상인 일감이다.
+빈 값인 파생 속성(이어진 객체가 없는 min, max)은 시각 속성처럼 verify_tries=로 고르고 'verify_tries!='는 값이 있는 것이다.
+조건의 속성 앞에 링크로 이어진 종류와 .을 붙이면 그 종류의 객체에 건다. list task 'run.outcome=escalated'는 사람에게 넘어간 실행이 있는 일감이다.
+  같은 종류에 건 조건은 이어진 객체 하나가 모두 맞아야 한다. list run 'step.name=verify' 'step.ok=0'은 검증 단계가 실패한 실행이다. 링크는 한 번만 건넌다.
+count의 열 가운데 시각 속성 하나는 started_at:day, started_at:week, started_at:month처럼 날, 주(월요일부터), 달로 묶는다. 이때는 날짜 순서로 나오고 객체가 없는 묶음도 0으로 나온다.
+-C를 주면 그 폴더 바로 아래 폴더들의 .factory/journal.db를 모두 읽고, 어느 프로젝트의 것인지 함께 보여 준다. count는 프로젝트별로 센다.
+-C에 -sum을 더하면 count가 프로젝트별 수를 값별로 더해 -d의 count와 같은 모양으로 낸다.
+-wide를 주면 열을 둘 이상 준 count가 마지막 열의 값을 칸으로 펼쳐, 나머지 열의 값마다 한 줄로 낸다. 'started_at:week,outcome'이면 주마다 한 줄에 결과별 수다.
+-share를 주면 -wide처럼 펼친 줄마다 합(total)과, 칸마다 그 합에 대한 백분율을 낸다. 분모는 조건이 정한다.
+  -share count run started_at:week,settled outcome=published 'settled!='  주마다 결말이 난 검토 요청 가운데 병합(merged)된 비율
+  -share count step started_at:week,ok name=verify attempt=1         주마다 첫 시도 검증의 통과(1) 비율
+-stat attempts를 주면 count가 줄마다 count 뒤에 그 숫자 속성의 min, median, max, total을 낸다. 값이 없는 묶음은 네 칸이 빈 칸이다.
+  -stat attempts count run started_at:week 'outcome!=' 'started_at>=4w'  주마다 실행당 시도 수의 중앙값과 최대
+-stat settled_at-ended_at:h처럼 시각 속성 둘을 -로 잇고 단위(s, m, h, d)를 적으면 앞 시각에서 뒤 시각을 뺀 길이를 요약한다. 어느 한쪽이 빈 객체는 count에만 든다.
+  -stat settled_at-ended_at:h count run settled_at:week settled=merged  주마다 병합된 검토 요청이 올린 뒤 기다린 시간
+-ratio <조건>을 주면 count가 줄마다 count 뒤에 그 조건에도 맞는 객체의 수(match)와 count에 대한 백분율(ratio)을 낸다. 분자와 분모의 조건이 다른 비율이다.
+  -ratio 'reverted_at!=' count run merged_at:week 'merge_sha!='  주마다 병합된 실행 가운데 되돌림이 확인된 비율
+-delta를 주면 날, 주, 달로 묶은 count가 줄마다 count 뒤에 앞 묶음의 count를 뺀 값(delta)을 낸다. 첫 묶음은 빈 칸이다.
+  -delta count run started_at:week outcome=escalated 'started_at>=4w'  주마다 사람에게 넘어간 수와 지난주보다 는 수
+-json을 주면 list, show, count, types와 이름 없는 q, act가 표 대신 JSON 배열 하나를 낸다. 오류는 표준 오류에 {"error": "..."} 한 줄이다.
+-csv를 주면 list와 count가 같은 칸의 표를 CSV(RFC 4180)로 낸다. 값의 줄바꿈과 탭을 그대로 두고, =, +, -, @, 탭, CR로 시작하는 글자 값 앞에는 '를 붙인다.
+-fail을 주면 list와 count가 결과를 다 찍은 뒤 객체가 하나라도 있으면 종료 코드 3으로 끝난다. -ratio와 함께면 match가 하나라도 있을 때다. 오류는 1이다.
+  -fail q waiting  기다리는 검토 요청이 있으면 3
+오류: 명령 "show -json run 904"를 모릅니다

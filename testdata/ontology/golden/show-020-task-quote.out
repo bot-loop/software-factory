@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+task T 82
+  title: 공백이 든 일감
+  <-- task check: 
+  <-- task run: 923
+--- stderr

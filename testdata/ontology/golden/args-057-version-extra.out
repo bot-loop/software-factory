@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: version은 인자를 받지 않습니다

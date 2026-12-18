@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+run	runs.id	started_at, ended_at
+  id: 실행 번호
+run.run_m = ended_at-started_at:m
+--- stderr

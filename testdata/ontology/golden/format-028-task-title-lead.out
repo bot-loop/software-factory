@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key,title
+T-73,앞공백
+--- stderr

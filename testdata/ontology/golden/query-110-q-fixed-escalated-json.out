@@ -1,0 +1,122 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "3",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "3094641",
+      "ended_at": "2026-12-07T17:46:14+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-07T16:16:13+09:00",
+      "task_id": "T-3"
+    }
+  },
+  {
+    "key": "22",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "3887206",
+      "ended_at": "2026-12-04T15:08:10+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-04T14:08:10+09:00",
+      "task_id": "T-9"
+    }
+  },
+  {
+    "key": "25",
+    "properties": {
+      "attempts": "2",
+      "cost_micros": "2290511",
+      "ended_at": "2026-12-03T07:07:59+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-03T05:37:58+09:00",
+      "task_id": "T-4"
+    }
+  },
+  {
+    "key": "930",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "0",
+      "ended_at": "2026-12-01T11:30:00+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T11:00:00+09:00",
+      "task_id": "T-70"
+    }
+  },
+  {
+    "key": "931",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "0",
+      "ended_at": "2026-12-01T12:30:00+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T12:00:00+09:00",
+      "task_id": "T-71"
+    }
+  },
+  {
+    "key": "932",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "0",
+      "ended_at": "2026-12-01T13:30:00+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T13:00:00+09:00",
+      "task_id": "T-72"
+    }
+  },
+  {
+    "key": "933",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "0",
+      "ended_at": "2026-12-01T14:30:00+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T14:00:00+09:00",
+      "task_id": "T-73"
+    }
+  },
+  {
+    "key": "934",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "0",
+      "ended_at": "2026-12-01T15:30:00+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T15:00:00+09:00",
+      "task_id": "T-74"
+    }
+  },
+  {
+    "key": "937",
+    "properties": {
+      "attempts": "1",
+      "cost_micros": "0",
+      "ended_at": "2026-12-01T18:30:00+09:00",
+      "outcome": "escalated",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T18:00:00+09:00",
+      "task_id": "T-77"
+    }
+  }
+]
+--- stderr

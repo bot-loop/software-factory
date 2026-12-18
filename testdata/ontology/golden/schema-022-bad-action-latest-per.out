@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 액션 a: latest_per "nope": run의 속성(task_id, outcome, cause, started_at)입니다

@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+task T-1
+  title: CI 캐시 키 변경
+  <-- task check: 점검-로그인
+  <-- task run: 6, 9, 18
+--- stderr

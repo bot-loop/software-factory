@@ -1,0 +1,107 @@
+exit: 0
+--- stdout
+[
+  {
+    "name": "as-csv",
+    "description": "CSV로",
+    "params": {
+      "o": "published"
+    },
+    "args": [
+      "-csv",
+      "list",
+      "run",
+      "outcome={o}"
+    ]
+  },
+  {
+    "name": "as-json",
+    "description": "JSON으로",
+    "params": {
+      "o": "published"
+    },
+    "args": [
+      "-json",
+      "list",
+      "run",
+      "outcome={o}"
+    ]
+  },
+  {
+    "name": "by-outcome",
+    "description": "결과별 수",
+    "params": {},
+    "args": [
+      "-sum",
+      "count",
+      "run",
+      "outcome"
+    ]
+  },
+  {
+    "name": "pick",
+    "description": "열을 고름",
+    "params": {
+      "col": "outcome"
+    },
+    "args": [
+      "-sum",
+      "count",
+      "run",
+      "{col}"
+    ]
+  },
+  {
+    "name": "spaced",
+    "description": "값에 공백",
+    "params": {
+      "v": "a b"
+    },
+    "args": [
+      "list",
+      "run",
+      "outcome={v}"
+    ]
+  },
+  {
+    "name": "empty-default",
+    "description": "빈 기본값",
+    "params": {
+      "v": ""
+    },
+    "args": [
+      "list",
+      "run",
+      "outcome={v}"
+    ]
+  },
+  {
+    "name": "twice",
+    "description": "같은 매개변수 둘",
+    "params": {
+      "v": "published"
+    },
+    "args": [
+      "list",
+      "run",
+      "outcome={v}",
+      "outcome={v}"
+    ]
+  },
+  {
+    "name": "ratio-q",
+    "description": "비율",
+    "params": {
+      "c": "attempts>=2"
+    },
+    "args": [
+      "-sum",
+      "-ratio",
+      "{c}",
+      "count",
+      "run",
+      "outcome"
+    ]
+  }
+]
+--- stderr

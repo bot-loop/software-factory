@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+model	count
+	101
+sonnet	47
+opus	44
+haiku	39
+opus,sonnet	39
+--- stderr

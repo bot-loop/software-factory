@@ -1,0 +1,21 @@
+exit: 0
+--- stdout
+[
+  {
+    "value": "published",
+    "count": 33
+  },
+  {
+    "value": "escalated",
+    "count": 16
+  },
+  {
+    "value": "interrupted",
+    "count": 13
+  },
+  {
+    "value": "",
+    "count": 2
+  }
+]
+--- stderr

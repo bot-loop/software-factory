@@ -1,0 +1,13 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/alias-classic-unknown.yaml: yaml: unmarshal errors:
+  line 3: field z not found in type main.Schema
+  line 4: field z1 not found in type main.Schema
+  line 5: field z2 not found in type main.Schema
+  line 6: field z3 not found in type main.Schema
+  line 7: field z4 not found in type main.Schema
+  line 8: field z5 not found in type main.Schema
+  line 9: field z6 not found in type main.Schema
+  line 10: field z7 not found in type main.Schema
+  line 11: field z8 not found in type main.Schema

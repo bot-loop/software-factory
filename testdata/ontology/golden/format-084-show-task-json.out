@@ -1,0 +1,28 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "T-80",
+    "properties": {
+      "title": "한도 일감"
+    },
+    "links": [
+      {
+        "link": "task",
+        "out": false,
+        "type": "check",
+        "keys": []
+      },
+      {
+        "link": "task",
+        "out": false,
+        "type": "run",
+        "keys": [
+          "920",
+          "921"
+        ]
+      }
+    ]
+  }
+]
+--- stderr

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/bad-syntax-indent.yaml: yaml: line 1: did not find expected key

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 질의 results: "=1"는 매개변수(since)의 이름=값이 아닙니다

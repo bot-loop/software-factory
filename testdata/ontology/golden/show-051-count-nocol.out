@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+outcome	count
+--- stderr
+오류: broken/nocol.db: SQL logic error: no such column: outcome (1)

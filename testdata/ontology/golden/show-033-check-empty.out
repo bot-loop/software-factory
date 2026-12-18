@@ -1,0 +1,8 @@
+exit: 1
+--- stdout
+--- stderr
+오류: broken/empty.db: 객체 check: SQL logic error: no such table: checks (1)
+객체 context: SQL logic error: no such table: context_pages (1)
+객체 run: SQL logic error: no such table: runs (1)
+객체 step: SQL logic error: no such table: steps (1)
+객체 task: SQL logic error: no such table: runs (1)

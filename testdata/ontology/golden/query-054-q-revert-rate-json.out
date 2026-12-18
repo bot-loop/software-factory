@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"-ratio는 count의 표에만 씁니다 (-json, -wide, -share, -stat과 함께 쓰지 않습니다)"}

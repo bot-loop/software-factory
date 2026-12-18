@@ -1,0 +1,11 @@
+exit: 0
+--- stdout
+as-csv	CSV로	-csv list run outcome={o}
+as-json	JSON으로	-json list run outcome={o}
+by-outcome	결과별 수	-sum count run outcome
+pick	열을 고름	-sum count run {col}
+spaced	값에 공백	list run outcome={v}
+empty-default	빈 기본값	list run outcome={v}
+twice	같은 매개변수 둘	list run outcome={v} outcome={v}
+ratio-q	비율	-sum -ratio {c} count run outcome
+--- stderr

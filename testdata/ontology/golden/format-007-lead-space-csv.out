@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key,task_id,outcome,attempts,url,detail,bug,settled,settled_at,reminded_at,cost_micros,pushed_sha,merged_head,cause,base_sha,ci_sha,merge_sha,merged_at,reverted_at,started_at,ended_at
+933,T-73,escalated,1,,"  앞뒤 공백  ",0,,,,0,,,base_broken,,,,,,2026-12-01T14:00:00+09:00,2026-12-01T14:30:00+09:00
+--- stderr

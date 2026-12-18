@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 task: 파생 속성 n: of "run": task를 가리키는 링크가 하나인 종류가 아닙니다

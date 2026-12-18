@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+key	task_id	created_at
+check <b>	T-60	2026-12-01T09:00:00+09:00
+lint-stale	T-2	2026-11-09T09:00:00+09:00
+no-task		
+점검-로그인	T-1	2026-11-02T09:00:00+09:00
+--- stderr

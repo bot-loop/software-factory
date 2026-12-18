@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/bad-syntax-colon.yaml: yaml: mapping values are not allowed in this context

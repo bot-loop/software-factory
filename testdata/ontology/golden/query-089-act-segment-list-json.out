@@ -1,0 +1,24 @@
+exit: 0
+--- stdout
+[
+  {
+    "name": "open-ones",
+    "description": "열린 검토 요청",
+    "on": "run",
+    "when": [
+      "@open"
+    ],
+    "command": "show {id} {outcome}",
+    "latest_per": "task_id"
+  },
+  {
+    "name": "second",
+    "description": "둘째",
+    "on": "run",
+    "when": [
+      "cause=no_change"
+    ],
+    "command": "echo {id} {cause}"
+  }
+]
+--- stderr

@@ -1,0 +1,27 @@
+exit: 0
+--- stdout
+run 2
+  task_id: T-12
+  outcome: published
+  attempts: 4
+  url: https://example.test/alpha/pull/2
+  detail: 
+  bug: 0
+  settled: merged
+  settled_at: 2026-11-05T04:59:21+09:00
+  reminded_at: 
+  cost_micros: 573504
+  pushed_sha: 3d7bde2e799ce102d681d6166de38ab2e6c7a6e1
+  merged_head: same
+  cause: 
+  base_sha: 763295081daf7f26eab665b76376a6b038f00bba
+  ci_sha: 
+  merge_sha: e1124409a727af6967efb18cf4ff06f71599f954
+  merged_at: 2026-11-05T04:59:21+09:00
+  reverted_at: 2026-11-06T04:59:21+09:00
+  started_at: 2026-11-04T04:29:19+09:00
+  ended_at: 2026-11-04T04:59:20+09:00
+  --> task task: T-12
+  <-- run step: 4, 5, 6, 7, 8, 9, 10, 11
+  <-- run context: 
+--- stderr

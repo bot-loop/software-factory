@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+merged_head	count
+same	10
+changed	8
+	1
+--- stderr

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 액션 a: when: 조건 "@nope": run의 조건 묶음이 아닙니다 (open)

@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+8	T-6	published	1	https://example.test/alpha/pull/8		0	closed	2026-10-10T06:19:53+09:00		2234546	0ff875a301358ea52e88d624a5872ef7ad0005de								2026-10-09T06:14:52+09:00	2026-10-09T06:19:53+09:00
+29	T-8	published	1	https://example.test/alpha/pull/29		1	merged	2026-10-08T13:45:59+09:00		1809787	5fe41eb83adb90b921a6e6e31b8f93193516dadb	changed		89e8e7d396b3a77f70590d0801dbf67b7c470e06		7ebb575d13b59e3e8659560aa3d1c1f41f6f4429	2026-10-08T13:15:59+09:00		2026-10-08T12:43:01+09:00	2026-10-08T12:45:02+09:00
+909	T-95	published	1	https://example.test/alpha/pull/909		0				0									2026-03-08T15:30:00+09:00	2026-03-08T16:00:00+09:00
+910	T-95	escalated	2			0				0			no_change						2026-03-09T01:30:00+09:00	2026-03-09T02:00:00+09:00
+--- stderr

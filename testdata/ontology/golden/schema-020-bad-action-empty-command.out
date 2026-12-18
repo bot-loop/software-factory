@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 액션 a: command를 한 줄로 적습니다

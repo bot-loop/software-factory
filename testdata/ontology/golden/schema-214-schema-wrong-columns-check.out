@@ -1,0 +1,25 @@
+exit: 0
+--- stdout
+알림: 표 runs, 열 task_id: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 title: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 started_at: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 ended_at: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 outcome: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 attempts: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 url: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 detail: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 bug: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 settled: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 reminded_at: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 settled_at: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 cost_micros: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 pushed_sha: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 merged_head: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 cause: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 base_sha: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 ci_sha: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 merge_sha: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 reverted_at: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 merged_at: 어느 객체의 key나 속성도 아닙니다
+스키마와 저널이 맞습니다
+--- stderr

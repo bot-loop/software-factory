@@ -1,0 +1,5 @@
+objects:
+  run: &r {table: runs, key: id, properties: [outcome]}
+  step:
+    <<: *r
+    table: steps

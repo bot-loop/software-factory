@@ -1,0 +1,40 @@
+exit: 0
+--- stdout
+[
+  {
+    "project": "alpha",
+    "value": "verify",
+    "count": 41
+  },
+  {
+    "project": "alpha",
+    "value": "review",
+    "count": 23
+  },
+  {
+    "project": "alpha",
+    "value": "agent",
+    "count": 4
+  },
+  {
+    "project": "beta",
+    "value": "verify",
+    "count": 7
+  },
+  {
+    "project": "beta",
+    "value": "review",
+    "count": 3
+  },
+  {
+    "project": "gamma",
+    "value": "verify",
+    "count": 5
+  },
+  {
+    "project": "gamma",
+    "value": "review",
+    "count": 2
+  }
+]
+--- stderr

@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+key,title
+T-70,"탭	과
+줄바꿈"
+--- stderr

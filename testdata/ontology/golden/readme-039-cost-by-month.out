@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+settled_at:month	count	min	median	max	total
+2026-10-01	7	0	3291396	3943243	17393649
+2026-11-01	9	0	573504	1814087	6841252
+2026-12-01	3	0	0	746216	746216
+--- stderr

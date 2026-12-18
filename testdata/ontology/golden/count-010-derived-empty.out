@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+verify_tries	count
+1	40
+3	13
+2	11
+--- stderr

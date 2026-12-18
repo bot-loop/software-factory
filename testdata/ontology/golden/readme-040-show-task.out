@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+task T-2
+  title: 사전순 비교
+  <-- task check: lint-stale
+  <-- task run: 7, 929
+--- stderr

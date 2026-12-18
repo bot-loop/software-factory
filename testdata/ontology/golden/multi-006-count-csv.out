@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+project,outcome,count
+alpha,published,33
+alpha,escalated,16
+alpha,interrupted,13
+alpha,,2
+beta,published,8
+beta,escalated,2
+beta,interrupted,2
+gamma,published,5
+gamma,escalated,1
+--- stderr

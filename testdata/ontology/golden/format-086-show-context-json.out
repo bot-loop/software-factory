@@ -1,0 +1,24 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "1",
+    "properties": {
+      "dropped": "0",
+      "page": "ops/deploy.md",
+      "run_id": "1",
+      "started_at": "2026-11-11T19:46:43+09:00"
+    },
+    "links": [
+      {
+        "link": "run",
+        "out": true,
+        "type": "run",
+        "keys": [
+          "1"
+        ]
+      }
+    ]
+  }
+]
+--- stderr

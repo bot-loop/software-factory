@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+알림: 표 checks, 열 owner: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 labeled_at: 어느 객체의 key나 속성도 아닙니다
+알림: 표 runs, 열 note: 어느 객체의 key나 속성도 아닙니다
+스키마와 저널이 맞습니다
+--- stderr

@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+project	key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+solo	2	T-8	published	1	https://example.test/gamma/pull/2		0	merged	2026-12-02T08:43:42+09:00		0	97d845d79c9fcbe1d55ffe46777c1baac43d6c5a	same		38bfacd87a42f95d285ba0c5d3038bb360777f98		ccf2b2caae4ee76577df95b92015e82a359540e0	2026-12-02T08:33:42+09:00		2026-12-02T01:42:53+09:00	2026-12-02T02:42:53+09:00
+solo	3	T-4	published	1	https://example.test/gamma/pull/3		0			2026-12-04T14:56:17+09:00	2032363	3bd7210be6aa64df96453692ce114236788504df			a1b9fe5d9bf57b520c6f45caca81ea52b2535ba5					2026-12-01T14:51:17+09:00	2026-12-01T14:56:17+09:00
+solo	4	T-8	published	2	https://example.test/gamma/pull/4		1	merged	2026-10-15T04:58:22+09:00		3667968	797b425c7381bb85f348c4fcef11c98bbee01d9d	changed		b7b7ece05dc0c2ba1a7da087de68fc398be87f9c	e034f3d393557489591fb263693b7fb942f3de36	a456e05d5599cd39404fd1607ab7bc482811091d	2026-10-15T04:58:22+09:00		2026-10-15T02:28:19+09:00	2026-10-15T03:58:20+09:00
+solo	701	G-1	published	1	https://example.test/gamma/pull/701		0	merged	2026-11-03T09:00:00+09:00		0		same				a46e558d11cb2400bab09c1ca969e615142ef3d6	2026-11-03T08:50:00+09:00		2026-11-02T09:00:00+09:00	2026-11-02T09:40:00+09:00
+solo	702	G-2	published	3	https://example.test/gamma/pull/702		0	closed	2026-12-01T09:00:00+09:00		0									2026-11-30T09:00:00+09:00	2026-11-30T09:40:00+09:00
+--- stderr

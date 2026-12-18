@@ -1,0 +1,30 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "931",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "no_change",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "=HYPERLINK(\"http://x\")",
+      "ended_at": "2026-12-01T12:30:00+09:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "escalated",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T12:00:00+09:00",
+      "task_id": "T-71",
+      "url": "+1234"
+    }
+  }
+]
+--- stderr

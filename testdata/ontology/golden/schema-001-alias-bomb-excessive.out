@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/alias-bomb-excessive.yaml: yaml: document contains excessive aliasing

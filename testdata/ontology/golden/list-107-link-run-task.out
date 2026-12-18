@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+940	T-60	escalated	1			0				0			verify_exhausted						2026-11-10T10:00:00+09:00	2026-11-10T10:30:00+09:00
+941	T-60	escalated	2			0				0			verify_exhausted						2026-11-11T10:00:00+09:00	2026-11-11T10:30:00+09:00
+942	T-60	escalated	3			0				0			verify_exhausted						2026-11-12T10:00:00+09:00	2026-11-12T10:30:00+09:00
+943	T-60	published	4	https://example.test/alpha/pull/944		0				0									2026-11-13T10:00:00+09:00	2026-11-13T10:30:00+09:00
+944	T-60	published	5	https://example.test/alpha/pull/944		0				0									2026-11-14T10:00:00+09:00	2026-11-14T10:30:00+09:00
+--- stderr

@@ -1,0 +1,7 @@
+exit: 1
+--- stdout
+project	bug	count
+alpha	0	56
+alpha	1	8
+--- stderr
+오류: projects-nocol/old/.factory/journal.db: SQL logic error: no such column: outcome (1)

@@ -1,0 +1,18 @@
+exit: 0
+--- stdout
+key	command
+5	show 5 published
+12	show 12 published
+14	show 14 published
+18	show 18 published
+24	show 24 published
+26	show 26 published
+29	show 29 published
+904	show 904 published
+908	show 908 published
+911	show 911 published
+921	show 921 published
+935	show 935 published
+936	show 936 published
+944	show 944 published
+--- stderr

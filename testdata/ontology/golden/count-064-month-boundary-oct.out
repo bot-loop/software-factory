@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+started_at:month	count
+2026-10-01	2
+2026-11-01	2
+--- stderr

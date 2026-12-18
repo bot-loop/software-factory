@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/dup-key-descriptions.yaml: yaml: unmarshal errors:
+  line 8: mapping key "x" already defined at line 7

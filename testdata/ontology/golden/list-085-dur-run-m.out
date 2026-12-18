@@ -1,0 +1,44 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+1	T-12	published	1	https://example.test/alpha/pull/1		0			2026-11-14T20:16:44+09:00	3120696	3681b731815d8942248ecedb4fb7e455ca1c19ce				0d036236787bf6961bc95244897fcd019ae0ab5b				2026-11-11T19:46:43+09:00	2026-11-11T20:16:44+09:00
+2	T-12	published	4	https://example.test/alpha/pull/2		0	merged	2026-11-05T04:59:21+09:00		573504	3d7bde2e799ce102d681d6166de38ab2e6c7a6e1	same		763295081daf7f26eab665b76376a6b038f00bba		e1124409a727af6967efb18cf4ff06f71599f954	2026-11-05T04:59:21+09:00	2026-11-06T04:59:21+09:00	2026-11-04T04:29:19+09:00	2026-11-04T04:59:20+09:00
+3	T-3	escalated	1		기준 브랜치가 깨져 있음	0				3094641			verify_exhausted	9f7e06bdc975c2372b1483820d1b6650697f6818					2026-12-07T16:16:13+09:00	2026-12-07T17:46:14+09:00
+4	T-14	published	4	https://example.test/alpha/pull/4		0	closed	2026-12-01T01:00:22+09:00		703943	493c1b10a8db7b4e5a5afffcb23a74ac1a0b216d								2026-11-30T21:30:21+09:00	2026-11-30T23:00:22+09:00
+7	T-2	published	1	https://example.test/alpha/pull/7		1	closed	2026-11-11T07:32:14+09:00		0	3641b1954e99bd36ed0cd0aa859cdafc78343357			90b2e8176d37b2b646f78c8c4bcf8584cbf52df3					2026-11-11T03:32:14+09:00	2026-11-11T05:32:14+09:00
+9	T-1	published	2	https://example.test/alpha/pull/9		0	merged	2026-10-14T19:26:17+09:00		0	5a933e5184fa7630407275c3f69c01833e808683	same		57a0a61c314b5a6bafb105b31dac9c3c42d9e59b			2026-10-14T19:26:17+09:00		2026-10-14T15:25:59+09:00	2026-10-14T17:26:00+09:00
+10	T-9	interrupted	2			0				1724910			usage_limit	3822674a33dc3ce717a4eb5b1bb8947cac185207	9bc06eaab409182cd529f0bdfbb1f6614b0d6596				2026-11-07T13:51:57+09:00	2026-11-07T15:51:58+09:00
+14	T-14	published	2	https://example.test/alpha/pull/14		0	merged	2026-11-14T19:26:25+09:00		1814087	f35241f32af56411eac46fc44b9d407fb8feb2e7	same		b7ceb04abaf796a5bac58b30883514b5aa29edae			2026-11-14T18:56:25+09:00		2026-11-14T16:25:54+09:00	2026-11-14T18:25:54+09:00
+16	T-6	published	4	https://example.test/alpha/pull/16		0			2026-11-20T15:34:47+09:00	1814137	b14bbe04080521c2ae179286fa0605242c20500f			f281bf3912f45fd48766188d749aea6eb739ec51					2026-11-17T15:04:46+09:00	2026-11-17T15:34:47+09:00
+17	T-3	published	2	https://example.test/alpha/pull/17		0	merged	2026-11-01T07:48:59+09:00		1757483	713df14c10983ae55436cc96dbe9f5f222c7ab60	same		0659cff72ec5e63a4ced5fcb5a0e9090b2140511	171e1751901344514644194af0daaf5955091cc3	88489cae6b3b9422a6b3383d4e872a69120fd07b	2026-11-01T07:18:59+09:00	2026-11-03T07:18:59+09:00	2026-10-30T06:17:59+09:00	2026-10-30T07:47:59+09:00
+18	T-1	published	4	https://example.test/alpha/pull/18		0	merged	2026-11-05T19:43:21+09:00		1203545	c22eb578db8005b6bc798cf5885df88c1b760e54	changed		e592eb2bb2d4512b454f6b238ba6da4b8e172bd9			2026-11-05T19:33:21+09:00		2026-11-05T17:12:35+09:00	2026-11-05T18:42:36+09:00
+19	T-3	escalated	1		verify 3회 실패	0				2842794			no_change						2026-11-03T10:30:10+09:00	2026-11-03T12:30:10+09:00
+21	T-3	interrupted	4			0				3042348			usage_limit	b5a97eff04617f3109251b3854f899e5bb934c1a					2026-11-29T04:44:20+09:00	2026-11-29T06:44:21+09:00
+22	T-9	escalated	1		변경이 없음	0				3887206			verify_exhausted	82de1efe982015d421bf17fddc81e194930e7eb7					2026-12-04T14:08:10+09:00	2026-12-04T15:08:10+09:00
+23	T-12	published	1	https://example.test/alpha/pull/23		1	merged	2026-10-26T22:42:25+09:00		3695678	fc03941391b212bcd063812e8a00a529a5c31643	changed		ef24f3595aef0ff99c3a8b02b743f633b515dd24			2026-10-26T22:42:25+09:00		2026-10-24T20:41:26+09:00	2026-10-24T22:41:27+09:00
+25	T-4	escalated	2		verify 3회 실패	1				2290511			base_broken						2026-12-03T05:37:58+09:00	2026-12-03T07:07:59+09:00
+26	T-9	published	1	https://example.test/alpha/pull/26		0	merged	2026-11-21T08:02:08+09:00		0	945e9e9ee36a8256a414a72439e9210c84808b75	changed		b330a7f161495887d79cc3d2c4472d9435009693	a5362176a0d7501613dbfea3878e64e4d3d38a10	d7891cbf07bd2d6a04a5101cc7ee6ad0a86f406e	2026-11-21T07:52:08+09:00		2026-11-19T07:01:20+09:00	2026-11-19T08:01:21+09:00
+27	T-6	interrupted	1			0				2372050			usage_limit						2026-10-19T17:04:06+09:00	2026-10-19T19:04:07+09:00
+30	T-3	interrupted	3			1				2347082			usage_limit	3cdadb0d3088dfcaf60ca0b4c68436cbd8f831ec					2026-11-23T21:49:20+09:00	2026-11-23T23:19:20+09:00
+903	T-92	published	1	https://example.test/alpha/pull/903		0				0									2026-11-30T10:00:00+09:00	2026-11-30T10:30:00+09:00
+904	T-92	published	2	https://example.test/alpha/pull/904		1			2026-12-05T09:00:00+09:00	0									2026-12-02T10:00:00+09:00	2026-12-02T10:40:00+09:00
+907	T-94	published	1	https://example.test/alpha/pull/907		0	closed	2026-11-03T10:00:00+09:00		0									2026-10-31T23:59:59+09:00	2026-11-01T00:30:00+09:00
+908	T-94	published	2	https://example.test/alpha/pull/908		0	merged	2026-12-01T09:00:00+09:00		0		changed				535ef5ca16209340872eb261f409065ac457c249	2026-12-01T08:59:00+09:00	2026-12-04T09:00:00+09:00	2026-11-30T23:59:59+09:00	2026-12-01T01:00:00+09:00
+909	T-95	published	1	https://example.test/alpha/pull/909		0				0									2026-03-08T15:30:00+09:00	2026-03-08T16:00:00+09:00
+910	T-95	escalated	2			0				0			no_change						2026-03-09T01:30:00+09:00	2026-03-09T02:00:00+09:00
+911	T-95	published	1	https://example.test/alpha/pull/911		0				0									2026-11-01T14:30:00+09:00	2026-11-01T15:00:00+09:00
+921	T-80	published	1	https://example.test/alpha/pull/921		0				0									2026-12-04T10:00:00+09:00	2026-12-04T10:50:00+09:00
+930	T-70	escalated	1	https://example.test/a,b?x="q"	탭 과 줄바꿈 그리고 공백 여럿	0				0			verify_exhausted						2026-12-01T11:00:00+09:00	2026-12-01T11:30:00+09:00
+931	T-71	escalated	1	+1234	=HYPERLINK("http://x")	0				0			no_change						2026-12-01T12:00:00+09:00	2026-12-01T12:30:00+09:00
+932	T-72	escalated	1	leading tab	@cmd	0				0			no_change						2026-12-01T13:00:00+09:00	2026-12-01T13:30:00+09:00
+933	T-73	escalated	1		앞뒤 공백	0				0			base_broken						2026-12-01T14:00:00+09:00	2026-12-01T14:30:00+09:00
+934	T-74	escalated	1		<b>굵게</b> & 줄구분 문단 \역슬래시\ 제어	0				0			base_broken						2026-12-01T15:00:00+09:00	2026-12-01T15:30:00+09:00
+935	T-75	published	2	https://example.test/alpha/pull/935	이모지 😀 와 결합 문자 é	0				1.5									2026-12-01T16:00:00+09:00	2026-12-01T16:30:00+09:00
+936	T-76	published	1	https://example.test/alpha/pull/936	ABC	0				1.234567895e+08									2026-12-01T17:00:00+09:00	2026-12-01T17:30:00+09:00
+937	T-77	escalated	1		it's "quoted", with, commas	0				0			no_change						2026-12-01T18:00:00+09:00	2026-12-01T18:30:00+09:00
+940	T-60	escalated	1			0				0			verify_exhausted						2026-11-10T10:00:00+09:00	2026-11-10T10:30:00+09:00
+941	T-60	escalated	2			0				0			verify_exhausted						2026-11-11T10:00:00+09:00	2026-11-11T10:30:00+09:00
+942	T-60	escalated	3			0				0			verify_exhausted						2026-11-12T10:00:00+09:00	2026-11-12T10:30:00+09:00
+943	T-60	published	4	https://example.test/alpha/pull/944		0				0									2026-11-13T10:00:00+09:00	2026-11-13T10:30:00+09:00
+944	T-60	published	5	https://example.test/alpha/pull/944		0				0									2026-11-14T10:00:00+09:00	2026-11-14T10:30:00+09:00
+--- stderr

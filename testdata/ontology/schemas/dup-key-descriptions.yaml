@@ -1,0 +1,8 @@
+objects:
+  a:
+    table: runs
+    key: id
+    properties: [x]
+    descriptions:
+      x: 하나
+      x: 둘

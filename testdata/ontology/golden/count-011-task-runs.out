@@ -1,0 +1,10 @@
+exit: 0
+--- stdout
+runs	count
+1	20
+2	6
+3	3
+4	3
+5	1
+6	1
+--- stderr

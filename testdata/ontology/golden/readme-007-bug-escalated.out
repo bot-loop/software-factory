@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+25	T-4	escalated	2		verify 3회 실패	1				2290511			base_broken						2026-12-03T05:37:58+09:00	2026-12-03T07:07:59+09:00
+--- stderr

@@ -1,0 +1,9 @@
+exit: 1
+--- stdout
+project	outcome	count
+alpha	published	33
+alpha	escalated	16
+alpha	interrupted	13
+alpha		2
+--- stderr
+오류: projects-broken/zjunk/.factory/journal.db: projects-broken/zjunk/.factory/journal.db: file is not a database (26)

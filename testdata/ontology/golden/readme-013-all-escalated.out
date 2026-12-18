@@ -1,0 +1,23 @@
+exit: 0
+--- stdout
+project	key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+alpha	3	T-3	escalated	1		기준 브랜치가 깨져 있음	0				3094641			verify_exhausted	9f7e06bdc975c2372b1483820d1b6650697f6818					2026-12-07T16:16:13+09:00	2026-12-07T17:46:14+09:00
+alpha	19	T-3	escalated	1		verify 3회 실패	0				2842794			no_change						2026-11-03T10:30:10+09:00	2026-11-03T12:30:10+09:00
+alpha	20	T-8	escalated	1		verify 3회 실패	0				2576941			verify_exhausted	99fbfb745ad7fe5049c8830d963701c8bb93b33c	af01158c4c19e8f2740d5e8790b81c74df4c3d02				2026-10-23T11:59:38+09:00	2026-10-23T12:01:38+09:00
+alpha	22	T-9	escalated	1		변경이 없음	0				3887206			verify_exhausted	82de1efe982015d421bf17fddc81e194930e7eb7					2026-12-04T14:08:10+09:00	2026-12-04T15:08:10+09:00
+alpha	25	T-4	escalated	2		verify 3회 실패	1				2290511			base_broken						2026-12-03T05:37:58+09:00	2026-12-03T07:07:59+09:00
+alpha	906	T-93	escalated	3		월요일 새벽이 아니라 일요일 0시	0				0			verify_exhausted						2026-11-01T00:00:00+09:00	2026-11-01T00:20:00+09:00
+alpha	910	T-95	escalated	2			0				0			no_change						2026-03-09T01:30:00+09:00	2026-03-09T02:00:00+09:00
+alpha	930	T-70	escalated	1	https://example.test/a,b?x="q"	탭 과 줄바꿈 그리고 공백 여럿	0				0			verify_exhausted						2026-12-01T11:00:00+09:00	2026-12-01T11:30:00+09:00
+alpha	931	T-71	escalated	1	+1234	=HYPERLINK("http://x")	0				0			no_change						2026-12-01T12:00:00+09:00	2026-12-01T12:30:00+09:00
+alpha	932	T-72	escalated	1	leading tab	@cmd	0				0			no_change						2026-12-01T13:00:00+09:00	2026-12-01T13:30:00+09:00
+alpha	933	T-73	escalated	1		앞뒤 공백	0				0			base_broken						2026-12-01T14:00:00+09:00	2026-12-01T14:30:00+09:00
+alpha	934	T-74	escalated	1		<b>굵게</b> & 줄구분 문단 \역슬래시\ 제어	0				0			base_broken						2026-12-01T15:00:00+09:00	2026-12-01T15:30:00+09:00
+alpha	937	T-77	escalated	1		it's "quoted", with, commas	0				0			no_change						2026-12-01T18:00:00+09:00	2026-12-01T18:30:00+09:00
+alpha	940	T-60	escalated	1			0				0			verify_exhausted						2026-11-10T10:00:00+09:00	2026-11-10T10:30:00+09:00
+alpha	941	T-60	escalated	2			0				0			verify_exhausted						2026-11-11T10:00:00+09:00	2026-11-11T10:30:00+09:00
+alpha	942	T-60	escalated	3			0				0			verify_exhausted						2026-11-12T10:00:00+09:00	2026-11-12T10:30:00+09:00
+beta	4	T-6	escalated	3		기준 브랜치가 깨져 있음	0				2249636			verify_exhausted	eaea6a3314a021a7da2938fd981ae68a7b341826					2026-11-03T12:58:38+09:00	2026-11-03T14:28:38+09:00
+beta	802	T-1	escalated	2			0				0			verify_exhausted						2026-11-20T09:00:00+09:00	2026-11-20T09:40:00+09:00
+gamma	1	T-8	escalated	3		verify 3회 실패	0				195283			no_change	19602b177c828150701448e1faf9671438f98eb7					2026-10-19T18:40:20+09:00	2026-10-19T19:40:20+09:00
+--- stderr

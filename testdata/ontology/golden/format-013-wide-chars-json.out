@@ -1,0 +1,30 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "935",
+    "properties": {
+      "attempts": "2",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "",
+      "ci_sha": "",
+      "cost_micros": "1.5",
+      "detail": "이모지 😀 와 결합 문자 é",
+      "ended_at": "2026-12-01T16:30:00+09:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "published",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T16:00:00+09:00",
+      "task_id": "T-75",
+      "url": "https://example.test/alpha/pull/935"
+    }
+  }
+]
+--- stderr

@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+outcome,total,,closed,merged
+,2,100%,0%,0%
+escalated,16,100%,0%,0%
+interrupted,13,100%,0%,0%
+published,33,42%,15%,42%
+--- stderr

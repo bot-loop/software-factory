@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+grp	count	min	median	max	total
+	1				
+a	1	1	1	1	1
+b	1	7	7	7	7
+--- stderr

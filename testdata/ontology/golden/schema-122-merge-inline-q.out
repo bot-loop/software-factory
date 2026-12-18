@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+qa	첫째	list run
+m1	인라인	count run outcome
+--- stderr

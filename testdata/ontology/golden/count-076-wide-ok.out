@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+name	0	1
+agent	4	97
+review	23	45
+verify	41	60
+--- stderr

@@ -1,0 +1,9 @@
+objects:
+  a:
+    table: 'runs'
+    key: "id"
+    properties: [x]
+    descriptions:
+      x: |
+        첫 줄
+        둘째 줄

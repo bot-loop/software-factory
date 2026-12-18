@@ -1,0 +1,10 @@
+exit: 0
+--- stdout
+outcome	settled	count
+published		20
+escalated		19
+published	merged	19
+interrupted		15
+published	closed	7
+		2
+--- stderr

@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+901	T-90		0			0				0									2026-12-09T17:00:00+09:00	
+902	T-91		1			0				0									2026-12-08T10:00:00+09:00	
+--- stderr

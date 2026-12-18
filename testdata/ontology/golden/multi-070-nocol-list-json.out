@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"projects-nocol/old/.factory/journal.db: SQL logic error: no such column: outcome (1)"}

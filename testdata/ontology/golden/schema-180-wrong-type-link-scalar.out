@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/wrong-type-link-scalar.yaml: yaml: unmarshal errors:
+  line 4: cannot unmarshal !!str `abc` into main.Link

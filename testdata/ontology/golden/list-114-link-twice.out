@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+key	run_id	attempt	name	ok	detail	cost_micros	turns	model	prompt_sha	started_at	ended_at
+--- stderr
+오류: alpha.db: 조건 "run.task.title=a": 링크는 한 번만 건넙니다

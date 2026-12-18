@@ -1,0 +1,28 @@
+exit: 0
+--- stdout
+[
+  {
+    "type": "run",
+    "table": "runs",
+    "key": "id",
+    "properties": [
+      "outcome",
+      "ended_at"
+    ],
+    "times": [
+      "ended_at"
+    ],
+    "numbers": [],
+    "descriptions": {},
+    "segments": {
+      "done": [
+        "outcome!=",
+        "ended_at<3d"
+      ]
+    },
+    "derived": [],
+    "durations": {},
+    "links": []
+  }
+]
+--- stderr

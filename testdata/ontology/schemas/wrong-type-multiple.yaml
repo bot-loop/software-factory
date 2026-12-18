@@ -1,0 +1,3 @@
+objects:
+  a: {table: [runs], key: {x: 1}, properties: abc}
+links: nope

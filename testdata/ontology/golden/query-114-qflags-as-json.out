@@ -1,0 +1,511 @@
+exit: 0
+--- stdout
+[
+  {
+    "project": "alpha",
+    "key": "1",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-11T19:46:43+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "2",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-04T04:29:19+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "4",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-11-30T21:30:21+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "5",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-26T22:11:58+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "6",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-11T03:21:42+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "7",
+    "properties": {
+      "attempts": "1",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-11-11T03:32:14+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "8",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-10-09T06:14:52+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "9",
+    "properties": {
+      "attempts": "2",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-14T15:25:59+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "11",
+    "properties": {
+      "attempts": "2",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-10-17T10:23:02+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "12",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-12-07T15:23:46+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "13",
+    "properties": {
+      "attempts": "4",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-10T14:38:11+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "14",
+    "properties": {
+      "attempts": "2",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-14T16:25:54+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "15",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-06T18:54:50+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "16",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-17T15:04:46+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "17",
+    "properties": {
+      "attempts": "2",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-30T06:17:59+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "18",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-05T17:12:35+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "23",
+    "properties": {
+      "attempts": "1",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-24T20:41:26+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "24",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-25T00:41:36+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "26",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-19T07:01:20+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "28",
+    "properties": {
+      "attempts": "4",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-20T05:01:20+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "29",
+    "properties": {
+      "attempts": "1",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-08T12:43:01+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "903",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-30T10:00:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "904",
+    "properties": {
+      "attempts": "2",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-12-02T10:00:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "905",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-31T23:59:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "907",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-10-31T23:59:59+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "908",
+    "properties": {
+      "attempts": "2",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-30T23:59:59+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "909",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-03-08T15:30:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "911",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-01T14:30:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "921",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-12-04T10:00:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "935",
+    "properties": {
+      "attempts": "2",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-12-01T16:00:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "936",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-12-01T17:00:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "943",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-13T10:00:00+09:00"
+    }
+  },
+  {
+    "project": "alpha",
+    "key": "944",
+    "properties": {
+      "attempts": "5",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-14T10:00:00+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "1",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-10-14T22:20:39+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "2",
+    "properties": {
+      "attempts": "4",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-12-02T05:34:14+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "3",
+    "properties": {
+      "attempts": "1",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-10-12T12:58:49+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "5",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-11-20T17:10:26+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "6",
+    "properties": {
+      "attempts": "2",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-10-18T00:21:51+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "7",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-23T06:25:08+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "9",
+    "properties": {
+      "attempts": "3",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-19T13:47:09+09:00"
+    }
+  },
+  {
+    "project": "beta",
+    "key": "801",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-12-01T09:00:00+09:00"
+    }
+  },
+  {
+    "project": "gamma",
+    "key": "2",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-12-02T01:42:53+09:00"
+    }
+  },
+  {
+    "project": "gamma",
+    "key": "3",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "",
+      "started_at": "2026-12-01T14:51:17+09:00"
+    }
+  },
+  {
+    "project": "gamma",
+    "key": "4",
+    "properties": {
+      "attempts": "2",
+      "bug": "1",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-10-15T02:28:19+09:00"
+    }
+  },
+  {
+    "project": "gamma",
+    "key": "701",
+    "properties": {
+      "attempts": "1",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "merged",
+      "started_at": "2026-11-02T09:00:00+09:00"
+    }
+  },
+  {
+    "project": "gamma",
+    "key": "702",
+    "properties": {
+      "attempts": "3",
+      "bug": "0",
+      "outcome": "published",
+      "settled": "closed",
+      "started_at": "2026-11-30T09:00:00+09:00"
+    }
+  }
+]
+--- stderr

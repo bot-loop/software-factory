@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: report는 인자를 받지 않습니다. 매개변수를 바꾸려면 q <이름> since=8w처럼 씁니다

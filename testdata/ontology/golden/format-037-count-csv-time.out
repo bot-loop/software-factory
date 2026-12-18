@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+ended_at,count
+2026-11-11T20:16:44+09:00,1
+--- stderr

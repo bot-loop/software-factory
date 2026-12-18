@@ -1,0 +1,17 @@
+exit: 0
+--- stdout
+key	outcome	attempts	started_at
+2	published	4	2026-11-04T04:29:19+09:00
+4	published	4	2026-11-30T21:30:21+09:00
+13	published	4	2026-11-10T14:38:11+09:00
+16	published	4	2026-11-17T15:04:46+09:00
+18	published	4	2026-11-05T17:12:35+09:00
+21	interrupted	4	2026-11-29T04:44:20+09:00
+24	published	4	2026-11-25T00:41:36+09:00
+28	published	4	2026-11-20T05:01:20+09:00
+30	interrupted	3	2026-11-23T21:49:20+09:00
+906	escalated	3	2026-11-01T00:00:00+09:00
+942	escalated	3	2026-11-12T10:00:00+09:00
+943	published	4	2026-11-13T10:00:00+09:00
+944	published	5	2026-11-14T10:00:00+09:00
+--- stderr

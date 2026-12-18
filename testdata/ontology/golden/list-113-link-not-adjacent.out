@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+key	run_id	attempt	name	ok	detail	cost_micros	turns	model	prompt_sha	started_at	ended_at
+--- stderr
+오류: alpha.db: 조건 "task.title=a": task는 step와 링크로 이어진 종류가 아닙니다 (run)

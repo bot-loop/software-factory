@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"-json은 list, show, count, types와 이름 없는 q, act에만 씁니다"}

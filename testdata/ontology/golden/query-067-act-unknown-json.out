@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"act에는 -s, -d, -C만 씁니다. 이름 없는 act는 -json도 받습니다 (-json)"}

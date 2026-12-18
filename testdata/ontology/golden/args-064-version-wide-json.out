@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"version에는 -json만 씁니다 (-wide)"}

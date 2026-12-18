@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+started_at:week	count
+2026-10-26	6
+2026-11-02	5
+--- stderr

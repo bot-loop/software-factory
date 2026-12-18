@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 질의 a: args의 "-s": -d, -C, -s, q는 질의의 인자에 넣지 않습니다

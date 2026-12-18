@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 a: descriptions의 "x"는 한 줄로 적습니다

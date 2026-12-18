@@ -1,0 +1,31 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "2",
+    "properties": {
+      "attempt": "1",
+      "cost_micros": "0",
+      "detail": "",
+      "ended_at": "2026-11-11T19:59:23+09:00",
+      "model": "",
+      "name": "verify",
+      "ok": "1",
+      "prompt_sha": "",
+      "run_id": "1",
+      "started_at": "2026-11-11T19:54:43+09:00",
+      "turns": "0"
+    },
+    "links": [
+      {
+        "link": "run",
+        "out": true,
+        "type": "run",
+        "keys": [
+          "1"
+        ]
+      }
+    ]
+  }
+]
+--- stderr

@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key,task_id,outcome,attempts,url,detail,bug,settled,settled_at,reminded_at,cost_micros,pushed_sha,merged_head,cause,base_sha,ci_sha,merge_sha,merged_at,reverted_at,started_at,ended_at
+936,T-76,published,1,https://example.test/alpha/pull/936,ABC,0,,,,1.234567895e+08,,,,,,,,,2026-12-01T17:00:00+09:00,2026-12-01T17:30:00+09:00
+--- stderr

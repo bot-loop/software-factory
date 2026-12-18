@@ -1,0 +1,12 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+7	T-2	published	1	https://example.test/alpha/pull/7		1	closed	2026-11-11T07:32:14+09:00		0	3641b1954e99bd36ed0cd0aa859cdafc78343357			90b2e8176d37b2b646f78c8c4bcf8584cbf52df3					2026-11-11T03:32:14+09:00	2026-11-11T05:32:14+09:00
+13	T-3	published	4	https://example.test/alpha/pull/13		1			2026-11-13T14:43:12+09:00	118324	fe455fb81beb959665ae1d143558d1efc6936dcd			00c56f1ce5ccc3f0fef3eed505cf0ae9b8ff5f47					2026-11-10T14:38:11+09:00	2026-11-10T14:43:12+09:00
+23	T-12	published	1	https://example.test/alpha/pull/23		1	merged	2026-10-26T22:42:25+09:00		3695678	fc03941391b212bcd063812e8a00a529a5c31643	changed		ef24f3595aef0ff99c3a8b02b743f633b515dd24			2026-10-26T22:42:25+09:00		2026-10-24T20:41:26+09:00	2026-10-24T22:41:27+09:00
+25	T-4	escalated	2		verify 3회 실패	1				2290511			base_broken						2026-12-03T05:37:58+09:00	2026-12-03T07:07:59+09:00
+28	T-8	published	4	https://example.test/alpha/pull/28		1	merged	2026-11-22T05:06:41+09:00		93579	f6252e90051911e1f9cb4439cbbbe08682401daa	changed		c4baeaf8cbe15ff8063449dfd4416a18c8f960af		d52e27215c9bca22155d6540b07bf29cfc1be9df	2026-11-22T04:36:41+09:00	2026-11-24T04:36:41+09:00	2026-11-20T05:01:20+09:00	2026-11-20T05:06:21+09:00
+29	T-8	published	1	https://example.test/alpha/pull/29		1	merged	2026-10-08T13:45:59+09:00		1809787	5fe41eb83adb90b921a6e6e31b8f93193516dadb	changed		89e8e7d396b3a77f70590d0801dbf67b7c470e06		7ebb575d13b59e3e8659560aa3d1c1f41f6f4429	2026-10-08T13:15:59+09:00		2026-10-08T12:43:01+09:00	2026-10-08T12:45:02+09:00
+30	T-3	interrupted	3			1				2347082			usage_limit	3cdadb0d3088dfcaf60ca0b4c68436cbd8f831ec					2026-11-23T21:49:20+09:00	2026-11-23T23:19:20+09:00
+904	T-92	published	2	https://example.test/alpha/pull/904		1			2026-12-05T09:00:00+09:00	0									2026-12-02T10:00:00+09:00	2026-12-02T10:40:00+09:00
+--- stderr

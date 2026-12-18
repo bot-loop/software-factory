@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+outcome	count	min	median	max	total
+--- stderr
+오류: alpha.db: -stat "settled_at-ended_at:w": 단위를 :s, :m, :h, :d 가운데 하나로 적습니다

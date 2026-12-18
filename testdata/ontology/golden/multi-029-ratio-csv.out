@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+project,outcome,count,match,ratio
+alpha,published,33,6,18%
+alpha,escalated,16,1,6%
+alpha,interrupted,13,1,8%
+alpha,,2,0,0%
+beta,published,8,3,38%
+beta,escalated,2,0,0%
+beta,interrupted,2,0,0%
+gamma,published,5,1,20%
+gamma,escalated,1,0,0%
+--- stderr

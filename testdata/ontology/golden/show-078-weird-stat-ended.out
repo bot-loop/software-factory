@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+outcome	count	min	median	max	total
+published	2	1	1	1	1
+	1				
+--- stderr

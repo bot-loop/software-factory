@@ -1,0 +1,80 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "1",
+    "properties": {
+      "attempts": "x",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "",
+      "ended_at": "oops",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "published",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "merged",
+      "settled_at": "2026-05-29T06:26:40+09:00",
+      "started_at": "2026-05-29T05:26:40+09:00",
+      "task_id": "W-1",
+      "url": ""
+    }
+  },
+  {
+    "key": "2",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "",
+      "ended_at": "",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "published",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "1969-12-31T09:00:00+09:00",
+      "task_id": "W-2",
+      "url": ""
+    }
+  },
+  {
+    "key": "3",
+    "properties": {
+      "attempts": "2",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "",
+      "ended_at": "",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "287168-08-25T01:00:00+09:00",
+      "task_id": "W-3",
+      "url": ""
+    }
+  }
+]
+--- stderr

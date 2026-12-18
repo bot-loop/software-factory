@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+multi	multi.id	grp, v, at
+--- stderr

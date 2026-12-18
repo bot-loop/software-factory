@@ -1,0 +1,55 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "909",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "",
+      "ended_at": "2026-03-08T03:00:00-04:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "published",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-03-08T01:30:00-05:00",
+      "task_id": "T-95",
+      "url": "https://example.test/alpha/pull/909"
+    }
+  },
+  {
+    "key": "910",
+    "properties": {
+      "attempts": "2",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "no_change",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "",
+      "ended_at": "2026-03-08T13:00:00-04:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "escalated",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-03-08T12:30:00-04:00",
+      "task_id": "T-95",
+      "url": ""
+    }
+  }
+]
+--- stderr

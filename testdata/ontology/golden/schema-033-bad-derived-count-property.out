@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: 파생 속성 n: property는 sum, min, max에만 적습니다

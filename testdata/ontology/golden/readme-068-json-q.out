@@ -1,0 +1,260 @@
+exit: 0
+--- stdout
+[
+  {
+    "name": "results",
+    "description": "주마다 결과별 실행 수",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-wide",
+      "count",
+      "run",
+      "started_at:week,outcome",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "merge-rate",
+    "description": "결말이 난 검토 요청의 병합률",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-share",
+      "count",
+      "run",
+      "settled_at:week,settled",
+      "settled_at>={since}"
+    ]
+  },
+  {
+    "name": "first-pass",
+    "description": "첫 시도 검증 통과율",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-share",
+      "count",
+      "step",
+      "started_at:week,ok",
+      "name=verify",
+      "attempt=1",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "review-pass",
+    "description": "리뷰 단계의 승인율. 낮아지면 구현이 나빠졌거나 리뷰어가 까다로워진 것이고 이 수로는 가르지 못함",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-share",
+      "count",
+      "step",
+      "started_at:week,ok",
+      "name=review",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "review-miss",
+    "description": "리뷰가 놓친 것의 근사. 병합된 실행 가운데 사람 커밋이 더해진 뒤 병합된 것(merged_head=changed)의 비율",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-share",
+      "count",
+      "run",
+      "settled_at:week,merged_head",
+      "settled=merged",
+      "merged_head!=",
+      "settled_at>={since}"
+    ]
+  },
+  {
+    "name": "attempts",
+    "description": "실행당 시도 수의 중앙값과 최대",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-stat",
+      "attempts",
+      "count",
+      "run",
+      "started_at:week",
+      "outcome!=",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "review-wait",
+    "description": "병합된 검토 요청이 올린 뒤 기다린 시간",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-stat",
+      "review_h",
+      "count",
+      "run",
+      "settled_at:week",
+      "settled=merged",
+      "settled_at>={since}"
+    ]
+  },
+  {
+    "name": "waiting",
+    "description": "지금 기다리는 검토 요청",
+    "params": {},
+    "args": [
+      "list",
+      "run",
+      "@waiting"
+    ]
+  },
+  {
+    "name": "stale",
+    "description": "3일 넘게 기다린 검토 요청",
+    "params": {},
+    "args": [
+      "list",
+      "run",
+      "@stale"
+    ]
+  },
+  {
+    "name": "escalated",
+    "description": "이번 주에 사람에게 넘어간 실행",
+    "params": {
+      "since": "0w"
+    },
+    "args": [
+      "list",
+      "run",
+      "outcome=escalated",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "lead-time",
+    "description": "DORA 리드 타임 근사. 병합된 실행의 시작부터 병합 확인까지의 시간",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-stat",
+      "lead_h",
+      "count",
+      "run",
+      "settled_at:week",
+      "settled=merged",
+      "settled_at>={since}"
+    ]
+  },
+  {
+    "name": "rework",
+    "description": "DORA 재작업률 근사. 병합된 실행 가운데 결함 일감(bug=1)의 비율",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-share",
+      "count",
+      "run",
+      "settled_at:week,bug",
+      "settled=merged",
+      "settled_at>={since}"
+    ]
+  },
+  {
+    "name": "causes",
+    "description": "원인이 적힌 닫힌 실행의 원인별 수",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "count",
+      "run",
+      "cause",
+      "cause!=",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "reverts",
+    "description": "주마다 병합 뒤 되돌림이 확인된 실행 수",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "count",
+      "run",
+      "reverted_at:week",
+      "reverted_at>={since}"
+    ]
+  },
+  {
+    "name": "revert-rate",
+    "description": "DORA 변경 실패율 근사. 되돌림을 지켜본 병합 가운데 되돌린 비율을 병합한 주마다",
+    "params": {
+      "since": "4w"
+    },
+    "args": [
+      "-sum",
+      "-ratio",
+      "reverted_at!=",
+      "count",
+      "run",
+      "merged_at:week",
+      "merge_sha!=",
+      "merged_at>={since}"
+    ]
+  },
+  {
+    "name": "used-pages",
+    "description": "문맥 페이지별로 구현 지시에 들어간 실행 수. 첫 칸이 llm-wiki --unused-norms의 입력",
+    "params": {
+      "since": "90d"
+    },
+    "args": [
+      "-sum",
+      "count",
+      "context",
+      "page",
+      "dropped=0",
+      "started_at>={since}"
+    ]
+  },
+  {
+    "name": "replay-cases",
+    "description": "factory replay 사례의 후보. 병합된 실행 가운데 base_sha가 있는 것. merged_head=same은 올린 그대로 병합된 것, changed는 사람이 고친 뒤 병합된 것",
+    "params": {
+      "since": "90d"
+    },
+    "args": [
+      "list",
+      "run",
+      "settled=merged",
+      "base_sha!=",
+      "settled_at>={since}"
+    ]
+  }
+]
+--- stderr

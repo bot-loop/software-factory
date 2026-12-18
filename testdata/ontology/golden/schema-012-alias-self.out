@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/alias-self.yaml: yaml: unmarshal errors:
+  line 2: cannot unmarshal !!map into string

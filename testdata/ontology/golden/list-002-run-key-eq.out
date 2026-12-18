@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+5	T-5	published	1	https://example.test/alpha/pull/5		0	merged	2026-10-27T10:17:44+09:00		3291396	d56cdffe8b532873e4f9338d21d44f771c56e53a			4a03f227613cedf27ff23e2372177568b1c7aaa3		b5ecd116c3f6a96dff696ec9199328fad33b1bec	2026-10-27T10:07:44+09:00		2026-10-26T22:11:58+09:00	2026-10-26T22:16:58+09:00
+--- stderr

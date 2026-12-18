@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: 조건 묶음 @all: "@done": 묶음 안에서 다른 묶음을 쓰지 않습니다

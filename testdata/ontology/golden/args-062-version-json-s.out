@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"version":"v0.0.0-20261218030515-36fcfff65536","json_contract":1}
+--- stderr

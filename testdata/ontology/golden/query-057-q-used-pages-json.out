@@ -1,0 +1,37 @@
+exit: 0
+--- stdout
+[
+  {
+    "value": "ops/deploy.md",
+    "count": 24
+  },
+  {
+    "value": "norms/naming.md",
+    "count": 23
+  },
+  {
+    "value": "norms/review.md",
+    "count": 22
+  },
+  {
+    "value": "norms/commit.md",
+    "count": 20
+  },
+  {
+    "value": "한글 페이지.md",
+    "count": 19
+  },
+  {
+    "value": "domain/payment.md",
+    "count": 18
+  },
+  {
+    "value": "norms/testing.md",
+    "count": 15
+  },
+  {
+    "value": "domain/auth.md",
+    "count": 11
+  }
+]
+--- stderr

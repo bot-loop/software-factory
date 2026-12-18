@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"-wide는 열을 둘 이상 준 count의 표에만 씁니다 (-json과 함께 쓰지 않습니다)"}

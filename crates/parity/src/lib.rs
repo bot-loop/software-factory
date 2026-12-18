@@ -21,11 +21,15 @@ pub struct Case {
 }
 
 /// 프로그램 한 번 실행의 결과. 골든 파일에 이 모양 그대로 적는다.
+/// `stdout`·`stderr`는 보여 주기 위한 글이다. 깨진 UTF-8은 글로 바꾸면 차이가 가려지므로
+/// 견주기(`==`, 골든)는 원래 바이트(`raw_stdout`·`raw_stderr`)로 한다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub code: i32,
     pub stdout: String,
     pub stderr: String,
+    pub raw_stdout: Vec<u8>,
+    pub raw_stderr: Vec<u8>,
 }
 
 impl Outcome {
@@ -35,6 +39,15 @@ impl Outcome {
             "exit: {}\n--- stdout\n{}--- stderr\n{}",
             self.code, self.stdout, self.stderr
         )
+    }
+
+    /// 골든 파일에 쓰고 견주는 바이트. `to_golden`과 같은 모양이고 출력은 바이트 그대로다.
+    pub fn to_golden_bytes(&self) -> Vec<u8> {
+        let mut b = format!("exit: {}\n--- stdout\n", self.code).into_bytes();
+        b.extend_from_slice(&self.raw_stdout);
+        b.extend_from_slice(b"--- stderr\n");
+        b.extend_from_slice(&self.raw_stderr);
+        b
     }
 }
 
@@ -126,6 +139,8 @@ pub fn run(
         code: out.status.code().unwrap_or(-1),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        raw_stdout: out.stdout,
+        raw_stderr: out.stderr,
     })
 }
 
@@ -152,8 +167,11 @@ pub fn check(s: &Suite) -> Result<Vec<String>, String> {
         fs::create_dir_all(&s.golden).map_err(|e| e.to_string())?;
         for c in &cases {
             let o = run(Path::new(&old), &c.args, &s.dir, &s.env)?;
-            fs::write(s.golden.join(format!("{}.out", c.name)), o.to_golden())
-                .map_err(|e| e.to_string())?;
+            fs::write(
+                s.golden.join(format!("{}.out", c.name)),
+                o.to_golden_bytes(),
+            )
+            .map_err(|e| e.to_string())?;
         }
         return Ok(Vec::new());
     }
@@ -163,14 +181,19 @@ pub fn check(s: &Suite) -> Result<Vec<String>, String> {
             continue;
         }
         let path = s.golden.join(format!("{}.out", c.name));
-        let want = fs::read_to_string(&path).map_err(|e| {
+        let want = fs::read(&path).map_err(|e| {
             format!(
                 "{}: {e} (PARITY_UPDATE로 옛 구현의 출력을 먼저 쓰세요)",
                 path.display()
             )
         })?;
-        let got = run(&s.new_bin, &c.args, &s.dir, &s.env)?.to_golden();
+        let got = run(&s.new_bin, &c.args, &s.dir, &s.env)?.to_golden_bytes();
         if got != want {
+            // 보여 줄 때만 글로 바꾼다
+            let (want, got) = (
+                String::from_utf8_lossy(&want),
+                String::from_utf8_lossy(&got),
+            );
             diffs.push(format!(
                 "== {} ({})\n-- 옛 구현\n{want}\n-- 새 구현\n{got}",
                 c.name,
@@ -227,8 +250,15 @@ mod tests {
             code: 3,
             stdout: "a\n".into(),
             stderr: String::new(),
+            raw_stdout: b"a\n".to_vec(),
+            raw_stderr: vec![0xEC, 0x95],
         };
         assert_eq!(o.to_golden(), "exit: 3\n--- stdout\na\n--- stderr\n");
+        // 잘린 한글 바이트가 골든 바이트에 그대로 남는다
+        assert_eq!(
+            o.to_golden_bytes(),
+            b"exit: 3\n--- stdout\na\n--- stderr\n\xEC\x95".to_vec()
+        );
     }
 
     #[test]

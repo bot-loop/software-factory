@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: -fail은 list와 count에만 씁니다

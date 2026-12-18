@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: -csv는 list와 count에만 씁니다 (-json과 함께 쓰지 않습니다)

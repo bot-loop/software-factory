@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: check "x"가 없습니다

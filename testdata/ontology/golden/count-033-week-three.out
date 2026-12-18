@@ -1,0 +1,81 @@
+exit: 0
+--- stdout
+started_at:week	outcome	bug	count
+2026-09-28		0	0
+2026-09-28	escalated	0	0
+2026-09-28	escalated	1	0
+2026-09-28	interrupted	0	0
+2026-09-28	interrupted	1	0
+2026-09-28	published	0	0
+2026-09-28	published	1	0
+2026-10-05		0	0
+2026-10-05	escalated	0	0
+2026-10-05	escalated	1	0
+2026-10-05	interrupted	0	0
+2026-10-05	interrupted	1	0
+2026-10-05	published	0	2
+2026-10-05	published	1	1
+2026-10-12		0	0
+2026-10-12	escalated	0	0
+2026-10-12	escalated	1	0
+2026-10-12	interrupted	0	0
+2026-10-12	interrupted	1	0
+2026-10-12	published	0	2
+2026-10-12	published	1	0
+2026-10-19		0	0
+2026-10-19	escalated	0	1
+2026-10-19	escalated	1	0
+2026-10-19	interrupted	0	1
+2026-10-19	interrupted	1	0
+2026-10-19	published	0	0
+2026-10-19	published	1	1
+2026-10-26		0	0
+2026-10-26	escalated	0	1
+2026-10-26	escalated	1	0
+2026-10-26	interrupted	0	0
+2026-10-26	interrupted	1	0
+2026-10-26	published	0	5
+2026-10-26	published	1	0
+2026-11-02		0	0
+2026-11-02	escalated	0	1
+2026-11-02	escalated	1	0
+2026-11-02	interrupted	0	1
+2026-11-02	interrupted	1	0
+2026-11-02	published	0	3
+2026-11-02	published	1	0
+2026-11-09		0	0
+2026-11-09	escalated	0	3
+2026-11-09	escalated	1	0
+2026-11-09	interrupted	0	0
+2026-11-09	interrupted	1	0
+2026-11-09	published	0	4
+2026-11-09	published	1	2
+2026-11-16		0	0
+2026-11-16	escalated	0	0
+2026-11-16	escalated	1	0
+2026-11-16	interrupted	0	0
+2026-11-16	interrupted	1	0
+2026-11-16	published	0	2
+2026-11-16	published	1	1
+2026-11-23		0	0
+2026-11-23	escalated	0	0
+2026-11-23	escalated	1	0
+2026-11-23	interrupted	0	1
+2026-11-23	interrupted	1	1
+2026-11-23	published	0	1
+2026-11-23	published	1	0
+2026-11-30		0	0
+2026-11-30	escalated	0	7
+2026-11-30	escalated	1	1
+2026-11-30	interrupted	0	7
+2026-11-30	interrupted	1	0
+2026-11-30	published	0	6
+2026-11-30	published	1	1
+2026-12-07		0	2
+2026-12-07	escalated	0	1
+2026-12-07	escalated	1	0
+2026-12-07	interrupted	0	2
+2026-12-07	interrupted	1	0
+2026-12-07	published	0	1
+2026-12-07	published	1	0
+--- stderr

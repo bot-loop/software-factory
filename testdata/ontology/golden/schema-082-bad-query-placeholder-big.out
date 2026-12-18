@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 질의 a: args의 {Since}: 자리표시자 이름은 소문자, 숫자, _로 적습니다

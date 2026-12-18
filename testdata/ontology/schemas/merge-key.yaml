@@ -1,0 +1,5 @@
+base: &base {table: runs, key: id}
+objects:
+  a:
+    <<: *base
+    properties: [outcome]

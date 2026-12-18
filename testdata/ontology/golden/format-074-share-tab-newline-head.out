@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+outcome	total	탭 과 줄바꿈 그리고 공백 여럿
+escalated	1	100%
+--- stderr

@@ -1,0 +1,9 @@
+objects:
+  a:
+    table: runs
+    key: id
+    extra: 1
+    other: [x]
+links:
+  - {name: x, from: a, column: id, to: a, via: y}
+zzz: 1

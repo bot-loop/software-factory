@@ -1,0 +1,78 @@
+exit: 0
+--- stdout
+[
+  {
+    "type": "run",
+    "table": "runs",
+    "key": "id",
+    "properties": [
+      "task_id",
+      "outcome",
+      "attempts"
+    ],
+    "times": [],
+    "numbers": [
+      "attempts"
+    ],
+    "descriptions": {},
+    "segments": {},
+    "derived": [
+      {
+        "name": "n",
+        "of": "step",
+        "agg": "count",
+        "property": "",
+        "where": [
+          "ok=0"
+        ]
+      }
+    ],
+    "durations": {},
+    "links": [
+      {
+        "name": "task",
+        "column": "task_id",
+        "to": "task"
+      }
+    ]
+  },
+  {
+    "type": "step",
+    "table": "steps",
+    "key": "id",
+    "properties": [
+      "run_id",
+      "ok",
+      "name"
+    ],
+    "times": [],
+    "numbers": [],
+    "descriptions": {},
+    "segments": {},
+    "derived": [],
+    "durations": {},
+    "links": [
+      {
+        "name": "run",
+        "column": "run_id",
+        "to": "run"
+      }
+    ]
+  },
+  {
+    "type": "task",
+    "table": "runs",
+    "key": "task_id",
+    "properties": [
+      "title"
+    ],
+    "times": [],
+    "numbers": [],
+    "descriptions": {},
+    "segments": {},
+    "derived": [],
+    "durations": {},
+    "links": []
+  }
+]
+--- stderr

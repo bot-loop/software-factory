@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+task T-60
+  title: 여러 번
+  <-- task check: check <b>
+  <-- task run: 940, 941, 942, 943, 944
+--- stderr

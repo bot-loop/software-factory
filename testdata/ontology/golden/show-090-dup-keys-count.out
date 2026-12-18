@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+grp	count
+	1
+a	1
+b	1
+--- stderr

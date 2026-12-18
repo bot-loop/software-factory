@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/merge-twice.yaml: yaml: unmarshal errors:
+  line 6: mapping key "<<" already defined at line 5

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"-delta는 날, 주, 달로 묶은 열이 있는 count의 표에만 씁니다 (-json, -wide, -share, -stat, -ratio와 함께 쓰지 않습니다)"}

@@ -1,0 +1,7 @@
+objects:
+  run: &r {table: runs, key: id, properties: [outcome, settled]}
+  step: {table: steps, key: id, properties: [name]}
+queries:
+  - &q {name: a, description: 가, args: [list, run]}
+  - *q
+  - *q

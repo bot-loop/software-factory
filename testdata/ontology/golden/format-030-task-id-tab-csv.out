@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key,title
+T	84,탭이 든 일감
+--- stderr

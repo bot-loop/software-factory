@@ -1,0 +1,13 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/alias-classic-in-list.yaml: yaml: unmarshal errors:
+  line 4: cannot unmarshal !!seq into main.Query
+  line 5: cannot unmarshal !!seq into main.Query
+  line 6: cannot unmarshal !!seq into main.Query
+  line 7: cannot unmarshal !!seq into main.Query
+  line 8: cannot unmarshal !!seq into main.Query
+  line 9: cannot unmarshal !!seq into main.Query
+  line 10: cannot unmarshal !!seq into main.Query
+  line 11: cannot unmarshal !!seq into main.Query
+  line 12: cannot unmarshal !!seq into main.Query

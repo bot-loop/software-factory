@@ -1,0 +1,8 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/wrong-type-multiple.yaml: yaml: unmarshal errors:
+  line 2: cannot unmarshal !!seq into string
+  line 2: cannot unmarshal !!map into string
+  line 2: cannot unmarshal !!str `abc` into []string
+  line 3: cannot unmarshal !!str `nope` into []main.Link

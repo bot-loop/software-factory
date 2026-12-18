@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+cause	count
+no_change	1
+--- stderr

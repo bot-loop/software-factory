@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+task_id	count
+	1
+T-1	1
+T-2	1
+T-60	1
+--- stderr

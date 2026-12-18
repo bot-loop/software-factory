@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+--- stderr
+오류: alpha.db: 조건 "@": run의 조건 묶음이 아닙니다 (stale, waiting)

@@ -1,0 +1,56 @@
+exit: 0
+--- stdout
+# weekly: 주마다 결과별 실행 수
+started_at:week		escalated	interrupted	published
+2026-10-26	0	1	0	1
+2026-11-02	0	2	1	4
+2026-11-09	0	3	0	6
+2026-11-16	0	1	0	5
+2026-11-23	0	0	2	1
+2026-11-30	0	8	8	12
+2026-12-07	2	1	2	1
+
+# shares: 주마다 결말 비율
+settled_at:week	total	closed	merged
+2026-10-26	1	0%	100%
+2026-11-02	5	20%	80%
+2026-11-09	2	50%	50%
+2026-11-16	3	0%	100%
+2026-11-23	0		
+2026-11-30	5	60%	40%
+2026-12-07	1	0%	100%
+
+# waits: 병합된 검토 요청이 기다린 시간
+settled_at:week	count	min	median	max	total
+2026-10-26	1	48	48	48	48
+2026-11-02	4	1	23.7	32.9	81.3
+2026-11-09	1	1	1	1	1
+2026-11-16	3	12	48	48	108
+2026-11-23	0				
+2026-11-30	2	6	7	8	14
+2026-12-07	1	6	6	6	6
+
+# escalated: 사람에게 넘어간 실행
+project	key	task_id	outcome	attempts	settled	settled_at	ended_at	started_at	cost_micros
+alpha	3	T-3	escalated	1			2026-12-07T17:46:14+09:00	2026-12-07T16:16:13+09:00	3094641
+alpha	22	T-9	escalated	1			2026-12-04T15:08:10+09:00	2026-12-04T14:08:10+09:00	3887206
+alpha	25	T-4	escalated	2			2026-12-03T07:07:59+09:00	2026-12-03T05:37:58+09:00	2290511
+alpha	930	T-70	escalated	1			2026-12-01T11:30:00+09:00	2026-12-01T11:00:00+09:00	0
+alpha	931	T-71	escalated	1			2026-12-01T12:30:00+09:00	2026-12-01T12:00:00+09:00	0
+alpha	932	T-72	escalated	1			2026-12-01T13:30:00+09:00	2026-12-01T13:00:00+09:00	0
+alpha	933	T-73	escalated	1			2026-12-01T14:30:00+09:00	2026-12-01T14:00:00+09:00	0
+alpha	934	T-74	escalated	1			2026-12-01T15:30:00+09:00	2026-12-01T15:00:00+09:00	0
+alpha	937	T-77	escalated	1			2026-12-01T18:30:00+09:00	2026-12-01T18:00:00+09:00	0
+
+# per-project: 프로젝트별 결과
+project	outcome	count
+alpha	published	33
+alpha	escalated	16
+alpha	interrupted	13
+alpha		2
+beta	published	8
+beta	escalated	2
+beta	interrupted	2
+gamma	published	5
+gamma	escalated	1
+--- stderr

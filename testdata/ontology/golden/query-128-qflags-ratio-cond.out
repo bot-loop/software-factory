@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+outcome	count	match	ratio
+published	46	10	22%
+escalated	19	1	5%
+interrupted	15	1	7%
+	2	0	0%
+--- stderr

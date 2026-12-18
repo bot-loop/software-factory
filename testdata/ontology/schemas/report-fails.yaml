@@ -1,0 +1,6 @@
+objects:
+  run: {table: runs, key: id, properties: [outcome, started_at], times: [started_at]}
+queries:
+  - {name: first, description: 첫째, args: [count, run, outcome]}
+  - {name: second, description: 둘째는 없는 종류, args: [count, nope, outcome]}
+  - {name: third, description: 셋째, args: [count, run, outcome]}

@@ -1,0 +1,8 @@
+objects:
+  a:
+    table: runs
+    key: id
+    properties: [x, ~, y]
+    descriptions:
+      x:
+      y: ~

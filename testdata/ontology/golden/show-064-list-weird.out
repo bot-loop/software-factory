@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+1	W-1	published	x			0	merged	2026-05-29T06:26:40+09:00		0									2026-05-29T05:26:40+09:00	oops
+2	W-2	published	1			0				0									1969-12-31T09:00:00+09:00	
+3	W-3		2			0				0									287168-08-25T01:00:00+09:00	
+--- stderr

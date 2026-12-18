@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+run	runs.id	task_id, outcome, attempts
+step	steps.id	run_id, ok, name
+task	runs.task_id	title
+run --task--> task
+step --run--> run
+run.n = count(step) where ok=0
+--- stderr

@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+project	key	command
+alpha	922	factory run T-81
+alpha	923	factory run 'T 82'
+alpha	924	factory run 'T'\''83'
+alpha	927	factory run T-85
+alpha	928	factory run T-10
+alpha	929	factory run T-2
+beta	803	factory run B-2
+--- stderr
+알림: 액션 retry-usage-limit: 프로젝트 "alpha", run "925": {task_id}의 값이 -로 시작해 건너뜁니다
+알림: 액션 retry-usage-limit: 프로젝트 "alpha", run "926": {task_id}의 값에 제어 문자가 있어 건너뜁니다

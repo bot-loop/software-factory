@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+[
+  {
+    "value": "",
+    "count": 2,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  }
+]
+--- stderr

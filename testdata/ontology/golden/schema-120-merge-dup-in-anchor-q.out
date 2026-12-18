@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/merge-dup-in-anchor.yaml: yaml: unmarshal errors:
+  line 4: mapping key "name" already defined at line 4

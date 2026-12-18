@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+alpha	스키마와 저널이 맞습니다
+--- stderr
+오류: projects-nocol/old/.factory/journal.db: 객체 run: SQL logic error: no such column: outcome (1)

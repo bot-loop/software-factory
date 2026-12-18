@@ -1,0 +1,2 @@
+objects:
+  a: {table: runs, key: id, properties: [x], descriptions: {x: "첫 줄\n둘째 줄"}}

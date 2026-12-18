@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+outcome	count	min	median	max	total
+--- stderr
+오류: broken/text-times.db: run 2의 settled_at-started_at:h: parsing time "2026-12-01" as "2006-01-02T15:04:05Z07:00": cannot parse "" as "T"

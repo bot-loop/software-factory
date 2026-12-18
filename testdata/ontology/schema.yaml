@@ -1,0 +1,153 @@
+# software-factory의 저널(SQLite)을 객체와 링크로 읽는 방법이다.
+# 객체는 표의 행이고, key 열의 값이 그 객체의 이름이다. 같은 key가 여러 행이면 한 객체로 본다.
+# 링크는 from 객체의 column 값이 to 객체의 key라는 뜻이다.
+objects:
+  task:
+    table: runs
+    key: task_id
+    properties: [title]
+    derived:
+      - {name: runs, of: run, agg: count}
+  run:
+    table: runs
+    key: id
+    properties: [task_id, outcome, attempts, url, detail, bug, settled, settled_at, reminded_at, cost_micros, pushed_sha, merged_head, cause, base_sha, ci_sha, merge_sha, merged_at, reverted_at, started_at, ended_at]
+    times: [settled_at, reminded_at, merged_at, reverted_at, started_at, ended_at]
+    numbers: [attempts, cost_micros]
+    descriptions:
+      outcome: published(검토 요청을 올림), escalated(사람 확인이 필요해 멈춤), 빈 값(아직 도는 실행)
+      attempts: 그 실행의 시도 수
+      bug: 결함 일감이면 1, 아니면 0
+      settled: 검토 요청의 결말. merged(병합), closed(병합 없이 닫힘), 빈 값(결말 없음)
+      settled_at: poll이 결말을 확인한 때. 실제로 병합된 때보다 poll 주기만큼 늦을 수 있음
+      reminded_at: 검토를 기다린다고 알린 때. 알린 적 없으면 빈 값
+      cost_micros: 비용. 미국 달러 × 1,000,000의 정수이고 그 실행의 단계 비용 합. 적기 전의 행은 0
+      pushed_sha: 그 실행이 올린 커밋
+      merged_head: 마지막으로 올린 커밋 그대로 병합됐으면 same, 사람 커밋이 더해진 뒤 병합됐으면 changed, 모르면 빈 값
+      cause: 실행이 멈춘 원인 코드(verify_exhausted, base_broken, no_change 등 팩토리 core.Cause 상수). 올라간 실행과 적기 전의 행은 빈 값
+      base_sha: 작업 폴더를 만든 origin/<base> 커밋
+      ci_sha: CI 재작업 실행이면 그 check가 돈 head 커밋. 아니면 빈 값
+      merge_sha: 병합을 확인할 때 적은 PR의 merge commit. GitHub 창구에서 revert_watch_days를 켰을 때만 적힘
+      merged_at: PR이 병합된 때(GitHub PR의 merged_at). merge_sha와 함께 적힘. 모르면 빈 값
+      reverted_at: 병합 뒤 base에서 되돌림 커밋을 확인한 때. 없으면 빈 값
+    derived:
+      - {name: steps, of: step, agg: count}
+      - {name: failed_steps, of: step, agg: count, where: [ok=0]}
+      - {name: verify_tries, of: step, agg: max, property: attempt, where: [name=verify]}
+    durations:
+      run_m: ended_at-started_at:m
+      review_h: settled_at-ended_at:h
+      lead_h: settled_at-started_at:h
+    segments:
+      waiting: [outcome=published, settled_at=]                 # 올렸고 결말이 나지 않은 검토 요청
+      stale: [outcome=published, settled_at=, 'ended_at<3d']    # 그 가운데 올린 지 3일이 넘은 것
+  step:
+    table: steps
+    key: id
+    properties: [run_id, attempt, name, ok, detail, cost_micros, turns, model, prompt_sha, started_at, ended_at]
+    times: [started_at, ended_at]
+    numbers: [attempt, cost_micros, turns]
+    descriptions:
+      attempt: 몇 번째 시도의 단계인지
+      ok: 통과했으면 1, 실패했으면 0
+      cost_micros: 비용. 미국 달러 × 1,000,000의 정수. 적기 전의 행은 0
+      turns: 에이전트가 쓴 턴 수. 적기 전의 행은 0
+      model: 에이전트 단계의 모델 이름(여럿이면 이름순으로 쉼표로 이음). 모르면 빈 값
+      prompt_sha: 에이전트 단계 지시 글의 SHA-256 16진수
+    durations:
+      run_s: ended_at-started_at:s
+  context:
+    table: context_pages
+    key: id
+    properties: [run_id, page, dropped, started_at]
+    times: [started_at]
+    descriptions:
+      page: 문맥 폴더(memory.dir) 기준 상대 경로
+      dropped: 문맥 상한(memory.max_bytes) 때문에 지시에서 뺀 페이지면 1, 넣은 페이지면 0
+      started_at: 그 실행의 시작 시각(runs.started_at)
+  check:
+    table: checks
+    key: name
+    properties: [task_id, created_at]
+    times: [created_at]
+links:
+  - {name: task, from: check, column: task_id, to: task}
+  - {name: task, from: run, column: task_id, to: task}
+  - {name: run, from: step, column: run_id, to: run}
+  - {name: run, from: context, column: run_id, to: run}
+# 저장된 질의. ontology -C <폴더> q <이름> [매개변수=값]으로 돌린다. args는 명령줄에서 -d나 -C 뒤에 적는 인자 그대로다.
+queries:
+  - name: results
+    description: 주마다 결과별 실행 수
+    params: {since: 4w}
+    args: [-sum, -wide, count, run, 'started_at:week,outcome', 'started_at>={since}']
+  - name: merge-rate
+    description: 결말이 난 검토 요청의 병합률
+    params: {since: 4w}
+    args: [-sum, -share, count, run, 'settled_at:week,settled', 'settled_at>={since}']
+  - name: first-pass
+    description: 첫 시도 검증 통과율
+    params: {since: 4w}
+    args: [-sum, -share, count, step, 'started_at:week,ok', name=verify, attempt=1, 'started_at>={since}']
+  - name: review-pass
+    description: 리뷰 단계의 승인율. 낮아지면 구현이 나빠졌거나 리뷰어가 까다로워진 것이고 이 수로는 가르지 못함
+    params: {since: 4w}
+    args: [-sum, -share, count, step, 'started_at:week,ok', name=review, 'started_at>={since}']
+  - name: review-miss
+    description: 리뷰가 놓친 것의 근사. 병합된 실행 가운데 사람 커밋이 더해진 뒤 병합된 것(merged_head=changed)의 비율
+    params: {since: 4w}
+    args: [-sum, -share, count, run, 'settled_at:week,merged_head', settled=merged, 'merged_head!=', 'settled_at>={since}']
+  - name: attempts
+    description: 실행당 시도 수의 중앙값과 최대
+    params: {since: 4w}
+    args: [-sum, -stat, attempts, count, run, 'started_at:week', 'outcome!=', 'started_at>={since}']
+  - name: review-wait
+    description: 병합된 검토 요청이 올린 뒤 기다린 시간
+    params: {since: 4w}
+    args: [-sum, -stat, review_h, count, run, 'settled_at:week', settled=merged, 'settled_at>={since}']
+  - name: waiting
+    description: 지금 기다리는 검토 요청
+    args: [list, run, '@waiting']
+  - name: stale
+    description: 3일 넘게 기다린 검토 요청
+    args: [list, run, '@stale']
+  - name: escalated
+    description: 이번 주에 사람에게 넘어간 실행
+    params: {since: 0w}
+    args: [list, run, outcome=escalated, 'started_at>={since}']
+  - name: lead-time
+    description: DORA 리드 타임 근사. 병합된 실행의 시작부터 병합 확인까지의 시간
+    params: {since: 4w}
+    args: [-sum, -stat, lead_h, count, run, 'settled_at:week', settled=merged, 'settled_at>={since}']
+  - name: rework
+    description: DORA 재작업률 근사. 병합된 실행 가운데 결함 일감(bug=1)의 비율
+    params: {since: 4w}
+    args: [-sum, -share, count, run, 'settled_at:week,bug', settled=merged, 'settled_at>={since}']
+  - name: causes
+    description: 원인이 적힌 닫힌 실행의 원인별 수
+    params: {since: 4w}
+    args: [-sum, count, run, cause, 'cause!=', 'started_at>={since}']
+  - name: reverts
+    description: 주마다 병합 뒤 되돌림이 확인된 실행 수
+    params: {since: 4w}
+    args: [-sum, count, run, 'reverted_at:week', 'reverted_at>={since}']
+  - name: revert-rate
+    description: DORA 변경 실패율 근사. 되돌림을 지켜본 병합 가운데 되돌린 비율을 병합한 주마다
+    params: {since: 4w}
+    args: [-sum, -ratio, 'reverted_at!=', count, run, 'merged_at:week', 'merge_sha!=', 'merged_at>={since}']
+  - name: used-pages
+    description: 문맥 페이지별로 구현 지시에 들어간 실행 수. 첫 칸이 llm-wiki --unused-norms의 입력
+    params: {since: 90d}
+    args: [-sum, count, context, page, dropped=0, 'started_at>={since}']
+  - name: replay-cases
+    description: factory replay 사례의 후보. 병합된 실행 가운데 base_sha가 있는 것. merged_head=same은 올린 그대로 병합된 것, changed는 사람이 고친 뒤 병합된 것
+    params: {since: 90d}
+    args: [list, run, settled=merged, 'base_sha!=', 'settled_at>={since}']
+# 액션. ontology act <이름>은 when에 맞는 객체마다 command의 {이름}을 그 값으로 채운 줄을 찍기만 한다. 실행은 사람이 한다.
+actions:
+  - name: retry-usage-limit
+    description: 에이전트 사용량 한도로 멈춘 실행의 일감을 다시 돌리는 명령. 그 일감의 가장 최근 실행일 때만. 한도가 풀린 뒤 그 프로젝트 폴더에서
+    on: run
+    when: [outcome=interrupted, cause=usage_limit]  # 팩토리는 사용량 한도로 멈춘 실행을 interrupted로 닫는다
+    latest_per: task_id                            # 같은 일감이 다시 돌았으면 옛 실행은 내지 않는다
+    command: factory run {task_id}

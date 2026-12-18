@@ -1,0 +1,31 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "T-1",
+    "properties": {
+      "title": "CI 캐시 키 변경"
+    },
+    "links": [
+      {
+        "link": "task",
+        "out": false,
+        "type": "check",
+        "keys": [
+          "점검-로그인"
+        ]
+      },
+      {
+        "link": "task",
+        "out": false,
+        "type": "run",
+        "keys": [
+          "6",
+          "9",
+          "18"
+        ]
+      }
+    ]
+  }
+]
+--- stderr

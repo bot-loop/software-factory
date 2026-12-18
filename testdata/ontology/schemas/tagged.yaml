@@ -1,0 +1,2 @@
+objects:
+  a: {table: !!str runs, key: id, properties: [outcome]}

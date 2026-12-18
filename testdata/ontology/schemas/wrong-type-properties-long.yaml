@@ -1,0 +1,2 @@
+objects:
+  a: {table: runs, key: id, properties: 이것은 아주 긴 글자입니다 하하}

@@ -1,0 +1,5 @@
+objects:
+  a: {table: runs, key: id, properties: [outcome]}
+---
+objects:
+  zzz: {table: nope, key: id}

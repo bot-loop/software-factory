@@ -1,0 +1,24 @@
+exit: 0
+--- stdout
+project,key,task_id,outcome,attempts,url,detail,bug,settled,settled_at,reminded_at,cost_micros,pushed_sha,merged_head,cause,base_sha,ci_sha,merge_sha,merged_at,reverted_at,started_at,ended_at
+alpha,1,T-12,published,1,https://example.test/alpha/pull/1,,0,,,2026-11-14T20:16:44+09:00,3120696,3681b731815d8942248ecedb4fb7e455ca1c19ce,,,,0d036236787bf6961bc95244897fcd019ae0ab5b,,,,2026-11-11T19:46:43+09:00,2026-11-11T20:16:44+09:00
+alpha,13,T-3,published,4,https://example.test/alpha/pull/13,,1,,,2026-11-13T14:43:12+09:00,118324,fe455fb81beb959665ae1d143558d1efc6936dcd,,,00c56f1ce5ccc3f0fef3eed505cf0ae9b8ff5f47,,,,,2026-11-10T14:38:11+09:00,2026-11-10T14:43:12+09:00
+alpha,15,T-8,published,1,https://example.test/alpha/pull/15,,0,,,,3899229,2fc42cc4d38fb766684fb1f14dbe32f5cd892c2c,,,dd1cdc3b394006a13762aa792b34800836023e7e,,,,,2026-11-06T18:54:50+09:00,2026-11-06T18:59:50+09:00
+alpha,16,T-6,published,4,https://example.test/alpha/pull/16,,0,,,2026-11-20T15:34:47+09:00,1814137,b14bbe04080521c2ae179286fa0605242c20500f,,,f281bf3912f45fd48766188d749aea6eb739ec51,,,,,2026-11-17T15:04:46+09:00,2026-11-17T15:34:47+09:00
+alpha,24,T-12,published,4,https://example.test/alpha/pull/24,,0,,,,0,b8114935cd81f9d13a834ede972ea5f24938aac2,,,939fb1aac1508437eb40d011f0565d5ece7c09ef,,,,,2026-11-25T00:41:36+09:00,2026-11-25T00:43:37+09:00
+alpha,903,T-92,published,1,https://example.test/alpha/pull/903,,0,,,,0,,,,,,,,,2026-11-30T10:00:00+09:00,2026-11-30T10:30:00+09:00
+alpha,904,T-92,published,2,https://example.test/alpha/pull/904,,1,,,2026-12-05T09:00:00+09:00,0,,,,,,,,,2026-12-02T10:00:00+09:00,2026-12-02T10:40:00+09:00
+alpha,909,T-95,published,1,https://example.test/alpha/pull/909,,0,,,,0,,,,,,,,,2026-03-08T15:30:00+09:00,2026-03-08T16:00:00+09:00
+alpha,911,T-95,published,1,https://example.test/alpha/pull/911,,0,,,,0,,,,,,,,,2026-11-01T14:30:00+09:00,2026-11-01T15:00:00+09:00
+alpha,921,T-80,published,1,https://example.test/alpha/pull/921,,0,,,,0,,,,,,,,,2026-12-04T10:00:00+09:00,2026-12-04T10:50:00+09:00
+alpha,935,T-75,published,2,https://example.test/alpha/pull/935,이모지 😀 와 결합 문자 é,0,,,,1.5,,,,,,,,,2026-12-01T16:00:00+09:00,2026-12-01T16:30:00+09:00
+alpha,936,T-76,published,1,https://example.test/alpha/pull/936,ABC,0,,,,1.234567895e+08,,,,,,,,,2026-12-01T17:00:00+09:00,2026-12-01T17:30:00+09:00
+alpha,943,T-60,published,4,https://example.test/alpha/pull/944,,0,,,,0,,,,,,,,,2026-11-13T10:00:00+09:00,2026-11-13T10:30:00+09:00
+alpha,944,T-60,published,5,https://example.test/alpha/pull/944,,0,,,,0,,,,,,,,,2026-11-14T10:00:00+09:00,2026-11-14T10:30:00+09:00
+beta,1,T-6,published,1,https://example.test/beta/pull/1,,0,,,2026-10-17T23:50:40+09:00,597592,228f8a1827a2d48124ea63f95a07e8899d4535f7,,,515a6fde4f426ff2d5423defa2ce53831def351d,,,,,2026-10-14T22:20:39+09:00,2026-10-14T23:50:40+09:00
+beta,3,T-2,published,1,https://example.test/beta/pull/3,,1,,,,3183320,da8f6553b3ee072b6ba8e0789ce7f72831b0c022,,,b89b6e55df5d36dabe1cec446b724e6587240ab2,,,,,2026-10-12T12:58:49+09:00,2026-10-12T13:03:50+09:00
+beta,5,T-2,published,1,https://example.test/beta/pull/5,,0,,,,1223786,64b892b68703404085b1f44bf1a43095a3305ca1,,,,,,,,2026-11-20T17:10:26+09:00,2026-11-20T18:10:26+09:00
+beta,6,T-5,published,2,https://example.test/beta/pull/6,,1,,,2026-10-21T00:23:52+09:00,3790534,c47063a2af54734cff50628dcf21001a55297a0b,,,3da4417b4483314cbdd7027a823bb4abef0ac7aa,,,,,2026-10-18T00:21:51+09:00,2026-10-18T00:23:52+09:00
+beta,801,B-1,published,1,https://example.test/beta/pull/801,,0,,,,0,,,,,,,,,2026-12-01T09:00:00+09:00,2026-12-01T09:40:00+09:00
+gamma,3,T-4,published,1,https://example.test/gamma/pull/3,,0,,,2026-12-04T14:56:17+09:00,2032363,3bd7210be6aa64df96453692ce114236788504df,,,a1b9fe5d9bf57b520c6f45caca81ea52b2535ba5,,,,,2026-12-01T14:51:17+09:00,2026-12-01T14:56:17+09:00
+--- stderr

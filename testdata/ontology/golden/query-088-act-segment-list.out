@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+open-ones	run	열린 검토 요청	@open	show {id} {outcome}
+second	run	둘째	cause=no_change	echo {id} {cause}
+--- stderr

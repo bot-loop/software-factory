@@ -1,0 +1,14 @@
+# 옛 구현(Go)과 일부러 다르게 나오는 사례. 이름<TAB>이유
+args-061-version-s	version 문자열은 Go 빌드 정보(vcs 시각과 커밋 12자리, v0.0.0-<시각>-<커밋>)에서 나오고 Rust는 크레이트 판(v0.1.0)을 쓴다. 판이 다른 것이 정상이며 json_contract=1과 나머지 모양은 같다(tests/parity.rs의 version_has_the_go_shape가 모양을 본다)
+args-062-version-json-s	version 문자열은 Go 빌드 정보(vcs 시각과 커밋 12자리, v0.0.0-<시각>-<커밋>)에서 나오고 Rust는 크레이트 판(v0.1.0)을 쓴다. 판이 다른 것이 정상이며 json_contract=1과 나머지 모양은 같다(tests/parity.rs의 version_has_the_go_shape가 모양을 본다)
+args-063-version-json-false	version 문자열은 Go 빌드 정보(vcs 시각과 커밋 12자리, v0.0.0-<시각>-<커밋>)에서 나오고 Rust는 크레이트 판(v0.1.0)을 쓴다. 판이 다른 것이 정상이며 json_contract=1과 나머지 모양은 같다(tests/parity.rs의 version_has_the_go_shape가 모양을 본다)
+readme-002-json-version	version 문자열은 Go 빌드 정보(vcs 시각과 커밋 12자리, v0.0.0-<시각>-<커밋>)에서 나오고 Rust는 크레이트 판(v0.1.0)을 쓴다. 판이 다른 것이 정상이며 json_contract=1과 나머지 모양은 같다(tests/parity.rs의 version_has_the_go_shape가 모양을 본다)
+readme-070-version	version 문자열은 Go 빌드 정보(vcs 시각과 커밋 12자리, v0.0.0-<시각>-<커밋>)에서 나오고 Rust는 크레이트 판(v0.1.0)을 쓴다. 판이 다른 것이 정상이며 json_contract=1과 나머지 모양은 같다(tests/parity.rs의 version_has_the_go_shape가 모양을 본다)
+schema-092-bad-syntax-anchor	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-093-bad-syntax-bracket	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-094-bad-syntax-colon	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-096-bad-syntax-indent	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-097-bad-syntax-quote	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-098-bad-syntax-seq	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-099-bad-syntax-tab	YAML 문법 오류의 문구와 줄 번호는 파서가 달라 다르다. Go(yaml.v3)는 libyaml 이식판이고 Rust는 saphyr-parser다. 오류인 점과 종료 코드 1, 'yaml:' 머리는 같다
+schema-201-schema-bad-with-version	version 문자열은 Go 빌드 정보(vcs 시각과 커밋 12자리, v0.0.0-<시각>-<커밋>)에서 나오고 Rust는 크레이트 판(v0.1.0)을 쓴다. 판이 다른 것이 정상이며 json_contract=1과 나머지 모양은 같다(tests/parity.rs의 version_has_the_go_shape가 모양을 본다)

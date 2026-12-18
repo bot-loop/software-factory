@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+a	runs.id	x
+  id: 접힌 줄
+  x: 첫 줄
+--- stderr

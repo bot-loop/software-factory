@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: durations의 "X-y"는 key, 속성, 파생 속성과 겹치지 않는 소문자, 숫자, _ 이름이어야 합니다

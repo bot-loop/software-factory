@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+context 1
+  run_id: 1
+  page: ops/deploy.md
+  dropped: 0
+  started_at: 2026-11-11T19:46:43+09:00
+  --> run run: 1
+--- stderr

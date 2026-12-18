@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 질의 a: params의 o를 args에서 쓰지 않습니다

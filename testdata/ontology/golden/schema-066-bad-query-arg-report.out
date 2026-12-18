@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 질의 a: args의 "report": report는 저장된 질의를 모두 돌리므로 질의의 인자에 넣지 않습니다

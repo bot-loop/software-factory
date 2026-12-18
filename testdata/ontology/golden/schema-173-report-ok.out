@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+run	runs.id	task_id, outcome, attempts, settled, settled_at, ended_at, started_at, cost_micros
+  @merged: settled=merged
+run.review_h = settled_at-ended_at:h
+--- stderr

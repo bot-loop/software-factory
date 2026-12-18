@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key	title
+T-15	로그인 화면 추가
+--- stderr

@@ -1,0 +1,8 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/bad-unknown-many.yaml: yaml: unmarshal errors:
+  line 5: field extra not found in type main.Object
+  line 6: field other not found in type main.Object
+  line 8: field via not found in type main.Link
+  line 9: field zzz not found in type main.Schema

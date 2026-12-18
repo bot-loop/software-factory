@@ -1,0 +1,28 @@
+exit: 0
+--- stdout
+started_at:month	outcome	count
+2026-07-01		0
+2026-07-01	escalated	0
+2026-07-01	interrupted	0
+2026-07-01	published	0
+2026-08-01		0
+2026-08-01	escalated	0
+2026-08-01	interrupted	0
+2026-08-01	published	0
+2026-09-01		0
+2026-09-01	escalated	0
+2026-09-01	interrupted	0
+2026-09-01	published	0
+2026-10-01		0
+2026-10-01	escalated	2
+2026-10-01	interrupted	2
+2026-10-01	published	15
+2026-11-01		0
+2026-11-01	escalated	7
+2026-11-01	interrupted	3
+2026-11-01	published	21
+2026-12-01		2
+2026-12-01	escalated	9
+2026-12-01	interrupted	10
+2026-12-01	published	9
+--- stderr

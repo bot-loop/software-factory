@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+project,outcome,count,min,median,max,total
+alpha,published,33,0,118324,123456789.5,157185978
+alpha,escalated,16,0,0,3887206,14692093
+alpha,interrupted,13,0,0,3042348,9486390
+alpha,,2,0,0,0,0
+beta,published,8,0,1104681.5,3790534,11970051
+beta,escalated,2,0,1124818,2249636,2249636
+beta,interrupted,2,0,0,0,0
+gamma,published,5,0,0,3667968,5700331
+gamma,escalated,1,195283,195283,195283,195283
+--- stderr

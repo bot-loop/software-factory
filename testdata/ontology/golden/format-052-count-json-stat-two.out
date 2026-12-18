@@ -1,0 +1,71 @@
+exit: 0
+--- stdout
+[
+  {
+    "values": [
+      "escalated",
+      ""
+    ],
+    "count": 16,
+    "min": 1,
+    "median": 1,
+    "max": 3,
+    "total": 23
+  },
+  {
+    "values": [
+      "published",
+      ""
+    ],
+    "count": 14,
+    "min": 1,
+    "median": 1.5,
+    "max": 5,
+    "total": 32
+  },
+  {
+    "values": [
+      "published",
+      "merged"
+    ],
+    "count": 14,
+    "min": 1,
+    "median": 1.5,
+    "max": 4,
+    "total": 27
+  },
+  {
+    "values": [
+      "interrupted",
+      ""
+    ],
+    "count": 13,
+    "min": 1,
+    "median": 1,
+    "max": 4,
+    "total": 19
+  },
+  {
+    "values": [
+      "published",
+      "closed"
+    ],
+    "count": 5,
+    "min": 1,
+    "median": 1,
+    "max": 4,
+    "total": 9
+  },
+  {
+    "values": [
+      "",
+      ""
+    ],
+    "count": 2,
+    "min": 0,
+    "median": 0.5,
+    "max": 1,
+    "total": 1
+  }
+]
+--- stderr

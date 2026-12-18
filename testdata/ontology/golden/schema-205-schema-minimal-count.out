@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+id	count
+--- stderr
+오류: alpha.db: 조건 "id<=3": <=는 시각 속성과 숫자 속성()에만 씁니다

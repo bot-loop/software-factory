@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+alpha	스키마와 저널이 맞습니다
+--- stderr

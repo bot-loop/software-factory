@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/bad-unknown-top.yaml: yaml: unmarshal errors:
+  line 3: field extras not found in type main.Schema

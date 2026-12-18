@@ -1,0 +1,4 @@
+objects:
+  run: {table: runs, key: id, properties: [task_id, outcome, cause, started_at], times: [started_at], segments: {open: [outcome=published]}}
+actions:
+  - {name: a, on: run, when: [outcome=x], command: x}

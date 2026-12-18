@@ -1,0 +1,46 @@
+exit: 0
+--- stdout
+check	checks.name	task_id, created_at
+context	context_pages.id	run_id, page, dropped, started_at
+  page: 문맥 폴더(memory.dir) 기준 상대 경로
+  dropped: 문맥 상한(memory.max_bytes) 때문에 지시에서 뺀 페이지면 1, 넣은 페이지면 0
+  started_at: 그 실행의 시작 시각(runs.started_at)
+run	runs.id	task_id, outcome, attempts, url, detail, bug, settled, settled_at, reminded_at, cost_micros, pushed_sha, merged_head, cause, base_sha, ci_sha, merge_sha, merged_at, reverted_at, started_at, ended_at
+  outcome: published(검토 요청을 올림), escalated(사람 확인이 필요해 멈춤), 빈 값(아직 도는 실행)
+  attempts: 그 실행의 시도 수
+  bug: 결함 일감이면 1, 아니면 0
+  settled: 검토 요청의 결말. merged(병합), closed(병합 없이 닫힘), 빈 값(결말 없음)
+  settled_at: poll이 결말을 확인한 때. 실제로 병합된 때보다 poll 주기만큼 늦을 수 있음
+  reminded_at: 검토를 기다린다고 알린 때. 알린 적 없으면 빈 값
+  cost_micros: 비용. 미국 달러 × 1,000,000의 정수이고 그 실행의 단계 비용 합. 적기 전의 행은 0
+  pushed_sha: 그 실행이 올린 커밋
+  merged_head: 마지막으로 올린 커밋 그대로 병합됐으면 same, 사람 커밋이 더해진 뒤 병합됐으면 changed, 모르면 빈 값
+  cause: 실행이 멈춘 원인 코드(verify_exhausted, base_broken, no_change 등 팩토리 core.Cause 상수). 올라간 실행과 적기 전의 행은 빈 값
+  base_sha: 작업 폴더를 만든 origin/<base> 커밋
+  ci_sha: CI 재작업 실행이면 그 check가 돈 head 커밋. 아니면 빈 값
+  merge_sha: 병합을 확인할 때 적은 PR의 merge commit. GitHub 창구에서 revert_watch_days를 켰을 때만 적힘
+  merged_at: PR이 병합된 때(GitHub PR의 merged_at). merge_sha와 함께 적힘. 모르면 빈 값
+  reverted_at: 병합 뒤 base에서 되돌림 커밋을 확인한 때. 없으면 빈 값
+  @stale: outcome=published settled_at= ended_at<3d
+  @waiting: outcome=published settled_at=
+step	steps.id	run_id, attempt, name, ok, detail, cost_micros, turns, model, prompt_sha, started_at, ended_at
+  attempt: 몇 번째 시도의 단계인지
+  ok: 통과했으면 1, 실패했으면 0
+  cost_micros: 비용. 미국 달러 × 1,000,000의 정수. 적기 전의 행은 0
+  turns: 에이전트가 쓴 턴 수. 적기 전의 행은 0
+  model: 에이전트 단계의 모델 이름(여럿이면 이름순으로 쉼표로 이음). 모르면 빈 값
+  prompt_sha: 에이전트 단계 지시 글의 SHA-256 16진수
+task	runs.task_id	title
+check --task--> task
+run --task--> task
+step --run--> run
+context --run--> run
+run.steps = count(step)
+run.failed_steps = count(step) where ok=0
+run.verify_tries = max(step.attempt) where name=verify
+run.lead_h = settled_at-started_at:h
+run.review_h = settled_at-ended_at:h
+run.run_m = ended_at-started_at:m
+step.run_s = ended_at-started_at:s
+task.runs = count(run)
+--- stderr

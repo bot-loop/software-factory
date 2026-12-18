@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 a: numbers의 "started_at"는 properties에 있고 times에 없어야 합니다

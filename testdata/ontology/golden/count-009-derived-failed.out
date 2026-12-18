@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+failed_steps	count
+1	23
+0	22
+2	14
+3	3
+4	2
+--- stderr

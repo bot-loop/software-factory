@@ -1,0 +1,20 @@
+exit: 0
+--- stdout
+results	주마다 결과별 실행 수	-sum -wide count run started_at:week,outcome started_at>={since}
+merge-rate	결말이 난 검토 요청의 병합률	-sum -share count run settled_at:week,settled settled_at>={since}
+first-pass	첫 시도 검증 통과율	-sum -share count step started_at:week,ok name=verify attempt=1 started_at>={since}
+review-pass	리뷰 단계의 승인율. 낮아지면 구현이 나빠졌거나 리뷰어가 까다로워진 것이고 이 수로는 가르지 못함	-sum -share count step started_at:week,ok name=review started_at>={since}
+review-miss	리뷰가 놓친 것의 근사. 병합된 실행 가운데 사람 커밋이 더해진 뒤 병합된 것(merged_head=changed)의 비율	-sum -share count run settled_at:week,merged_head settled=merged merged_head!= settled_at>={since}
+attempts	실행당 시도 수의 중앙값과 최대	-sum -stat attempts count run started_at:week outcome!= started_at>={since}
+review-wait	병합된 검토 요청이 올린 뒤 기다린 시간	-sum -stat review_h count run settled_at:week settled=merged settled_at>={since}
+waiting	지금 기다리는 검토 요청	list run @waiting
+stale	3일 넘게 기다린 검토 요청	list run @stale
+escalated	이번 주에 사람에게 넘어간 실행	list run outcome=escalated started_at>={since}
+lead-time	DORA 리드 타임 근사. 병합된 실행의 시작부터 병합 확인까지의 시간	-sum -stat lead_h count run settled_at:week settled=merged settled_at>={since}
+rework	DORA 재작업률 근사. 병합된 실행 가운데 결함 일감(bug=1)의 비율	-sum -share count run settled_at:week,bug settled=merged settled_at>={since}
+causes	원인이 적힌 닫힌 실행의 원인별 수	-sum count run cause cause!= started_at>={since}
+reverts	주마다 병합 뒤 되돌림이 확인된 실행 수	-sum count run reverted_at:week reverted_at>={since}
+revert-rate	DORA 변경 실패율 근사. 되돌림을 지켜본 병합 가운데 되돌린 비율을 병합한 주마다	-sum -ratio reverted_at!= count run merged_at:week merge_sha!= merged_at>={since}
+used-pages	문맥 페이지별로 구현 지시에 들어간 실행 수. 첫 칸이 llm-wiki --unused-norms의 입력	-sum count context page dropped=0 started_at>={since}
+replay-cases	factory replay 사례의 후보. 병합된 실행 가운데 base_sha가 있는 것. merged_head=same은 올린 그대로 병합된 것, changed는 사람이 고친 뒤 병합된 것	list run settled=merged base_sha!= settled_at>={since}
+--- stderr

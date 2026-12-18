@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+settled	count	min	median	max	total
+merged	14	0	0.4	2.1	12.2
+closed	5	0.1	1	2.4	4.7
+--- stderr

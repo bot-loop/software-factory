@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+cause	count
+usage_limit	15
+verify_exhausted	10
+no_change	5
+base_broken	3
+--- stderr

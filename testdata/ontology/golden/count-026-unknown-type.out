@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+outcome	count
+--- stderr
+오류: alpha.db: 객체 종류 "nope"를 모릅니다 (check, context, run, step, task)

@@ -1,0 +1,50 @@
+exit: 0
+--- stdout
+project	key	outcome	started_at	attempts	settled	bug
+alpha	1	published	2026-11-11T19:46:43+09:00	1		0
+alpha	2	published	2026-11-04T04:29:19+09:00	4	merged	0
+alpha	4	published	2026-11-30T21:30:21+09:00	4	closed	0
+alpha	5	published	2026-10-26T22:11:58+09:00	1	merged	0
+alpha	6	published	2026-10-11T03:21:42+09:00	1	merged	0
+alpha	7	published	2026-11-11T03:32:14+09:00	1	closed	1
+alpha	8	published	2026-10-09T06:14:52+09:00	1	closed	0
+alpha	9	published	2026-10-14T15:25:59+09:00	2	merged	0
+alpha	11	published	2026-10-17T10:23:02+09:00	2	closed	0
+alpha	12	published	2026-12-07T15:23:46+09:00	1	merged	0
+alpha	13	published	2026-11-10T14:38:11+09:00	4		1
+alpha	14	published	2026-11-14T16:25:54+09:00	2	merged	0
+alpha	15	published	2026-11-06T18:54:50+09:00	1		0
+alpha	16	published	2026-11-17T15:04:46+09:00	4		0
+alpha	17	published	2026-10-30T06:17:59+09:00	2	merged	0
+alpha	18	published	2026-11-05T17:12:35+09:00	4	merged	0
+alpha	23	published	2026-10-24T20:41:26+09:00	1	merged	1
+alpha	24	published	2026-11-25T00:41:36+09:00	4		0
+alpha	26	published	2026-11-19T07:01:20+09:00	1	merged	0
+alpha	28	published	2026-11-20T05:01:20+09:00	4	merged	1
+alpha	29	published	2026-10-08T12:43:01+09:00	1	merged	1
+alpha	903	published	2026-11-30T10:00:00+09:00	1		0
+alpha	904	published	2026-12-02T10:00:00+09:00	2		1
+alpha	905	published	2026-10-31T23:59:00+09:00	1	merged	0
+alpha	907	published	2026-10-31T23:59:59+09:00	1	closed	0
+alpha	908	published	2026-11-30T23:59:59+09:00	2	merged	0
+alpha	909	published	2026-03-08T15:30:00+09:00	1		0
+alpha	911	published	2026-11-01T14:30:00+09:00	1		0
+alpha	921	published	2026-12-04T10:00:00+09:00	1		0
+alpha	935	published	2026-12-01T16:00:00+09:00	2		0
+alpha	936	published	2026-12-01T17:00:00+09:00	1		0
+alpha	943	published	2026-11-13T10:00:00+09:00	4		0
+alpha	944	published	2026-11-14T10:00:00+09:00	5		0
+beta	1	published	2026-10-14T22:20:39+09:00	1		0
+beta	2	published	2026-12-02T05:34:14+09:00	4	closed	0
+beta	3	published	2026-10-12T12:58:49+09:00	1		1
+beta	5	published	2026-11-20T17:10:26+09:00	1		0
+beta	6	published	2026-10-18T00:21:51+09:00	2		1
+beta	7	published	2026-10-23T06:25:08+09:00	1	merged	0
+beta	9	published	2026-11-19T13:47:09+09:00	3	merged	1
+beta	801	published	2026-12-01T09:00:00+09:00	1		0
+gamma	2	published	2026-12-02T01:42:53+09:00	1	merged	0
+gamma	3	published	2026-12-01T14:51:17+09:00	1		0
+gamma	4	published	2026-10-15T02:28:19+09:00	2	merged	1
+gamma	701	published	2026-11-02T09:00:00+09:00	1	merged	0
+gamma	702	published	2026-11-30T09:00:00+09:00	3	closed	0
+--- stderr

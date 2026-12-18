@@ -1,0 +1,11 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "T-60",
+    "properties": {
+      "title": "여러 번"
+    }
+  }
+]
+--- stderr

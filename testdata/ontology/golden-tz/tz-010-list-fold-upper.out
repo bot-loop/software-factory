@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+905	T-93	published	1	https://example.test/alpha/pull/905		0	merged	2026-11-01T19:00:00-05:00		0		same				a17a5326f2e39180944411e24041543fbc693e23	2026-11-01T18:50:00-05:00		2026-10-31T10:59:00-04:00	2026-10-31T11:05:00-04:00
+906	T-93	escalated	3		월요일 새벽이 아니라 일요일 0시	0				0			verify_exhausted						2026-10-31T11:00:00-04:00	2026-10-31T11:20:00-04:00
+907	T-94	published	1	https://example.test/alpha/pull/907		0	closed	2026-11-02T20:00:00-05:00		0									2026-10-31T10:59:59-04:00	2026-10-31T11:30:00-04:00
+--- stderr

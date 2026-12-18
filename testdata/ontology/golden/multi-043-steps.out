@@ -1,0 +1,20 @@
+exit: 0
+--- stdout
+project	name	ok	count
+alpha	agent	1	97
+alpha	verify	1	60
+alpha	review	1	45
+alpha	verify	0	41
+alpha	review	0	23
+alpha	agent	0	4
+beta	agent	1	20
+beta	verify	1	13
+beta	review	1	8
+beta	verify	0	7
+beta	review	0	3
+gamma	agent	1	11
+gamma	review	1	7
+gamma	verify	1	6
+gamma	verify	0	5
+gamma	review	0	2
+--- stderr

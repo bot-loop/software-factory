@@ -1,0 +1,31 @@
+objects:
+  run:
+    table: runs
+    key: id
+    properties: [task_id, outcome, attempts, settled, settled_at, ended_at, started_at, cost_micros]
+    times: [settled_at, ended_at, started_at]
+    numbers: [attempts, cost_micros]
+    durations:
+      review_h: settled_at-ended_at:h
+    segments:
+      merged: [settled=merged]
+queries:
+  - name: weekly
+    description: 주마다 결과별 실행 수
+    params: {since: '2026-11-01', until: '2026-12-14'}
+    args: [-sum, -wide, count, run, 'started_at:week,outcome', 'started_at>={since}', 'started_at<{until}']
+  - name: shares
+    description: 주마다 결말 비율
+    params: {since: '2026-11-01', until: '2026-12-14'}
+    args: [-sum, -share, count, run, 'settled_at:week,settled', 'settled_at>={since}', 'settled_at<{until}']
+  - name: waits
+    description: 병합된 검토 요청이 기다린 시간
+    params: {since: '2026-11-01', until: '2026-12-14'}
+    args: [-sum, -stat, review_h, count, run, 'settled_at:week', settled=merged, 'settled_at>={since}', 'settled_at<{until}']
+  - name: escalated
+    description: 사람에게 넘어간 실행
+    params: {since: '2026-12-01'}
+    args: [list, run, outcome=escalated, 'started_at>={since}']
+  - name: per-project
+    description: 프로젝트별 결과
+    args: [count, run, outcome]

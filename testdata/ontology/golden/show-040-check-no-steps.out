@@ -1,0 +1,7 @@
+exit: 1
+--- stdout
+--- stderr
+오류: broken/no-steps.db: 객체 run: 파생 속성 steps: SQL logic error: no such table: steps (1)
+객체 run: 파생 속성 failed_steps: SQL logic error: no such table: steps (1)
+객체 run: 파생 속성 verify_tries: SQL logic error: no such table: steps (1)
+객체 step: SQL logic error: no such table: steps (1)

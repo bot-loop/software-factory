@@ -1,0 +1,16 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+3	T-3	escalated	1		기준 브랜치가 깨져 있음	0				3094641			verify_exhausted	9f7e06bdc975c2372b1483820d1b6650697f6818					2026-12-07T16:16:13+09:00	2026-12-07T17:46:14+09:00
+12	T-15	published	1	https://example.test/alpha/pull/12		0	merged	2026-12-07T21:26:31+09:00		746216	cfe1d8b009f857163d85b17798cb3dc74293295e	changed		ceabd6fa0b624b1d049ebbf98f8a3d355090cdd0		3a54bcc0015336a78ce7444c2a993b84bbd98d81	2026-12-07T21:16:31+09:00		2026-12-07T15:23:46+09:00	2026-12-07T15:25:47+09:00
+901	T-90		0			0				0									2026-12-09T17:00:00+09:00	
+902	T-91		1			0				0									2026-12-08T10:00:00+09:00	
+922	T-81	interrupted	1			0				0			usage_limit						2026-12-05T10:00:00+09:00	2026-12-05T10:05:00+09:00
+923	T 82	interrupted	1			0				0			usage_limit						2026-12-06T10:00:00+09:00	2026-12-06T10:05:00+09:00
+924	T'83	interrupted	1			0				0			usage_limit						2026-12-06T11:00:00+09:00	2026-12-06T11:05:00+09:00
+925	-opt	interrupted	1			0				0			usage_limit						2026-12-06T12:00:00+09:00	2026-12-06T12:05:00+09:00
+926	T 84	interrupted	1			0				0			usage_limit						2026-12-06T13:00:00+09:00	2026-12-06T13:05:00+09:00
+927	T-85	interrupted	1		첫 줄 둘째 줄	0				0			usage_limit						2026-12-06T14:00:00+09:00	2026-12-06T14:05:00+09:00
+928	T-10	interrupted	1			0				0			usage_limit						2026-12-07T09:00:00+09:00	2026-12-07T09:05:00+09:00
+929	T-2	interrupted	1			0				0			usage_limit						2026-12-07T09:10:00+09:00	2026-12-07T09:15:00+09:00
+--- stderr

@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+check no-task
+  task_id: 
+  created_at: 
+  --> task task: 
+--- stderr

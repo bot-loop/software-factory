@@ -1,0 +1,21 @@
+exit: 0
+--- stdout
+[
+  {
+    "value": "usage_limit",
+    "count": 15
+  },
+  {
+    "value": "verify_exhausted",
+    "count": 10
+  },
+  {
+    "value": "no_change",
+    "count": 5
+  },
+  {
+    "value": "base_broken",
+    "count": 3
+  }
+]
+--- stderr

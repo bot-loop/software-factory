@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+check 점검-로그인
+  task_id: T-1
+  created_at: 2026-11-02T09:00:00+09:00
+  --> task task: T-1
+--- stderr

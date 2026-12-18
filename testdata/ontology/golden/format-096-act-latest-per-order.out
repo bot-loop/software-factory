@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key	command
+928	factory run T-10
+--- stderr

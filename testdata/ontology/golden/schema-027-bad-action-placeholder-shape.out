@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 액션 a: command의 {Task}: 자리표시자는 run의 key나 속성(id, task_id, outcome, cause, started_at)입니다

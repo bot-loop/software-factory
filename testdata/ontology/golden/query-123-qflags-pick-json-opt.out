@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+-json	count
+--- stderr
+오류: projects/alpha/.factory/journal.db: run에 열 "-json"가 없습니다 (id, outcome, started_at, attempts, settled, bug)

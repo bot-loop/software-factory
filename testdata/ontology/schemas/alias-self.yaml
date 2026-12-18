@@ -1,0 +1,2 @@
+objects:
+  run: &r {table: runs, key: id, properties: [*r]}

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: broken/garbage.db: broken/garbage.db: file is not a database (26)

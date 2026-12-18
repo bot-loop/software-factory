@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+13	T-3	published	4	https://example.test/alpha/pull/13		1			2026-11-13T14:43:12+09:00	118324	fe455fb81beb959665ae1d143558d1efc6936dcd			00c56f1ce5ccc3f0fef3eed505cf0ae9b8ff5f47					2026-11-10T14:38:11+09:00	2026-11-10T14:43:12+09:00
+904	T-92	published	2	https://example.test/alpha/pull/904		1			2026-12-05T09:00:00+09:00	0									2026-12-02T10:00:00+09:00	2026-12-02T10:40:00+09:00
+--- stderr

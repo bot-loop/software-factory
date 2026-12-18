@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: 파생 속성 n: agg "avg"를 모릅니다 (count, sum, min, max)

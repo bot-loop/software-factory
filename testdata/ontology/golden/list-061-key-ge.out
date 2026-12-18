@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+key	task_id	outcome	attempts	url	detail	bug	settled	settled_at	reminded_at	cost_micros	pushed_sha	merged_head	cause	base_sha	ci_sha	merge_sha	merged_at	reverted_at	started_at	ended_at
+--- stderr
+오류: alpha.db: 조건 "id>=5": >=는 시각 속성과 숫자 속성(settled_at, reminded_at, merged_at, reverted_at, started_at, ended_at, attempts, cost_micros)에만 씁니다

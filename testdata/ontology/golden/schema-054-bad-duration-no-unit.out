@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: durations의 x: "ended_at-started_at": 단위를 :s, :m, :h, :d 가운데 하나로 적습니다

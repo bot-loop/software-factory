@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+settled	count
+	56
+merged	19
+closed	7
+--- stderr

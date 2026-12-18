@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+run	runs.id	outcome, started_at
+--- stderr

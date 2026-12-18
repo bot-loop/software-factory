@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+key,title
+T-71,'=SUM(A1)
+--- stderr

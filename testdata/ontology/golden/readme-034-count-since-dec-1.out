@@ -1,0 +1,11 @@
+exit: 0
+--- stdout
+project	outcome	count
+alpha	escalated	9
+alpha	interrupted	9
+alpha	published	5
+alpha		2
+beta	published	2
+beta	interrupted	1
+gamma	published	2
+--- stderr

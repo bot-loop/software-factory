@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+# weekly: 주마다 결과별 실행 수
+--- stderr
+오류: 질의 weekly: projects-broken/zjunk/.factory/journal.db: projects-broken/zjunk/.factory/journal.db: file is not a database (26)

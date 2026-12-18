@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+outcome	count	min	median	max	total
+published	33	0	118324	123456789.5	157185978
+escalated	16	0	0	3887206	14692093
+interrupted	13	0	0	3042348	9486390
+	2	0	0	0	0
+--- stderr

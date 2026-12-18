@@ -1,0 +1,28 @@
+exit: 0
+--- stdout
+run 930
+  task_id: T-70
+  outcome: escalated
+  attempts: 1
+  url: https://example.test/a,b?x="q"
+  detail: 탭	과 줄바꿈
+그리고  공백   여럿
+  bug: 0
+  settled: 
+  settled_at: 
+  reminded_at: 
+  cost_micros: 0
+  pushed_sha: 
+  merged_head: 
+  cause: verify_exhausted
+  base_sha: 
+  ci_sha: 
+  merge_sha: 
+  merged_at: 
+  reverted_at: 
+  started_at: 2026-12-01T11:00:00+09:00
+  ended_at: 2026-12-01T11:30:00+09:00
+  --> task task: T-70
+  <-- run step: 217, 218, 219
+  <-- run context: 128, 129, 130
+--- stderr

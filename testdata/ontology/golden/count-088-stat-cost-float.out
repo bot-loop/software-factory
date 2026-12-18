@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+task_id	count	min	median	max	total
+T-75	1	1.5	1.5	1.5	1.5
+--- stderr

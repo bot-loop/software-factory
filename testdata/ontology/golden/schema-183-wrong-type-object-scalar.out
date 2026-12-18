@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+--- stderr
+오류: schemas/wrong-type-object-scalar.yaml: yaml: unmarshal errors:
+  line 2: cannot unmarshal !!str `runs` into main.Object

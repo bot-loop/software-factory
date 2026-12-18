@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+run	runs.id	outcome
+step	steps.id	outcome
+--- stderr

@@ -1,0 +1,4 @@
+objects:
+  a: {table: runs, key: id}
+links:
+  - {name: X-1, from: a, column: id, to: a}

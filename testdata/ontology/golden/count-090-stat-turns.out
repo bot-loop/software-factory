@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+name	count	min	median	max	total
+agent	101	3	24	39	2245
+verify	101	0	0	0	0
+review	68	3	18.5	39	1355
+--- stderr

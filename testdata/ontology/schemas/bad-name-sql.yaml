@@ -1,0 +1,2 @@
+objects:
+  a: {table: "runs; DROP TABLE runs", key: id}

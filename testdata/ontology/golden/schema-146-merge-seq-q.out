@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+qa	첫째	list run outcome={x}
+qb	둘째	count run outcome
+m1	첫째	list run outcome={x}
+--- stderr

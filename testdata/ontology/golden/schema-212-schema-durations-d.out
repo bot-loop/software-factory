@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+outcome	count	min	median	max	total
+published	33	0	0	0.1	0.9
+escalated	16	0	0	0.1	0.5
+interrupted	13	0	0	0.1	0.3
+	2				
+--- stderr

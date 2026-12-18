@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+project	key	outcome	started_at	attempts	settled	bug
+alpha	901		2026-12-09T17:00:00+09:00	0		0
+alpha	902		2026-12-08T10:00:00+09:00	1		0
+--- stderr

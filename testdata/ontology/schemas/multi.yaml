@@ -1,0 +1,2 @@
+objects:
+  multi: {table: multi, key: id, properties: [grp, v, at], times: [at], numbers: [v]}

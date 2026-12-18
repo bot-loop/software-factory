@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"schemas/bad-unknown-many.yaml: yaml: unmarshal errors:\n  line 5: field extra not found in type main.Object\n  line 6: field other not found in type main.Object\n  line 8: field via not found in type main.Link\n  line 9: field zzz not found in type main.Schema"}

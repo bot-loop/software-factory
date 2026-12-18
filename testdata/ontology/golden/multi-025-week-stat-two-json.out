@@ -1,0 +1,1193 @@
+exit: 0
+--- stdout
+[
+  {
+    "project": "alpha",
+    "values": [
+      "2026-09-28",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-09-28",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-09-28",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-09-28",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-05",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-05",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-05",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-05",
+      "published"
+    ],
+    "count": 3,
+    "min": 1809787,
+    "median": 2234546,
+    "max": 3943243,
+    "total": 7987576
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-12",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-12",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-12",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-12",
+      "published"
+    ],
+    "count": 2,
+    "min": 0,
+    "median": 1454897,
+    "max": 2909794,
+    "total": 2909794
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-19",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-19",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 2576941,
+    "median": 2576941,
+    "max": 2576941,
+    "total": 2576941
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-19",
+      "interrupted"
+    ],
+    "count": 1,
+    "min": 2372050,
+    "median": 2372050,
+    "max": 2372050,
+    "total": 2372050
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-19",
+      "published"
+    ],
+    "count": 1,
+    "min": 3695678,
+    "median": 3695678,
+    "max": 3695678,
+    "total": 3695678
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-26",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-26",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-26",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-10-26",
+      "published"
+    ],
+    "count": 5,
+    "min": 0,
+    "median": 0,
+    "max": 3291396,
+    "total": 5048879
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-02",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-02",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 2842794,
+    "median": 2842794,
+    "max": 2842794,
+    "total": 2842794
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-02",
+      "interrupted"
+    ],
+    "count": 1,
+    "min": 1724910,
+    "median": 1724910,
+    "max": 1724910,
+    "total": 1724910
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-02",
+      "published"
+    ],
+    "count": 3,
+    "min": 573504,
+    "median": 1203545,
+    "max": 3899229,
+    "total": 5676278
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-09",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-09",
+      "escalated"
+    ],
+    "count": 3,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-09",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-09",
+      "published"
+    ],
+    "count": 6,
+    "min": 0,
+    "median": 59162,
+    "max": 3120696,
+    "total": 5053107
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-16",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-16",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-16",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-16",
+      "published"
+    ],
+    "count": 3,
+    "min": 0,
+    "median": 93579,
+    "max": 1814137,
+    "total": 1907716
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-23",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-23",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-23",
+      "interrupted"
+    ],
+    "count": 2,
+    "min": 2347082,
+    "median": 2694715,
+    "max": 3042348,
+    "total": 5389430
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-23",
+      "published"
+    ],
+    "count": 1,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-30",
+      ""
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-30",
+      "escalated"
+    ],
+    "count": 8,
+    "min": 0,
+    "median": 0,
+    "max": 3887206,
+    "total": 6177717
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-30",
+      "interrupted"
+    ],
+    "count": 7,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-11-30",
+      "published"
+    ],
+    "count": 7,
+    "min": 0,
+    "median": 0,
+    "max": 123456789.5,
+    "total": 124160734
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-12-07",
+      ""
+    ],
+    "count": 2,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-12-07",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 3094641,
+    "median": 3094641,
+    "max": 3094641,
+    "total": 3094641
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-12-07",
+      "interrupted"
+    ],
+    "count": 2,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "alpha",
+    "values": [
+      "2026-12-07",
+      "published"
+    ],
+    "count": 1,
+    "min": 746216,
+    "median": 746216,
+    "max": 746216,
+    "total": 746216
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-09-28",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-09-28",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-09-28",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-05",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-05",
+      "interrupted"
+    ],
+    "count": 1,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-05",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-12",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-12",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-12",
+      "published"
+    ],
+    "count": 3,
+    "min": 597592,
+    "median": 3183320,
+    "max": 3790534,
+    "total": 7571446
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-19",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-19",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-19",
+      "published"
+    ],
+    "count": 1,
+    "min": 985577,
+    "median": 985577,
+    "max": 985577,
+    "total": 985577
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-26",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-26",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-10-26",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-02",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 2249636,
+    "median": 2249636,
+    "max": 2249636,
+    "total": 2249636
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-02",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-02",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-09",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-09",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-09",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-16",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-16",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-16",
+      "published"
+    ],
+    "count": 2,
+    "min": 1223786,
+    "median": 1311420,
+    "max": 1399054,
+    "total": 2622840
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-23",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-23",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-23",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-30",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-30",
+      "interrupted"
+    ],
+    "count": 1,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-11-30",
+      "published"
+    ],
+    "count": 2,
+    "min": 0,
+    "median": 395094,
+    "max": 790188,
+    "total": 790188
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-12-07",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-12-07",
+      "interrupted"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "beta",
+    "values": [
+      "2026-12-07",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-09-28",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-09-28",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-05",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-05",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-12",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-12",
+      "published"
+    ],
+    "count": 1,
+    "min": 3667968,
+    "median": 3667968,
+    "max": 3667968,
+    "total": 3667968
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-19",
+      "escalated"
+    ],
+    "count": 1,
+    "min": 195283,
+    "median": 195283,
+    "max": 195283,
+    "total": 195283
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-19",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-26",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-10-26",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-02",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-02",
+      "published"
+    ],
+    "count": 1,
+    "min": 0,
+    "median": 0,
+    "max": 0,
+    "total": 0
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-09",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-09",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-16",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-16",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-23",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-23",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-30",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-11-30",
+      "published"
+    ],
+    "count": 3,
+    "min": 0,
+    "median": 0,
+    "max": 2032363,
+    "total": 2032363
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-12-07",
+      "escalated"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  },
+  {
+    "project": "gamma",
+    "values": [
+      "2026-12-07",
+      "published"
+    ],
+    "count": 0,
+    "min": null,
+    "median": null,
+    "max": null,
+    "total": null
+  }
+]
+--- stderr

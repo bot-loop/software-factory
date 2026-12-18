@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+bug	count
+0	16
+1	4
+--- stderr

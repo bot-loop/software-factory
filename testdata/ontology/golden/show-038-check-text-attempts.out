@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: broken/text-attempts.db: 객체 run: numbers의 attempts는 저널에서 "TEXT" 열입니다 (정수 열만 숫자로 견줍니다)

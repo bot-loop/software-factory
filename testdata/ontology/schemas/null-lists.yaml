@@ -1,0 +1,5 @@
+objects:
+  a: {table: runs, key: id, properties: , times: ~, derived: ~}
+links:
+queries: ~
+actions:

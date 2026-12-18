@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+title	count	min	median	max	total
+--- stderr
+오류: alpha.db: -stat은 숫자 속성()에만 씁니다. 두 시각의 차이는 settled_at-ended_at:h처럼 적습니다

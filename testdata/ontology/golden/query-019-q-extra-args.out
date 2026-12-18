@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 질의 waiting: "since=1"는 매개변수()의 이름=값이 아닙니다

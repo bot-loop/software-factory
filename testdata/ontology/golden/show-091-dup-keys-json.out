@@ -1,0 +1,29 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "1",
+    "properties": {
+      "at": "2026-05-29T05:28:20+09:00",
+      "grp": "b",
+      "v": "7"
+    }
+  },
+  {
+    "key": "2",
+    "properties": {
+      "at": "",
+      "grp": "a",
+      "v": "1"
+    }
+  },
+  {
+    "key": "3",
+    "properties": {
+      "at": "",
+      "grp": "",
+      "v": ""
+    }
+  }
+]
+--- stderr

@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+run	runs.id	outcome, ended_at
+  @done: outcome!= ended_at<3d
+--- stderr

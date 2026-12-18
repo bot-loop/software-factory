@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: durations의 x: "ended_at:s"를 읽을 수 없습니다 (시각 속성(started_at, ended_at) 둘을 -로 잇고 뒤에 :s, :m, :h, :d)

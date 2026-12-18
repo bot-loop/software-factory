@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+{"error":"invalid boolean value \"x\" for -fail: parse error"}

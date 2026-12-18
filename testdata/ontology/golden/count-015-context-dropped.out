@@ -1,0 +1,19 @@
+exit: 0
+--- stdout
+page	dropped	count
+ops/deploy.md	0	19
+norms/naming.md	0	17
+norms/review.md	0	16
+한글 페이지.md	0	16
+norms/commit.md	0	15
+domain/payment.md	0	12
+domain/auth.md	0	10
+domain/auth.md	1	9
+norms/testing.md	0	9
+norms/review.md	1	7
+norms/testing.md	1	6
+domain/payment.md	1	5
+한글 페이지.md	1	4
+norms/commit.md	1	3
+norms/naming.md	1	2
+--- stderr

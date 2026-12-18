@@ -1,0 +1,16 @@
+exit: 0
+--- stdout
+[
+  {
+    "name": "retry-usage-limit",
+    "description": "에이전트 사용량 한도로 멈춘 실행의 일감을 다시 돌리는 명령. 그 일감의 가장 최근 실행일 때만. 한도가 풀린 뒤 그 프로젝트 폴더에서",
+    "on": "run",
+    "when": [
+      "outcome=interrupted",
+      "cause=usage_limit"
+    ],
+    "command": "factory run {task_id}",
+    "latest_per": "task_id"
+  }
+]
+--- stderr

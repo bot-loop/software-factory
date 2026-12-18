@@ -1,0 +1,2 @@
+objects:
+  run: {table: runs, key: id, properties: [outcome, started_at, ended_at], times: [started_at, ended_at], durations: {x: ended_at-outcome:s}}

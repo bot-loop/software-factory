@@ -1,0 +1,8 @@
+exit: 0
+--- stdout
+outcome	count
+interrupted	10
+escalated	9
+published	9
+	2
+--- stderr

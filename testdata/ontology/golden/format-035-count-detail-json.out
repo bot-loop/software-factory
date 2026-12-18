@@ -1,0 +1,9 @@
+exit: 0
+--- stdout
+[
+  {
+    "value": "탭\t과 줄바꿈\n그리고  공백   여럿",
+    "count": 1
+  }
+]
+--- stderr

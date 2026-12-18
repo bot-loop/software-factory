@@ -1,0 +1,30 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "937",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "no_change",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "it's \"quoted\", with, commas",
+      "ended_at": "2026-12-01T18:30:00+09:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "escalated",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T18:00:00+09:00",
+      "task_id": "T-77",
+      "url": ""
+    }
+  }
+]
+--- stderr

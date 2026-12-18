@@ -1,0 +1,22 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "no-task",
+    "properties": {
+      "created_at": "",
+      "task_id": ""
+    },
+    "links": [
+      {
+        "link": "task",
+        "out": true,
+        "type": "task",
+        "keys": [
+          ""
+        ]
+      }
+    ]
+  }
+]
+--- stderr

@@ -1,0 +1,27 @@
+exit: 0
+--- stdout
+run 937
+  task_id: T-77
+  outcome: escalated
+  attempts: 1
+  url: 
+  detail: it's "quoted", with, commas
+  bug: 0
+  settled: 
+  settled_at: 
+  reminded_at: 
+  cost_micros: 0
+  pushed_sha: 
+  merged_head: 
+  cause: no_change
+  base_sha: 
+  ci_sha: 
+  merge_sha: 
+  merged_at: 
+  reverted_at: 
+  started_at: 2026-12-01T18:00:00+09:00
+  ended_at: 2026-12-01T18:30:00+09:00
+  --> task task: T-77
+  <-- run step: 237, 238
+  <-- run context: 138, 139, 140, 141
+--- stderr

@@ -1,0 +1,12 @@
+exit: 0
+--- stdout
+page	count
+ops/deploy.md	15
+norms/naming.md	14
+한글 페이지.md	13
+norms/commit.md	12
+norms/review.md	11
+domain/payment.md	10
+domain/auth.md	8
+norms/testing.md	8
+--- stderr

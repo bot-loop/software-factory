@@ -1,0 +1,56 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "3",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "9f7e06bdc975c2372b1483820d1b6650697f6818",
+      "bug": "0",
+      "cause": "verify_exhausted",
+      "ci_sha": "",
+      "cost_micros": "3094641",
+      "detail": "기준 브랜치가 깨져 있음",
+      "ended_at": "2026-12-07T17:46:14+09:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "escalated",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-07T16:16:13+09:00",
+      "task_id": "T-3",
+      "url": ""
+    },
+    "links": [
+      {
+        "link": "task",
+        "out": true,
+        "type": "task",
+        "keys": [
+          "T-3"
+        ]
+      },
+      {
+        "link": "run",
+        "out": false,
+        "type": "step",
+        "keys": [
+          "12",
+          "13",
+          "14"
+        ]
+      },
+      {
+        "link": "run",
+        "out": false,
+        "type": "context",
+        "keys": []
+      }
+    ]
+  }
+]
+--- stderr

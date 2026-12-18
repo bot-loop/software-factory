@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 종류 "nope"를 모릅니다 (check, context, run, step, task)

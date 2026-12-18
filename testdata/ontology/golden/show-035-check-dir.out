@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: broken/dir.db: broken/dir.db: disk I/O error (10)

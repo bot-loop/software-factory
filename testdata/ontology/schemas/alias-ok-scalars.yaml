@@ -1,0 +1,8 @@
+objects:
+  run:
+    table: &t runs
+    key: &k id
+    properties: [outcome]
+  other:
+    table: *t
+    key: *k

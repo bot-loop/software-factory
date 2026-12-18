@@ -1,0 +1,26 @@
+exit: 0
+--- stdout
+project	key	command
+alpha	5	show 5 published
+alpha	12	show 12 published
+alpha	14	show 14 published
+alpha	18	show 18 published
+alpha	24	show 24 published
+alpha	26	show 26 published
+alpha	29	show 29 published
+alpha	904	show 904 published
+alpha	908	show 908 published
+alpha	911	show 911 published
+alpha	921	show 921 published
+alpha	935	show 935 published
+alpha	936	show 936 published
+alpha	944	show 944 published
+beta	2	show 2 published
+beta	5	show 5 published
+beta	9	show 9 published
+beta	801	show 801 published
+gamma	3	show 3 published
+gamma	4	show 4 published
+gamma	701	show 701 published
+gamma	702	show 702 published
+--- stderr

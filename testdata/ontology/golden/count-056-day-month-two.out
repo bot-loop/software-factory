@@ -1,0 +1,5 @@
+exit: 1
+--- stdout
+started_at:day	ended_at:week	count
+--- stderr
+오류: alpha.db: 날, 주, 달로 묶는 열은 하나만 적습니다 (started_at:day, ended_at:week)

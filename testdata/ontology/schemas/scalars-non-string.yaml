@@ -1,0 +1,6 @@
+objects:
+  a:
+    table: runs
+    key: id
+    properties: [x]
+    descriptions: {x: 12, id: true}

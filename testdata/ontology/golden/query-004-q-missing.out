@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 저장된 질의 "nope"가 없습니다 (results, merge-rate, first-pass, review-pass, review-miss, attempts, review-wait, waiting, stale, escalated, lead-time, rework, causes, reverts, revert-rate, used-pages, replay-cases)

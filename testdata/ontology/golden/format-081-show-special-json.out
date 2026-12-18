@@ -1,0 +1,60 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "930",
+    "properties": {
+      "attempts": "1",
+      "base_sha": "",
+      "bug": "0",
+      "cause": "verify_exhausted",
+      "ci_sha": "",
+      "cost_micros": "0",
+      "detail": "탭\t과 줄바꿈\n그리고  공백   여럿",
+      "ended_at": "2026-12-01T11:30:00+09:00",
+      "merge_sha": "",
+      "merged_at": "",
+      "merged_head": "",
+      "outcome": "escalated",
+      "pushed_sha": "",
+      "reminded_at": "",
+      "reverted_at": "",
+      "settled": "",
+      "settled_at": "",
+      "started_at": "2026-12-01T11:00:00+09:00",
+      "task_id": "T-70",
+      "url": "https://example.test/a,b?x=\"q\""
+    },
+    "links": [
+      {
+        "link": "task",
+        "out": true,
+        "type": "task",
+        "keys": [
+          "T-70"
+        ]
+      },
+      {
+        "link": "run",
+        "out": false,
+        "type": "step",
+        "keys": [
+          "217",
+          "218",
+          "219"
+        ]
+      },
+      {
+        "link": "run",
+        "out": false,
+        "type": "context",
+        "keys": [
+          "128",
+          "129",
+          "130"
+        ]
+      }
+    ]
+  }
+]
+--- stderr

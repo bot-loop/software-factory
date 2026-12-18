@@ -1,0 +1,21 @@
+exit: 0
+--- stdout
+[
+  {
+    "value": "merged",
+    "count": 14,
+    "min": 1,
+    "median": 10,
+    "max": 48,
+    "total": 282
+  },
+  {
+    "value": "closed",
+    "count": 5,
+    "min": 2,
+    "median": 24,
+    "max": 57.5,
+    "total": 109.5
+  }
+]
+--- stderr

@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+run	runs.id	task_id, outcome, cause, started_at
+  @open: outcome=published
+--- stderr

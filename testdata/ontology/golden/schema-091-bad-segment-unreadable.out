@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 객체 run: 조건 묶음 @done: 조건 "nope=1"를 읽을 수 없습니다 (id, outcome, ended_at 뒤에 >=, <=, !=, =, >, <와 값)

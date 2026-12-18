@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: -ratio에 조건을 적습니다 (예: -ratio 'reverted_at!=')

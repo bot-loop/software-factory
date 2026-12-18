@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: nofile.db: nofile.db: unable to open database file (14)

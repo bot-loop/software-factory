@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: broken/text-started.db: 객체 run: times의 started_at는 저널에서 "TEXT" 열입니다 (정수 열만 시각으로 읽습니다)

@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: -d와 -C는 함께 쓸 수 없습니다

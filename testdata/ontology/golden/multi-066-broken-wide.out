@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: projects-broken/zjunk/.factory/journal.db: projects-broken/zjunk/.factory/journal.db: file is not a database (26)

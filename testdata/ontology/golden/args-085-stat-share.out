@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: -stat은 count에만 씁니다 (-wide, -share와 함께 쓰지 않습니다)

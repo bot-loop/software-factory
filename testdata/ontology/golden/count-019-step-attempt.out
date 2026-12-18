@@ -1,0 +1,13 @@
+exit: 0
+--- stdout
+attempt	name	count
+1	agent	64
+1	verify	64
+1	review	40
+2	agent	24
+2	verify	24
+2	review	19
+3	agent	13
+3	verify	13
+3	review	9
+--- stderr

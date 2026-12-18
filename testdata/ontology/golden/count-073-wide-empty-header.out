@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+task_id	escalated	published
+T-60	3	2
+--- stderr

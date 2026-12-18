@@ -1,0 +1,5 @@
+exit: 0
+--- stdout
+outcome,"'=HYPERLINK(""http://x"")"
+escalated,1
+--- stderr

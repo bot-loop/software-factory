@@ -1,0 +1,7 @@
+objects:
+  a: {
+    table: runs,
+    key: id,
+    properties: [outcome,
+      detail]
+  }

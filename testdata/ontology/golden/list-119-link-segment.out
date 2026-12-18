@@ -1,0 +1,14 @@
+exit: 0
+--- stdout
+key	title
+T-12	이미지 업로드 제한
+T-3	DB 인덱스 정리
+T-6	테스트 안정화
+T-60	여러 번
+T-75	넓은 글자 ＡＢＣ 漢字 😀
+T-76	큰 소수
+T-8	Fix <b>&amp; escaping
+T-80	한도 일감
+T-92	오래 기다림
+T-95	서머타임 후
+--- stderr

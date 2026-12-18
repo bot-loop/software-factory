@@ -1,0 +1,11 @@
+exit: 0
+--- stdout
+[
+  {
+    "key": "T-71",
+    "properties": {
+      "title": "=SUM(A1)"
+    }
+  }
+]
+--- stderr

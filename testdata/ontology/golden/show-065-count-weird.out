@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+outcome	count
+published	2
+	1
+--- stderr

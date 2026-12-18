@@ -1,0 +1,7 @@
+objects:
+  task: {table: runs, key: task_id, properties: [title]}
+  run: {table: runs, key: id, properties: [task_id, outcome, attempts], numbers: [attempts], derived: [{name: n, of: step, agg: count, property: ok}]}
+  step: {table: steps, key: id, properties: [run_id, ok, name]}
+links:
+  - {name: task, from: run, column: task_id, to: task}
+  - {name: run, from: step, column: run_id, to: run}

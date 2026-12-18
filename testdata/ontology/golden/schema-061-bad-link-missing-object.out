@@ -1,0 +1,4 @@
+exit: 1
+--- stdout
+--- stderr
+오류: 링크 x: 객체 "a" 또는 "b"가 없습니다
