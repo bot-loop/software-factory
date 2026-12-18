@@ -97,6 +97,7 @@ type Workspace struct {
 	setupKey   string            // 준비 폴더가 지금 어떤 의존성 선언으로 준비됐는지. 빈 값이면 base의 것
 	tracked    map[string]bool   // base에서 git이 관리하는 파일. 준비 폴더에서 이것을 뺀 나머지가 준비 명령이 만든 것이다
 	setupInput map[string][]byte // 준비 명령을 돌리기 직전 준비 폴더의 의존성 선언 파일 내용. 준비 명령이 다시 쓴 것을 가리는 데 쓴다
+	setupMade  []string          // 지난 준비 때 준비 폴더에서 에이전트의 폴더로 옮긴 파일(상대 경로). 다시 준비할 때 지우고 새로 옮긴다
 	// 작업 브랜치와 origin/<Base>의 갈림점(merge-base). 이 일감의 변경은 여기서부터 센다.
 	// 새 일감은 origin/<Base>와 같다. 재작업이나 이어 가기는 브랜치를 만든 때의 base라서, 그 뒤 base에 들어온 남의 변경이 섞이지 않는다
 	forkPoint string
@@ -907,6 +908,13 @@ func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, f
 	if ok, failed, output, err = w.runAll(ctx, w.afterSetup, runner.PhaseSetup, w.Setup); err != nil || !ok {
 		return ok, failed, output, err
 	}
+	// 지난 준비가 옮긴 것을 지워야 다시 받은 의존성이 에이전트의 폴더에 들어간다. 그대로 두면 아래 복사가 덮어쓰지 않는다
+	if err := w.dropSetupMade(); err != nil {
+		return false, "", "", err
+	}
+	if w.setupMade, err = w.listSetupMade(); err != nil {
+		return false, "", "", err
+	}
 	if err := copyTree(w.afterSetup, w.Tree, w.fromSetup()); err != nil {
 		return false, "", "", err
 	}
@@ -924,6 +932,60 @@ func (w *Workspace) exportBase(ctx context.Context, dir string) (err error) {
 		return err
 	}
 	return os.MkdirAll(dir, 0o755) // base에 파일이 하나도 없을 때
+}
+
+// listSetupMade는 준비 폴더에서 에이전트의 폴더로 옮길 파일과 링크의 상대 경로다. base가 관리하는 파일과 .git은 뺀다.
+func (w *Workspace) listSetupMade() ([]string, error) {
+	var made []string
+	opt := w.fromSetup()
+	err := filepath.WalkDir(w.afterSetup, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(w.afterSetup, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if strings.EqualFold(d.Name(), ".git") || opt.skip(rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.IsDir() {
+			made = append(made, rel)
+		}
+		return nil
+	})
+	return made, err
+}
+
+// dropSetupMade는 지난 준비가 에이전트의 폴더로 옮긴 파일을 지운다. 에이전트가 가는 길을 심볼릭 링크나 파일로 바꿔 둔 경로는
+// 폴더 밖을 지울 수 있으므로 건너뛴다. 이미 없거나 폴더로 바뀐 것도 건너뛴다.
+func (w *Workspace) dropSetupMade() error {
+	for _, rel := range w.setupMade {
+		dir, parts := w.Tree, strings.Split(rel, "/")
+		safe := true
+		for _, part := range parts[:len(parts)-1] {
+			dir = filepath.Join(dir, part)
+			if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+				safe = false
+				break
+			}
+		}
+		if !safe {
+			continue
+		}
+		target := filepath.Join(dir, parts[len(parts)-1])
+		if info, err := os.Lstat(target); err != nil || info.IsDir() {
+			continue
+		}
+		if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // fromSetup은 준비 폴더에서 준비 명령이 만든 것만 옮기는 방법이다. base의 파일은 옮기지 않고, 받는 쪽에 이미 있는 것은 덮어쓰지 않는다.

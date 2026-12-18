@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -183,5 +184,74 @@ func TestRunVerifyOnBase_UsesBaseTipWhenBranchExists(t *testing.T) {
 	}
 	if ok, failed, out, err := again.RunVerifyOnBase(context.Background(), nil); err != nil || !ok {
 		t.Errorf("base 끝은 통과하는데 기준선이 실패 %q: %s %v", failed, out, err)
+	}
+}
+
+// 준비 명령을 다시 돌려 받은 의존성은 다음 시도부터 에이전트의 폴더에도 보인다(SPEC §8).
+// 2026-12-18 QA. 처음 준비 때 만든 파일을 덮어쓰지 않아, 에이전트는 계속 옛 의존성으로 일했다.
+func TestRefreshSetup_UpdatesAgentTree(t *testing.T) {
+	isolateGit(t)
+	ctx := context.Background()
+	remote := remoteRepo(t, map[string]string{
+		ConfigPath:   "setup:\n  - mkdir -p deps && cp deps.txt deps/lib.txt\nverify:\n  - test -f deps/lib.txt\nrefresh_setup_on: [deps.txt]\n",
+		".gitignore": "deps/\n", "deps.txt": "v1\n",
+	})
+	w, err := Prepare(ctx, runner.Host{}, remote, "main", t.TempDir(), "T-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _, _, err := w.RunSetup(ctx); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	writeFile(t, filepath.Join(w.Tree, "deps.txt"), "v2\n")
+	writeFile(t, filepath.Join(w.Tree, "mine.txt"), "에이전트가 만든 파일\n")
+	_, files, _, err := w.Collect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := w.RefreshSetup(ctx, files); err != nil || !r.Ran || !r.OK {
+		t.Fatalf("Refresh = %+v, %v", r, err)
+	}
+	if got := readFile(t, filepath.Join(w.Tree, "deps", "lib.txt")); got != "v2\n" {
+		t.Errorf("에이전트 폴더의 의존성 = %q, 다시 받은 것(v2)이어야 함", got)
+	}
+	if got := readFile(t, filepath.Join(w.Tree, "mine.txt")); got != "에이전트가 만든 파일\n" {
+		t.Errorf("에이전트가 만든 파일이 바뀜: %q", got)
+	}
+}
+
+// 에이전트가 의존성 폴더를 폴더 밖을 가리키는 링크로 바꿔 둬도, 다시 준비할 때 링크 너머의 파일을 지우지 않는다.
+func TestRefreshSetup_DoesNotFollowAgentSymlink(t *testing.T) {
+	isolateGit(t)
+	ctx := context.Background()
+	remote := remoteRepo(t, map[string]string{
+		ConfigPath:   "setup:\n  - mkdir -p deps && cp deps.txt deps/lib.txt\nverify:\n  - true\nrefresh_setup_on: [deps.txt]\n",
+		".gitignore": "deps\n", "deps.txt": "v1\n",
+	})
+	w, err := Prepare(ctx, runner.Host{}, remote, "main", t.TempDir(), "T-1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _, _, err := w.RunSetup(ctx); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "lib.txt"), "폴더 밖\n")
+	if err := os.RemoveAll(filepath.Join(w.Tree, "deps")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(w.Tree, "deps")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(w.Tree, "deps.txt"), "v2\n")
+	_, files, _, err := w.Collect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.RefreshSetup(ctx, files); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(outside, "lib.txt")); got != "폴더 밖\n" {
+		t.Errorf("링크 너머의 파일이 바뀜: %q", got)
 	}
 }
