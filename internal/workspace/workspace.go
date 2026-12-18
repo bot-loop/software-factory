@@ -156,7 +156,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if err != nil {
 		return nil, fmt.Errorf("작업 브랜치 %s와 %s의 갈림점을 찾지 못했습니다: %w", w.Branch, base, err)
 	}
-	w.forkPoint = fork
+	w.forkPoint = fork // 새 일감이면 BaseSHA와 같다
 	cfg, err := readConfig(ctx, w.Clean, "origin/"+base)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,8 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
 	w.RequireTests = cfg.RequireTestsFor
 
-	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
+	// 준비 폴더와 같은 기준(갈림점)의 파일 목록이다. 그래야 그사이 base에 생긴 파일을 준비 명령이 만든 것으로 착각하지 않는다
+	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", w.forkPoint)
 	if err != nil {
 		return nil, err
 	}
@@ -777,7 +778,7 @@ type Refreshed struct {
 }
 
 // RefreshSetup은 올릴 내용이 의존성 선언 파일(대상 레포 설정의 refresh_setup_on)을 바꿨으면 준비 명령을 다시 돌린다.
-// 준비 폴더는 base의 파일에 그 선언 파일들만 얹어 새로 만든다. 에이전트가 고친 다른 파일은 들어가지 않는다.
+// 준비 폴더는 base(재작업이면 갈림점)의 파일에 그 선언 파일들만 얹어 새로 만든다. 에이전트가 고친 다른 파일은 들어가지 않는다.
 // 준비 명령이 선언 파일을 다시 썼으면(잠금 파일 등) 그것을 에이전트의 폴더로 가져와 올릴 내용에 넣는다.
 // 네트워크가 닫힌 에이전트는 잠금 파일을 만들 수 없기 때문이다.
 // Collect 뒤에 부른다. files는 base와 달라진 파일이다. 선언이 지난번 준비 때와 같으면 돌리지 않는다.
@@ -878,7 +879,7 @@ func replaceFile(root, name string, content []byte, perm fs.FileMode) error {
 	return os.WriteFile(target, content, perm)
 }
 
-// setupWith는 준비 폴더를 base의 파일에 overlay(올릴 내용의 파일)만 얹어 만들고 준비 명령을 돌린다.
+// setupWith는 준비 폴더를 갈림점의 파일에 overlay(올릴 내용의 파일)만 얹어 만들고 준비 명령을 돌린다.
 func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, failed, output string, err error) {
 	if err := w.exportBase(ctx, w.afterSetup); err != nil {
 		return false, "", "", err
@@ -895,11 +896,14 @@ func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, f
 	return true, "", output, copyIfExists(runner.HomeDir(w.afterSetup), runner.HomeDir(w.Tree))
 }
 
-// exportBase는 base 커밋의 파일을 dir에 꺼낸다. 인덱스를 따로 써서 Clean에 스테이징된 내용은 건드리지 않는다.
+// exportBase는 작업 브랜치가 base에서 갈라진 커밋의 파일을 dir에 꺼낸다. 새 일감이면 base 끝과 같다.
+// 재작업에서 그사이 base가 앞으로 갔어도 준비 폴더와 재현 확인 폴더가 브랜치와 같은 기준에서 시작한다.
+// base 끝으로 꺼내면 남이 base에서 바꾼 선언 파일을 이 일감의 폴더로 가져오고 이 일감의 변경으로 셌다(2026-12-18 QA).
+// 인덱스를 따로 써서 Clean에 스테이징된 내용은 건드리지 않는다.
 func (w *Workspace) exportBase(ctx context.Context, dir string) (err error) {
 	index := w.Clean + ".index"
 	defer func() { err = errors.Join(err, os.RemoveAll(index)) }()
-	if _, err := gitx.RunIndex(ctx, w.Clean, index, "read-tree", "origin/"+w.Base); err != nil {
+	if _, err := gitx.RunIndex(ctx, w.Clean, index, "read-tree", w.forkPoint); err != nil {
 		return err
 	}
 	if _, err := gitx.RunIndex(ctx, w.Clean, index, "checkout-index", "--all", "--prefix="+dir+string(filepath.Separator)); err != nil {
