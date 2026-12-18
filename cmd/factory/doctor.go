@@ -43,6 +43,26 @@ func hasCommand(ctx context.Context, r runner.Runner, stateDir, bin string) (err
 	return err
 }
 
+// workDirWritable은 에이전트가 돌 실행 환경에서 상태 폴더 아래 작업 폴더에 파일을 쓸 수 있는지 본다.
+// Docker 엔진이 VM 안에 있으면 공유 폴더마다 소유자를 다르게 보여 줄 수 있다. 2026-12-18 이 컴퓨터에서 /Users 아래는
+// 컨테이너 안에서도 이 사용자 소유였지만 /private/tmp 아래는 root 소유로 보여, 에이전트가 파일을 하나도 쓰지 못하고 실패했다.
+func workDirWritable(ctx context.Context, r runner.Runner, stateDir string) (err error) {
+	dir, err := os.MkdirTemp(stateDir, "doctor-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, workspace.RemoveAll(dir), workspace.RemoveAll(dir+".home")) }()
+	if box, ok := r.(runner.Docker); ok {
+		box.Owner = ""
+		r = box
+	}
+	out, exit, err := r.Run(ctx, dir, runner.PhaseVerify, []string{"sh", "-c", "touch .factory-doctor && rm .factory-doctor"}, "")
+	if err == nil && exit != 0 {
+		err = fmt.Errorf("실행 환경이 %s 아래에 파일을 쓰지 못합니다 (%s). Docker가 이 폴더를 이 사용자 소유로 공유하는지 봅니다. 홈 폴더 아래로 옮기면 되는 경우가 많습니다", stateDir, strings.TrimSpace(out))
+	}
+	return err
+}
+
 // missingCommands는 names 가운데 에이전트가 돌 실행 환경(컨테이너나 이 컴퓨터)에 없는 것이다. 컨테이너를 한 번만 띄운다.
 func missingCommands(ctx context.Context, r runner.Runner, stateDir string, names []string) (missing []string, err error) {
 	dir, err := os.MkdirTemp(stateDir, "doctor-")
@@ -259,6 +279,10 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 			seen[argv[0]] = true
 			report("명령 "+argv[0], hasCommand(ctx, deps.Runner, stateDir, argv[0]))
 		}
+	}
+
+	if canRun {
+		report("작업 폴더 쓰기", workDirWritable(ctx, deps.Runner, stateDir))
 	}
 
 	// 검증 명령이 부르는 도구가 없으면 에이전트가 시도를 다 쓰고서야 드러난다.

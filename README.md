@@ -194,7 +194,7 @@ factory stats       # 결과별 실행 수, 평균 시도·시간, 검증 통과
 factory stats -since 7d   # 7일 전부터 시작한 실행만. 날짜(-since 2026-12-01)도 된다. 병합률도 그 실행들의 것이다 (그 주에 결말이 난 것은 digest가 싣는다)
 factory stats -since 4w   # 온 주 넷과 이번 주. 28일 전이 든 주의 월요일 0시부터라 주의 어느 날에 돌려도 같다. 0w는 이번 주 월요일부터
 factory -C projects digest -since 7d   # 프로젝트들의 지난 7일을 메시지 하나로 모아 보낸다 (아래 「레포 여러 개」)
-factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령, 대상 레포의 준비·검증·점검 명령이 부르는 도구
+factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령, 작업 폴더 쓰기, 대상 레포의 준비·검증·점검 명령이 부르는 도구
 ```
 
 - GitHub PR이면 `stats`와 `digest`의 병합 수 옆에 `(손대지 않음 M)`이 붙음
@@ -284,6 +284,8 @@ factory init https://github.com/me/my-service.git
   - 그 파일의 `setup`, `verify`, `checks` 명령이 부르는 도구가 에이전트가 도는 실행 환경(이 컴퓨터나 컨테이너)에 있는지도 봄(「대상 레포 명령」 줄)
     - 셸 글에서 명령 자리의 이름만 뽑는 근사임. 셸 내장(`test`, `cd` 등), 변수, `/`가 든 레포 안 파일(`./gradlew`)은 찾지 않음
     - 없으면 실패로 셈. 2026-12-18 실제 운영에서 `golangci-lint`가 PATH에 없어 일감이 시도 3회를 다 쓰고 멈춘 뒤 더함
+  - 실행 환경이 상태 폴더 아래 작업 폴더에 파일을 쓸 수 있는지도 봄(「작업 폴더 쓰기」 줄)
+    - Docker 엔진이 VM 안에 있으면 공유 폴더마다 소유자가 달라 보일 수 있음. 2026-12-18 이 컴퓨터에서 `/private/tmp` 아래는 컨테이너 안에서 root 소유로 보여 에이전트가 아무것도 쓰지 못했고, `/Users` 아래는 썼음
 
 ### 레포 여러 개
 
@@ -1063,6 +1065,16 @@ kind: bug          # 선택. 결함을 고치는 일감
   - `examples/personal/crontab`의 poll 줄을 매분으로 바꿔 걸자 cron이 그 사용자로 `poll.sh`를 불러 일감을 처리함
 - 실제 GitHub와 실제 Claude Code로는 리눅스에서 돌려 보지 않음
   - 리눅스 서버에서는 `claude setup-token`으로 받은 토큰과 GitHub 토큰을 파일로 둠(`poll.sh`)
+
+확인함 (2026-12-18, Docker 방식 끝까지, 가짜 에이전트)
+- 로컬 bare 저장소, 로컬 md 일감, `sandbox: docker`(`factory-agent-go`, `agent_allow: [api.anthropic.com]`, `factory-proxy`)로 `poll`
+- 에이전트 자리에 `sh -c`로 `curl` 세 번과 파일 쓰기를 넣음. 실제 Claude Code는 구독 토큰이 없어 돌리지 않음
+- 결과: `published`(시도 1회). 에이전트 컨테이너 안에서
+  - `api.anthropic.com` 404(프록시를 거쳐 닿음), `example.com`·`github.com` 막힘
+  - `id -u`는 501(이 컴퓨터 사용자). root가 아님
+- 검증은 네트워크 없는 컨테이너에서 `go version`과 `! curl … https://example.com`을 통과
+- 끝난 뒤 `factory.owner` 표가 붙은 컨테이너와 `factory-net-` 네트워크가 남지 않음
+- 시험 폴더가 `/private/tmp` 아래일 때는 에이전트가 `Permission denied`로 실패함. 이 컴퓨터의 Docker 엔진(VM 안 Ubuntu)이 그 폴더를 root 소유로 공유하기 때문. 이 일로 `doctor`에 「작업 폴더 쓰기」를 더함
 
 확인함 (2026-12-18, Docker 이미지와 허용 목록)
 - `docker build`로 `factory-proxy`, `factory-agent-go`(`GO_VERSION=1.27.4`, `GOLANGCI_LINT_VERSION=2.15.0`), `factory-agent-python`(`PYTHON=3`)을 만듦

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"software-factory/internal/runner"
 )
 
 func TestCommandNames(t *testing.T) {
@@ -75,5 +77,30 @@ func TestDoctor_ChecksTargetRepoCommands(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "통과\t대상 레포의 .factory.yaml") {
 		t.Errorf("설정 확인 줄이 없음:\n%s", out.String())
+	}
+}
+
+// exitRunner는 어떤 명령이든 정한 종료 코드와 출력으로 끝내는 실행 환경이다.
+type exitRunner struct {
+	exit int
+	out  string
+}
+
+func (e exitRunner) Run(context.Context, string, runner.Phase, []string, string) (string, int, error) {
+	return e.out, e.exit, nil
+}
+
+// 실행 환경이 작업 폴더에 쓰지 못하면 doctor가 실패로 센다. 쓸 수 있으면 통과다.
+func TestWorkDirWritable(t *testing.T) {
+	state := t.TempDir()
+	if err := workDirWritable(context.Background(), exitRunner{exit: 1, out: "touch: cannot touch '.factory-doctor': Permission denied\n"}, state); err == nil ||
+		!strings.Contains(err.Error(), "파일을 쓰지 못합니다") || !strings.Contains(err.Error(), "Permission denied") {
+		t.Errorf("쓰지 못하는 환경: 오류 = %v", err)
+	}
+	if err := workDirWritable(context.Background(), runner.Host{}, state); err != nil {
+		t.Errorf("이 컴퓨터에서 바로: 오류 = %v", err)
+	}
+	if entries, _ := os.ReadDir(state); len(entries) != 0 {
+		t.Errorf("확인용 폴더를 치우지 않음: %v", entries)
 	}
 }
