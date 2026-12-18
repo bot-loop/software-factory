@@ -1,0 +1,3 @@
+# 테스트 안에서는 unwrap으로 바로 실패시키는 편이 읽기 쉽다
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

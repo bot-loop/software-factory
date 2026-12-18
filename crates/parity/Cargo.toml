@@ -1,0 +1,11 @@
+[package]
+name = "parity"
+version = "0.1.0"
+description = "옛 구현(Go, Python)과 새 구현(Rust)이 같은 입력에 같은 결과를 내는지 견주는 하네스. 테스트에서만 쓴다"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

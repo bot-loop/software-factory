@@ -1,0 +1,5 @@
+# b-studio와 같은 판으로 둔다. 두 저장소의 크레이트를 나눠 쓸 때 판이 갈리지 않게 한다
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
