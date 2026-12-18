@@ -282,7 +282,9 @@ factory init https://github.com/me/my-service.git
 - 그다음 `factory -c my-service/factory.yaml doctor`로 갖춰졌는지 봄
   - `doctor`는 대상 레포의 `.factory.yaml`이 있고 올바른지도 확인함
   - 그 파일의 `setup`, `verify`, `checks` 명령이 부르는 도구가 에이전트가 도는 실행 환경(이 컴퓨터나 컨테이너)에 있는지도 봄(「대상 레포 명령」 줄)
-    - 셸 글에서 명령 자리의 이름만 뽑는 근사임. 셸 내장(`test`, `cd` 등), 변수, `/`가 든 레포 안 파일(`./gradlew`)은 찾지 않음
+    - 셸 파서(`mvdan.cc/sh`)로 읽어 명령 자리의 이름만 뽑음. heredoc 본문, 주석, 산술식, 글 안에서 정의한 함수는 명령으로 보지 않음
+    - `env`, `timeout`, `nice`, `time`, `exec`, `nohup`, `command` 뒤의 실제 도구를 찾음. `command -v`는 찾기라 빼기
+    - 셸 내장(`test`, `cd` 등), 변수, `/`가 든 레포 안 파일(`./gradlew`)은 찾지 않음. 파서가 읽지 못하는 글은 판단하지 않음
     - 없으면 실패로 셈. 2026-12-18 실제 운영에서 `golangci-lint`가 PATH에 없어 일감이 시도 3회를 다 쓰고 멈춘 뒤 더함
   - 실행 환경이 상태 폴더 아래 작업 폴더에 파일을 쓸 수 있는지도 봄(「작업 폴더 쓰기」 줄)
     - Docker 엔진이 VM 안에 있으면 공유 폴더마다 소유자가 달라 보일 수 있음. 2026-12-18 이 컴퓨터에서 `/private/tmp` 아래는 컨테이너 안에서 root 소유로 보여 에이전트가 아무것도 쓰지 못했고, `/Users` 아래는 썼음

@@ -8,11 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"software-factory/internal/pipeline"
 	"software-factory/internal/runner"
 	"software-factory/internal/workspace"
+
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // quiet는 명령을 돌리고, 실패하면 그 출력을 오류에 담는다.
@@ -94,67 +97,86 @@ func missingCommands(ctx context.Context, r runner.Runner, stateDir string, name
 	return missing, nil
 }
 
-// prefixWords는 뒤에 오는 낱말을 명령으로 부르는 셸 낱말이다.
-var prefixWords = map[string]bool{"!": true, "if": true, "then": true, "else": true, "elif": true, "do": true, "while": true, "until": true, "exec": true, "command": true, "time": true}
-
-// notCommands는 명령 자리에 와도 PATH에서 찾지 않는 셸 내장과 문법 낱말이다. for와 case는 그 조각 전체를 건너뛴다.
-var notCommands = map[string]bool{"test": true, "[": true, "[[": true, "cd": true, "echo": true, "printf": true, "true": true, "false": true,
-	"exit": true, "export": true, "set": true, "unset": true, ":": true, ".": true, "fi": true, "done": true, "for": true, "case": true,
-	"esac": true, "read": true, "shift": true, "return": true, "wait": true, "trap": true, "local": true, "eval": true}
+// notCommands는 명령 자리에 와도 PATH에서 찾지 않는 셸 내장이다.
+var notCommands = map[string]bool{"test": true, "[": true, "cd": true, "echo": true, "printf": true, "true": true, "false": true,
+	"exit": true, "export": true, "set": true, "unset": true, ":": true, ".": true, "source": true, "read": true, "shift": true,
+	"return": true, "wait": true, "trap": true, "local": true, "eval": true, "break": true, "continue": true, "type": true,
+	"hash": true, "umask": true, "ulimit": true, "let": true, "declare": true, "typeset": true, "readonly": true, "alias": true,
+	"getopts": true, "shopt": true, "builtin": true, "pwd": true}
 
 // commandNames는 셸 명령 글에서 명령 자리에 오는 이름을 순서대로 한 번씩 뽑는다.
-// 셸을 다 풀지 않는 근사다. 작은따옴표 안은 나누지 않고, 큰따옴표 안에서는 $( 와 백틱만 새 명령으로 본다.
-// 레포 안 파일(./gradlew 같은 / 든 이름), 변수, 셸 내장은 뺀다. 작업 폴더가 없는 곳에서 찾을 수 없기 때문이다.
+// 셸 파서(mvdan.cc/sh)로 읽는다. heredoc 본문, 주석, 산술식, 따옴표 안 공백을 명령으로 잘못 읽지 않기 위해서다.
+// 레포 안 파일(./gradlew 같은 / 든 이름), 변수나 따옴표로 된 이름, 셸 내장, 글 안에서 정의한 함수는 뺀다.
+// 파서가 읽지 못하는 글은 판단하지 않고 빈 목록을 돌려준다. 없는 도구를 놓치는 쪽이 doctor를 잘못 실패시키는 쪽보다 낫다.
 func commandNames(script string) []string {
-	var segs []string
-	var cur strings.Builder
-	cut := func() { segs = append(segs, cur.String()); cur.Reset() }
-	single, double := false, false
-	for i := 0; i < len(script); i++ {
-		c := script[i]
-		switch {
-		case single:
-			if c == '\'' {
-				single = false
-			} else {
-				cur.WriteByte(c)
-			}
-		case c == '\'' && !double:
-			single = true
-		case c == '"':
-			double = !double
-		case c == '$' && i+1 < len(script) && script[i+1] == '(':
-			cut()
-			i++
-		case c == '`' || c == ')':
-			cut()
-		case double:
-			cur.WriteByte(c)
-		case c == '&' && i > 0 && (script[i-1] == '>' || script[i-1] == '<'):
-			cur.WriteByte(c) // 2>&1 같은 재지정
-		case strings.IndexByte(";|&(\n{}", c) >= 0:
-			cut()
-		default:
-			cur.WriteByte(c)
-		}
+	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
+	if err != nil {
+		return nil
 	}
-	cut()
-
+	funcs := map[string]bool{}
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if fd, ok := n.(*syntax.FuncDecl); ok {
+			funcs[fd.Name.Value] = true
+		}
+		return true
+	})
 	var names []string
 	seen := map[string]bool{}
-	for _, seg := range segs {
-		for _, w := range strings.Fields(seg) {
-			if prefixWords[w] || isAssignment(w) {
-				continue
+	syntax.Walk(f, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.CallExpr)
+		if !ok {
+			return true
+		}
+		w := commandWord(call.Args)
+		if w != "" && !notCommands[w] && !funcs[w] && !seen[w] && !strings.Contains(w, "/") {
+			seen[w] = true
+			names = append(names, w)
+		}
+		return true
+	})
+	return names
+}
+
+// commandWord는 한 명령의 낱말들에서 실제로 실행되는 이름을 고른다. 앞에 붙는 감싸개(env, timeout 등)는 건너뛴다.
+// 이름이 변수나 따옴표처럼 글자 그대로가 아니면 빈 글이다. command -v 같은 찾기는 실행이 아니라서 빈 글이다.
+func commandWord(args []*syntax.Word) string {
+	skipFlags := func(a []*syntax.Word, valued ...string) []*syntax.Word {
+		for len(a) > 0 && strings.HasPrefix(a[0].Lit(), "-") {
+			takes := slices.Contains(valued, a[0].Lit())
+			a = a[1:]
+			if takes && len(a) > 0 {
+				a = a[1:]
 			}
-			if !notCommands[w] && !seen[w] && !strings.ContainsAny(w, "/$<>=") && !strings.HasPrefix(w, "-") {
-				seen[w] = true
-				names = append(names, w)
+		}
+		return a
+	}
+	for len(args) > 0 {
+		w := args[0].Lit()
+		switch w {
+		case "command":
+			if len(args) > 1 && (args[1].Lit() == "-v" || args[1].Lit() == "-V") {
+				return ""
 			}
-			break
+			args = skipFlags(args[1:])
+		case "exec", "nohup", "time":
+			args = skipFlags(args[1:])
+		case "env":
+			args = args[1:]
+			for len(args) > 0 && (strings.HasPrefix(args[0].Lit(), "-") || isAssignment(args[0].Lit())) {
+				args = args[1:]
+			}
+		case "nice":
+			args = skipFlags(args[1:], "-n")
+		case "timeout":
+			args = skipFlags(args[1:], "-k", "-s")
+			if len(args) > 0 {
+				args = args[1:] // 시간
+			}
+		default:
+			return w
 		}
 	}
-	return names
+	return ""
 }
 
 // isAssignment는 명령 앞의 환경변수 지정(CGO_ENABLED=0)인지다.

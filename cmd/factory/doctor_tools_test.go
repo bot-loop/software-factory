@@ -19,7 +19,7 @@ func TestCommandNames(t *testing.T) {
 	}{
 		{"go test ./...", []string{"go"}},
 		{`test -z "$(gofmt -l .)"`, []string{"gofmt"}},
-		{`test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"`, []string{"go"}},
+		{`test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"`, []string{"go", "tee"}},
 		{"golangci-lint run ./... 2>&1 | tee lint.log", []string{"golangci-lint", "tee"}},
 		{"CGO_ENABLED=0 go build ./...", []string{"go"}},
 		{"python3 -m unittest discover -s tests", []string{"python3"}},
@@ -32,6 +32,32 @@ func TestCommandNames(t *testing.T) {
 		{"for f in a b; do shellcheck $f; done", []string{"shellcheck"}},
 		{"`which node` --version", []string{"which"}},
 		{"$GO test ./...", nil},
+		// 2026-12-18 QA에서 doctor를 잘못 실패시킨 글. 전에는 ], integration, line, #, 1 같은 낱말을 명령으로 읽었다.
+		{`[ -z "$(gofmt -l .)" ]`, []string{"gofmt"}},
+		{`[ -n "$(git status --short)" ] && exit 1`, []string{"git"}},
+		{`GOFLAGS="-tags integration" go test ./...`, []string{"go"}},
+		{`FOO="a b" go test`, []string{"go"}},
+		{"cat <<EOF\nline one\nEOF", []string{"cat"}},
+		{"python3 - <<'PY'\nimport os\nprint(1)\nPY", []string{"python3"}},
+		{"# 주석만\ngo test", []string{"go"}},
+		{"go test ./... # see https://x; docs", []string{"go"}},
+		{"echo $(( 1 + 2 ))", nil},
+		{"x=$((1+2)); mytool $x", []string{"mytool"}},
+		{"f() { go test; }; f", []string{"go"}},
+		{"function foo { go test; }; foo", []string{"go"}},
+		{"npm run \\\n  build", []string{"npm"}},
+		{`echo "a)b" && go test`, []string{"go"}},
+		{`echo a\;b && go test`, []string{"go"}},
+		{"[[ -f go.mod ]] && go build", []string{"go"}},
+		// 감싸개 뒤의 실제 도구를 본다.
+		{"env FOO=1 go test", []string{"go"}},
+		{"timeout 10 go test", []string{"go"}},
+		{"timeout -k 5 10m golangci-lint run", []string{"golangci-lint"}},
+		{"nice -n 5 go test", []string{"go"}},
+		{"time -p go test", []string{"go"}},
+		{"command -v golangci-lint >/dev/null || exit 0", nil},
+		// 파서가 읽지 못하는 글은 판단하지 않는다.
+		{"if then fi (", nil},
 	}
 	for _, c := range cases {
 		if got := commandNames(c.script); !slices.Equal(got, c.want) {
