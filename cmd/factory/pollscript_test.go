@@ -32,7 +32,7 @@ func TestExamples_PollScript(t *testing.T) {
 		seen = filepath.Join(home, "seen")
 		// 가짜 factory: 받은 인자와 환경을 적는다.
 		writeExec(t, filepath.Join(bin, "factory"), "#!/bin/sh\n"+
-			"{ echo \"args=$*\"; echo \"gh=${GITHUB_TOKEN:-}\"; echo \"hook=${DIGEST_WEBHOOK:-}\"; echo \"api=${ANTHROPIC_API_KEY:-}\"; echo \"pwd=$(pwd)\"; echo \"user=${USER:-}\"; } > \""+seen+"\"\n")
+			"{ echo \"args=$*\"; echo \"gh=${GITHUB_TOKEN:-}\"; echo \"hook=${DIGEST_WEBHOOK:-}\"; echo \"api=${ANTHROPIC_API_KEY:-}\"; echo \"pwd=$(pwd)\"; echo \"user=${USER:-}\"; echo \"claude=${CLAUDE_CODE_OAUTH_TOKEN:-}\"; } > \""+seen+"\"\n")
 		gh := "#!/bin/sh\nexit 1\n"
 		if ghToken != "" {
 			gh = "#!/bin/sh\n[ \"$*\" = \"auth token -u me\" ] && echo " + ghToken + " && exit 0\nexit 1\n"
@@ -110,6 +110,82 @@ func TestExamples_PollScript(t *testing.T) {
 		}
 		log, _ := os.ReadFile(filepath.Join(home, "factory-projects", "poll.log"))
 		if !strings.Contains(string(log), "GitHub 토큰이 없습니다") {
+			t.Errorf("poll.log에 까닭이 없습니다: %q", log)
+		}
+	})
+}
+
+// 2026-12-18 QA. 토큰 파일을 윈도 편집기나 클립보드로 만들면 CR이 붙고, 빈 파일이면 gh 대체를 건너뛰었다.
+// 읽지 못하는 파일은 로그 재지정 전에 멈춰 cron에서 까닭이 사라졌다.
+func TestExamples_PollScriptTokenFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh가 필요하다")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "personal", "poll.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := func(t *testing.T, files map[string]string) (home, seen string, run func() error) {
+		home = t.TempDir()
+		bin := filepath.Join(home, "bin")
+		proj := filepath.Join(home, "factory-projects")
+		conf := filepath.Join(home, ".config", "factory")
+		for _, d := range []string{bin, proj, conf} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for name, v := range files {
+			if err := os.WriteFile(filepath.Join(conf, name), []byte(v), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		seen = filepath.Join(home, "seen")
+		writeExec(t, filepath.Join(bin, "factory"), "#!/bin/sh\n{ echo \"gh=${GITHUB_TOKEN:-}\"; echo \"claude=${CLAUDE_CODE_OAUTH_TOKEN:-}\"; } > \""+seen+"\"\n")
+		writeExec(t, filepath.Join(bin, "gh"), "#!/bin/sh\n[ \"$*\" = \"auth token -u me\" ] && echo from-gh && exit 0\nexit 1\n")
+		script := filepath.Join(proj, "poll.sh")
+		if err := os.WriteFile(script, []byte(strings.ReplaceAll(string(src), "<계정>", "me")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return home, seen, func() error {
+			cmd := exec.Command("sh", script)
+			cmd.Env = []string{"HOME=" + home, "PATH=" + bin + ":/usr/bin:/bin"}
+			return cmd.Run()
+		}
+	}
+
+	t.Run("CR과 공백을 지우고 빈 파일은 없는 것으로", func(t *testing.T) {
+		_, seen, run := setup(t, map[string]string{"claude-oauth-token": " tok123\r\n", "github-token": "\n"})
+		if err := run(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(seen)
+		if err != nil {
+			t.Fatalf("factory가 불리지 않았습니다: %v", err)
+		}
+		for _, want := range []string{"claude=tok123\n", "gh=from-gh\n"} {
+			if !strings.Contains(string(got), want) {
+				t.Errorf("%q가 없습니다: %q", want, got)
+			}
+		}
+	})
+
+	t.Run("읽지 못하는 토큰 파일은 로그에 남기고 멈춤", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root는 권한과 상관없이 읽는다")
+		}
+		home, seen, run := setup(t, map[string]string{"github-token": "x\n"})
+		if err := os.Chmod(filepath.Join(home, ".config", "factory", "github-token"), 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(); err == nil {
+			t.Fatal("종료 코드 0으로 끝났습니다")
+		}
+		if _, err := os.Stat(seen); err == nil {
+			t.Error("토큰을 읽지 못했는데 factory를 불렀습니다")
+		}
+		log, _ := os.ReadFile(filepath.Join(home, "factory-projects", "poll.log"))
+		if !strings.Contains(string(log), "github-token") {
 			t.Errorf("poll.log에 까닭이 없습니다: %q", log)
 		}
 	})

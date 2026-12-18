@@ -23,27 +23,34 @@ case "$cmd" in
   poll) log=poll.log ;;
   *) log="$cmd-cron.log" ;;
 esac
+# 터미널이 아니면 아래의 출력과 오류를 모두 로그로 보낸다. 토큰 파일을 읽지 못한 까닭도 로그에 남는다
+if [ ! -t 1 ]; then
+  exec >> "$log" 2>&1
+fi
 
-if [ -f "$conf/claude-oauth-token" ]; then
-  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$conf/claude-oauth-token")
+# 토큰 파일은 줄바꿈, CR, 앞뒤 공백을 지우고 읽는다. 없거나 비어 있으면 빈 글이다
+secret() {
+  [ -f "$1" ] || return 0
+  tr -d ' \t\r\n' < "$1"
+}
+tok=$(secret "$conf/claude-oauth-token")
+if [ -n "$tok" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN=$tok
   export CLAUDE_CODE_OAUTH_TOKEN
 fi
-if [ -f "$conf/github-token" ]; then
-  GITHUB_TOKEN=$(cat "$conf/github-token")
+GITHUB_TOKEN=$(secret "$conf/github-token")
 # gh에 계정이 둘 이상 로그인돼 있으면 계정을 적지 않은 gh auth token은 활성 계정의 토큰을 낸다. 대상 레포의 계정으로 고정한다
-elif ! GITHUB_TOKEN=$(gh auth token -u <계정> 2>/dev/null); then
-  echo "$(date '+%F %T') GitHub 토큰이 없습니다: $conf/github-token을 두거나 gh auth login을 합니다" >> "$log"
+if [ -z "$GITHUB_TOKEN" ] && ! GITHUB_TOKEN=$(gh auth token -u <계정> 2>/dev/null); then
+  echo "$(date '+%F %T') GitHub 토큰이 없습니다: $conf/github-token을 두거나 gh auth login을 합니다" >&2
   exit 1
 fi
 export GITHUB_TOKEN
-if [ -f "$conf/digest-webhook" ]; then
-  DIGEST_WEBHOOK=$(cat "$conf/digest-webhook")
+hook=$(secret "$conf/digest-webhook")
+if [ -n "$hook" ]; then
+  DIGEST_WEBHOOK=$hook
   export DIGEST_WEBHOOK
 fi
 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1   # 자동 업데이트와 텔레메트리를 끈다
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
 unset ANTHROPIC_API_KEY   # 있으면 claude -p가 구독을 두고 이 키로 과금한다
-if [ -t 1 ]; then
-  exec factory -C . "$cmd" "$@"
-fi
-exec factory -C . "$cmd" "$@" >> "$log" 2>&1
+exec factory -C . "$cmd" "$@"
