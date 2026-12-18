@@ -91,7 +91,7 @@ func TestRun_SecondReviewerUnreadableFails(t *testing.T) {
 func TestSecondReviewPrompt(t *testing.T) {
 	t.Parallel()
 	p := SecondReviewPrompt(ready("T-1"), "+ok", "verify 출력", "테스트 집계")
-	for _, want := range []string{"입력 경계", "오류 처리", "자원 정리", "완료 조건을 충족하는지는 다른 리뷰어가 본다", `"verdict"`} {
+	for _, want := range []string{"입력 경계", "오류 처리", "자원 정리", "보안:", "빠진 검사", "배포 환경을 짐작해야", "완료 조건을 충족하는지는 다른 리뷰어가 본다", `"verdict"`} {
 		if !strings.Contains(p, want) {
 			t.Errorf("두 번째 리뷰 지시에 %q가 없음:\n%s", want, p)
 		}
