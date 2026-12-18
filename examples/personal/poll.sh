@@ -3,6 +3,7 @@
 #   sh poll.sh                     poll (로그는 poll.log)
 #   sh poll.sh scout               scout (로그는 scout-cron.log)
 #   sh poll.sh digest -since 7d    한 주 요약 (로그는 digest-cron.log)
+#   sh poll.sh doctor              터미널에서 손으로 돌리면 로그 파일 대신 화면에 낸다
 # 토큰 값은 이 스크립트와 crontab, 타이머, plist에 적지 않는다. 저장소 밖의 권한 600 파일에 둔다.
 #   mkdir -p ~/.config/factory && (umask 077 && cat > ~/.config/factory/claude-oauth-token)   # 붙여 넣고 Ctrl-D
 #   (umask 077 && cat > ~/.config/factory/github-token)                                       # GitHub 개인 토큰
@@ -11,6 +12,9 @@
 # claude 명령에 --bare를 붙이면 토큰을 읽지 않는다.
 # github-token이 없으면 gh에 로그인된 계정의 토큰을 쓴다. 리눅스 서버처럼 gh 로그인이 없는 곳에서는 파일을 둔다.
 set -eu
+# claude는 USER가 없으면 이 컴퓨터의 로그인(macOS 키체인)을 읽지 못한다. cron이나 env -i처럼 USER를 주지 않는 곳을 위해 채운다
+USER=${USER:-$(id -un)}
+export USER
 cmd=${1:-poll}
 [ $# -gt 0 ] && shift
 conf="$HOME/.config/factory"
@@ -39,4 +43,7 @@ fi
 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1   # 자동 업데이트와 텔레메트리를 끈다
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
 unset ANTHROPIC_API_KEY   # 있으면 claude -p가 구독을 두고 이 키로 과금한다
+if [ -t 1 ]; then
+  exec factory -C . "$cmd" "$@"
+fi
 exec factory -C . "$cmd" "$@" >> "$log" 2>&1

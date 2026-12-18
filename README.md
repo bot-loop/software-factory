@@ -356,6 +356,7 @@ grep -rl '<계정>' ~/factory-projects | xargs sed -i '' 's/<계정>/me/g'   # m
 GITHUB_TOKEN=$(gh auth token -u <계정>) factory -C ~/factory-projects doctor
 ```
 
+- `crontab`, `launchd/`, `systemd/`의 경로에 든 `me`(`/Users/me`, `/home/me`)는 GitHub 계정이 아니라 이 컴퓨터의 사용자 이름임. 위 `sed`와 따로 바꿈
 - 켜 둔 것은 격리 없는 방식(`sandbox: {kind: host}`)이고 이 컴퓨터에 로그인된 Claude Code를 씀
   - Docker 격리 쪽은 같은 파일에 주석으로 있음
 - 대상 레포마다 `ready` 레이블을 만들어 둠
@@ -602,6 +603,12 @@ second_reviewer:
     - 둘 다 없으면 그 사실을 로그에 한 줄 남기고 1로 끝남
   - `~/.config/factory/digest-webhook`이 있으면 `DIGEST_WEBHOOK`으로 넘김
   - 첫 인자가 명령임. 없으면 `poll`이고 로그는 `poll.log`, 그 밖의 명령은 `<명령>-cron.log`
+  - 표준 출력이 터미널이면 로그 파일 대신 화면에 냄
+- cron이나 타이머와 같은 PATH로 `doctor`를 보려면 그 PATH만 주고 돌림
+  - `env -i HOME="$HOME" PATH='<crontab이나 유닛의 PATH>' sh ~/factory-projects/poll.sh doctor`
+  - 손으로 친 `factory doctor`는 셸의 PATH로 도구를 찾아 cron에서만 없는 도구(2026-12-18의 `golangci-lint`)를 놓침
+  - 2026-12-18에 이렇게 돌려 nvm 아래 깔린 `codex`가 crontab 예시의 PATH에 없는 것을 찾음
+  - 같은 때 `USER`가 없으면 `claude`가 키체인 로그인을 읽지 못하는 것도 찾음(`LOGNAME`만으로는 안 됨). `poll.sh`가 비어 있는 `USER`를 `id -un`으로 채움
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끔
   - `ANTHROPIC_API_KEY`는 지움
 - cron은 `examples/personal/crontab`, systemd는 `examples/personal/systemd/`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부름
@@ -1081,5 +1088,6 @@ kind: bug          # 선택. 결함을 고치는 일감
   - 구독 토큰일 때 `agent_allow`에 필요한 최소 호스트가 무엇인지도 이때 확인해야 함
 - 에이전트 이미지의 `GOLANGCI_LINT_VERSION`, `PYTHON` 빌드 인자로 이미지를 만드는 것
   - golangci-lint를 받아 체크섬을 확인하고 푸는 단계는 이 컴퓨터의 sh로 돌려 봄(아키텍처 둘 통과, 틀린 체크섬·모르는 아키텍처·없는 버전은 0이 아닌 코드)
-  - `docker build`는 2026-12-18에 돌려 통과함(위 「확인함」)
+  - `docker build`는 2026-12-18에 돌려 통과함(위 「확인함」). 그 기록의 빌드는 `GO_VERSION=1.27.4`이고 Go 체크섬 확인을 넣기 전임
+  - Go 체크섬 확인을 넣은 뒤 `GO_VERSION=1.27.5`로 다시 빌드해 이미지 안 `go version`이 `go1.27.5 linux/arm64`이고, 체크섬을 틀리게 주면 빌드가 1로 멈추는 것을 확인함(#183)
 - Spring·Rust·프런트 레포를 대상으로 한 실행

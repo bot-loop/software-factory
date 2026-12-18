@@ -1,4 +1,5 @@
-# 이 레포 자신을 factory의 대상으로 삼을 때의 설정. verify는 CI(.github/workflows)와 같은 네 명령이다.
+# 이 레포 자신을 factory의 대상으로 삼을 때의 설정. verify는 CI(.github/workflows)와 같은 네 가지를 본다.
+# CI의 gofmt는 setup-go가 go.mod의 판을 PATH에 넣은 것이라 아래 줄과 같은 판이다.
 # gofmt는 go가 go.mod를 보고 고른 도구 모음의 것을 쓴다. PATH의 gofmt는 go와 달리 판을 바꾸지 않아 옛 판이면 손대지 않은 파일도 걸린다.
 # 걸린 파일 이름은 표준 오류로 내보내 에이전트가 검증 출력에서 보게 한다.
 setup:

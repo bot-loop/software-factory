@@ -6,7 +6,7 @@ Closes #
 
 ## 확인
 
-- `gofmt -l .` 출력 없음, `go vet ./...`, `golangci-lint run`, `go test ./...`
+- `"$(go env GOROOT)/bin/gofmt" -l .` 출력 없음(PATH의 `gofmt`는 `go`와 달리 `go.mod`의 판으로 바꾸지 않음), `go vet ./...`, `golangci-lint run`, `go test ./...`
 - 새 테스트:
 - 실제로 돌려 본 명령과 출력:
 

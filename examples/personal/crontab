@@ -2,12 +2,13 @@
 # 리눅스 서버에서는 systemd/의 타이머를 써도 된다(로그인하지 않은 동안 돌리려면 loginctl enable-linger).
 # cron은 셸 설정을 읽지 않는다. factory, claude, gh, git과 검증 명령(go, golangci-lint, python3)이 있는 폴더를 PATH에 적는다.
 # me는 이 컴퓨터의 사용자 이름으로 바꾼다 (이 줄에서는 ~와 $HOME이 풀리지 않는다).
+# npm으로 깐 claude나 codex가 nvm 아래에 있으면 그 bin 폴더(~/.nvm/versions/node/<판>/bin)도 적는다. which로 나오는 것이 셸 함수면 whence -p로 실제 위치를 본다.
 # 리눅스 예: PATH=/home/me/go/bin:/home/me/.local/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin
 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/Users/me/.local/bin:/Users/me/go/bin
 
 # 토큰은 여기에 적지 않는다. poll.sh가 ~/.config/factory/의 권한 600 파일(구독 토큰, GitHub 토큰, 웹훅 주소)에서 읽는다.
 # 같은 폴더로 둘이 겹치면 뒤의 것이 잠금에서 거절되므로 겹쳐도 된다.
-# macOS의 cron은 키체인 로그인을 읽는다는 보장이 없어 토큰 파일을 둔다. launchd로 돌리면 첫 줄은 지운다(launchd/).
+# macOS의 cron은 키체인 로그인을 읽는다는 보장이 없어 토큰 파일을 둔다. launchd로 돌리면 poll 줄은 지운다(launchd/).
 */10 * * * *  sh ~/factory-projects/poll.sh
 0 7 * * 1     sh ~/factory-projects/poll.sh scout
 # 한 주 요약. digest.yaml이 웹훅이면 ~/.config/factory/digest-webhook을 둔다.

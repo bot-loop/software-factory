@@ -32,7 +32,7 @@ func TestExamples_PollScript(t *testing.T) {
 		seen = filepath.Join(home, "seen")
 		// 가짜 factory: 받은 인자와 환경을 적는다.
 		writeExec(t, filepath.Join(bin, "factory"), "#!/bin/sh\n"+
-			"{ echo \"args=$*\"; echo \"gh=${GITHUB_TOKEN:-}\"; echo \"hook=${DIGEST_WEBHOOK:-}\"; echo \"api=${ANTHROPIC_API_KEY:-}\"; echo \"pwd=$(pwd)\"; } > \""+seen+"\"\n")
+			"{ echo \"args=$*\"; echo \"gh=${GITHUB_TOKEN:-}\"; echo \"hook=${DIGEST_WEBHOOK:-}\"; echo \"api=${ANTHROPIC_API_KEY:-}\"; echo \"pwd=$(pwd)\"; echo \"user=${USER:-}\"; } > \""+seen+"\"\n")
 		gh := "#!/bin/sh\nexit 1\n"
 		if ghToken != "" {
 			gh = "#!/bin/sh\n[ \"$*\" = \"auth token -u me\" ] && echo " + ghToken + " && exit 0\nexit 1\n"
@@ -73,6 +73,10 @@ func TestExamples_PollScript(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := readSeen(t, seen)
+		// 환경에 USER가 없어도 claude가 로그인을 읽도록 poll.sh가 채운다
+		if strings.Contains(got, "user=\n") {
+			t.Errorf("USER를 채우지 않았습니다:\n%s", got)
+		}
 		for _, want := range []string{"args=-C . poll\n", "gh=from-file\n", "hook=https://example.com/hook\n", "api=\n", "pwd=" + filepath.Join(home, "factory-projects")} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%q가 없습니다:\n%s", want, got)
