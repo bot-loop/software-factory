@@ -96,6 +96,9 @@ type Workspace struct {
 	refreshOn  []string        // 의존성 선언 파일의 규칙. 올릴 내용이 이것을 바꾸면 준비 명령을 다시 돌린다
 	setupKey   string          // 준비 폴더가 지금 어떤 의존성 선언으로 준비됐는지. 빈 값이면 base의 것
 	tracked    map[string]bool // base에서 git이 관리하는 파일. 준비 폴더에서 이것을 뺀 나머지가 준비 명령이 만든 것이다
+	// 작업 브랜치와 origin/<Base>의 갈림점(merge-base). 이 일감의 변경은 여기서부터 센다.
+	// 새 일감은 origin/<Base>와 같다. 재작업이나 이어 가기는 브랜치를 만든 때의 base라서, 그 뒤 base에 들어온 남의 변경이 섞이지 않는다
+	forkPoint string
 }
 
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -149,6 +152,11 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 		return nil, err
 	}
 	w.BaseSHA = sha
+	fork, err := gitx.Run(ctx, w.Clean, "merge-base", "HEAD", "origin/"+base)
+	if err != nil {
+		return nil, fmt.Errorf("작업 브랜치 %s와 %s의 갈림점을 찾지 못했습니다: %w", w.Branch, base, err)
+	}
+	w.forkPoint = fork
 	cfg, err := readConfig(ctx, w.Clean, "origin/"+base)
 	if err != nil {
 		return nil, err
@@ -410,7 +418,7 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 	}
 	// 하위 저장소로 스테이징된 것이 있으면 멈춘다. 그 안의 파일은 diff에 보이지 않고,
 	// 다음 git 명령이 그 저장소의 설정(fsmonitor 등)을 이 컴퓨터에서 실행할 수 있다.
-	raw, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--raw", "--no-renames", "origin/"+w.Base)
+	raw, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--raw", "--no-renames", w.forkPoint)
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -419,12 +427,12 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 			return "", nil, false, fmt.Errorf("작업 폴더에 하위 저장소가 생겼거나 바뀌었습니다: %s", line)
 		}
 	}
-	if diff, err = gitx.Run(ctx, w.Clean, "diff", "--cached", "origin/"+w.Base); err != nil {
+	if diff, err = gitx.Run(ctx, w.Clean, "diff", "--cached", w.forkPoint); err != nil {
 		return "", nil, false, err
 	}
 	// -z 없이는 git이 ASCII가 아닌 경로를 따옴표와 8진수로 바꿔 적어서 보호 경로와 비교할 수 없다.
 	// --no-renames 없이는 이름을 바꾼 파일의 원래 경로가 빠져서, 보호 파일을 밖으로 옮긴 것을 못 본다.
-	names, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--name-only", "--no-renames", "-z", "origin/"+w.Base)
+	names, err := gitx.Run(ctx, w.Clean, "diff", "--cached", "--name-only", "--no-renames", "-z", w.forkPoint)
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -579,9 +587,9 @@ func (w *Workspace) Counted(ctx context.Context) ([]string, error) {
 	return w.stagedNames(ctx, "--find-renames")
 }
 
-// stagedNames는 base 대비 스테이징된 변경의 파일 이름이다. -z 없이는 ASCII가 아닌 경로가 따옴표로 바뀐다.
+// stagedNames는 갈림점 대비 스테이징된 변경의 파일 이름이다. -z 없이는 ASCII가 아닌 경로가 따옴표로 바뀐다.
 func (w *Workspace) stagedNames(ctx context.Context, opts ...string) ([]string, error) {
-	args := append(append([]string{"diff", "--cached", "--name-only", "-z"}, opts...), "origin/"+w.Base)
+	args := append(append([]string{"diff", "--cached", "--name-only", "-z"}, opts...), w.forkPoint)
 	out, err := gitx.Run(ctx, w.Clean, args...)
 	if err != nil {
 		return nil, err
