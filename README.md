@@ -120,6 +120,7 @@ reviewer:
   criteria: true          # 선택. 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
 second_reviewer:          # 선택. 첫 리뷰어가 승인한 뒤 완료 조건 밖의 결함만 보는 리뷰어
   command: ["claude", "-p", "--model", "<다른 모델>"]
+  # observe_until: "2027-01-05"  # 선택. 이날 전에는 수정 요청을 기록만 하고 막지 않는다
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다

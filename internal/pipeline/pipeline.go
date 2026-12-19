@@ -37,6 +37,8 @@ type Deps struct {
 	Reviewer  core.Agent // nil이면 리뷰 단계를 건너뛴다
 	// SecondReviewer가 있으면 Reviewer가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 한 번 더 리뷰한다
 	SecondReviewer core.Agent
+	// 이 시각 전에는 두 번째 리뷰의 수정 요청을 기록만 하고 막지 않는다. 처음 켠 저장소에서 지적이 맞는지 사람이 먼저 보는 기간이다
+	SecondObserveUntil time.Time
 	// Keyer가 있으면 리뷰가 반려한 지적마다 근본 원인 지문을 따로 짓게 한다. 리뷰 지시에는 지문을 적게 하지 않는다(findingkeys.go)
 	Keyer core.Agent
 	// AskQuestions가 참이면 구현 에이전트가 완료 조건만으로 정할 수 없는 선택을 질문으로 남기고 멈출 수 있다. 재작업에는 쓰지 않는다
@@ -545,6 +547,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			}
 			testNote += "\n" + baseNote
 		}
+		observed := "" // 관찰 기간이라 막지 않은 두 번째 리뷰의 지적
 		if d.Reviewer != nil {
 			var criteria []string
 			if d.ReviewCriteria {
@@ -554,7 +557,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			passes := []reviewPass{{journal.StepReview, d.Reviewer, ReviewPrompt(task, diff, verifyTail, testNote, criteria), criteria}}
 			if d.SecondReviewer != nil {
 				// 첫 리뷰어가 승인한 뒤에만 돈다. 첫 리뷰어의 답은 주지 않는다.
-				passes = append(passes, reviewPass{journal.StepReview2, d.SecondReviewer, SecondReviewPrompt(task, diff, verifyTail, testNote), nil})
+				passes = append(passes, reviewPass{journal.StepReview2, d.SecondReviewer, SecondReviewPrompt(task, diff, verifyTail, testNote, ws.ThreatModel), nil})
 			}
 			noted := ""
 			issues, rejected := "", false
@@ -582,6 +585,12 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 					if err := d.Journal.Findings(run, attempt, p.step, keys, review.Issues, d.Now()); err != nil {
 						d.Logf("%s 리뷰 지적 기록 실패: %v", task.ID, err)
 					}
+					if p.step == journal.StepReview2 && d.Now().Before(d.SecondObserveUntil) {
+						observed = keyedIssues(review.Issues, keys)
+						reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), observed))
+						d.Logf("%s 두 번째 리뷰의 수정 요청을 관찰 기간이라 막지 않음", task.ID)
+						continue
+					}
 					issues, noted, rejected = joined, keyedIssues(review.Issues, keys), true
 					break
 				}
@@ -602,6 +611,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		if flaky != "" {
 			body += "\n\n" + fmt.Sprintf(flakyNote, flaky)
 		}
+		if observed != "" {
+			body += "\n\n" + fmt.Sprintf(observedNote, d.SecondObserveUntil.Format("2006-01-02")) + observed
+		}
 		if task.Bug {
 			body += "\n\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다. " +
 				"그 테스트가 일감의 증상을 실제로 확인하는지 먼저 봐 주세요."
@@ -611,6 +623,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, exhausted, headEscalate, detail), nil
 }
+
+// observedNote는 관찰 기간에 두 번째 리뷰가 낸 수정 요청을 검토 요청 본문에 붙일 때 앞에 둔다. %s는 관찰이 끝나는 날이다.
+const observedNote = "두 번째 리뷰가 고칠 점을 냈지만 관찰 기간(%s까지)이라 막지 않았습니다. 지적이 맞는지 봐 주세요.\n"
 
 // reviewPass는 리뷰 한 번이다. 첫 리뷰어와 두 번째 리뷰어가 같은 길로 돈다.
 type reviewPass struct {

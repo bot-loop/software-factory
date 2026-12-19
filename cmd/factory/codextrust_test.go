@@ -41,3 +41,28 @@ func TestBuild_CodexReviewerNeedsSkipGitRepoCheck(t *testing.T) {
 		})
 	}
 }
+
+// observe_until은 YYYY-MM-DD이고 두 번째 리뷰어가 있어야 한다. 그날 0시가 관찰이 끝나는 때다.
+func TestBuild_SecondReviewerObserveUntil(t *testing.T) {
+	const rest = "sandbox:\n  kind: host\nrepo:\n  url: https://example.com/repo.git\n  base: main\ntracker:\n  kind: localmd\npublisher:\n  kind: local\nnotifier:\n  kind: log\nagent:\n  command: [\"true\"]\nreviewer:\n  command: [sh]\n"
+	for _, c := range []struct{ section, wantErr string }{
+		{"second_reviewer:\n  command: [sh]\n  observe_until: \"2027-01-05\"\n", ""},
+		{"second_reviewer:\n  command: [sh]\n  observe_until: \"내일\"\n", "YYYY-MM-DD"},
+		{"second_reviewer:\n  observe_until: \"2027-01-05\"\n", "second_reviewer.command"},
+	} {
+		cfg, root, err := loadConfig(writeConfig(t, rest+c.section))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := build(cfg, root, nil, "")
+		if c.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%q: 오류 = %v, %q가 있어야 함", c.section, err, c.wantErr)
+			}
+			continue
+		}
+		if err != nil || d.SecondObserveUntil.Format("2006-01-02 15:04") != "2027-01-05 00:00" {
+			t.Errorf("%q: SecondObserveUntil = %v, 오류 = %v", c.section, d.SecondObserveUntil, err)
+		}
+	}
+}

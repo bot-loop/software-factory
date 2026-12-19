@@ -54,7 +54,12 @@ type repoConfig struct {
 	MaxChangedFiles int `yaml:"max_changed_files"`
 	// 이 규칙에 맞는 파일을 바꾸면 테스트 파일도 함께 바꿔야 한다. 규칙은 보호 경로와 같다
 	RequireTestsFor []string `yaml:"require_tests_for"`
+	// 저장소 주인이 쓴 위협 모델 파일(저장소 안 상대 경로). 두 번째 리뷰 지시에 넣는다. 자동으로 보호 경로가 된다
+	ThreatModel string `yaml:"threat_model"`
 }
+
+// ThreatModelMax는 두 번째 리뷰 지시에 넣는 위협 모델 파일의 최대 크기다. 넘으면 설정 오류로 멈춘다(잘라 넣으면 빠진 항목을 모른다).
+const ThreatModelMax = 32 << 10
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
 type Check struct {
@@ -90,6 +95,8 @@ type Workspace struct {
 	MaxFiles  int  // 대상 레포 설정의 max_changed_files. 0이면 세지 않는다
 	// 대상 레포 설정의 require_tests_for. 비어 있으면 테스트를 요구하지 않는다
 	RequireTests []string
+	// 대상 레포 설정의 threat_model 파일 내용. origin/<Base>에서 읽어 변경이 자기 리뷰 기준을 바꾸지 못한다. 없으면 빈 값
+	ThreatModel string
 
 	afterSetup string            // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string            // 검증을 돌리는 폴더. 시도마다 새로 만든다
@@ -168,6 +175,20 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.refreshOn = cfg.RefreshSetupOn
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
 	w.RequireTests = cfg.RequireTestsFor
+	if cfg.ThreatModel != "" {
+		w.Protected = append(w.Protected, cfg.ThreatModel)
+		raw, err := gitx.Run(ctx, w.Clean, "show", "origin/"+base+":"+cfg.ThreatModel)
+		if err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return nil, cerr
+			}
+			return nil, fmt.Errorf("%w: %s의 threat_model %s를 origin/%s에서 읽지 못했습니다: %v", ErrConfig, ConfigPath, cfg.ThreatModel, base, err)
+		}
+		if len(raw) > ThreatModelMax {
+			return nil, fmt.Errorf("%w: %s의 threat_model %s가 %d바이트입니다 (%d바이트까지)", ErrConfig, ConfigPath, cfg.ThreatModel, len(raw), ThreatModelMax)
+		}
+		w.ThreatModel = raw
+	}
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
@@ -227,6 +248,9 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 				return cfg, fmt.Errorf("%w: %s의 %s 규칙 %q를 읽을 수 없습니다: %v", ErrConfig, ConfigPath, k.key, rule, err)
 			}
 		}
+	}
+	if t := cfg.ThreatModel; t != "" && (!filepath.IsLocal(t) || strings.ContainsAny(t, "\n:")) {
+		return cfg, fmt.Errorf("%w: %s의 threat_model %q는 저장소 안의 상대 경로여야 합니다", ErrConfig, ConfigPath, t)
 	}
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {

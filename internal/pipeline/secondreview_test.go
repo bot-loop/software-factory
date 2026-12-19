@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"software-factory/internal/core"
 	"software-factory/internal/journal"
@@ -90,7 +91,7 @@ func TestRun_SecondReviewerUnreadableFails(t *testing.T) {
 
 func TestSecondReviewPrompt(t *testing.T) {
 	t.Parallel()
-	p := SecondReviewPrompt(ready("T-1"), "+ok", "verify 출력", "테스트 집계")
+	p := SecondReviewPrompt(ready("T-1"), "+ok", "verify 출력", "테스트 집계", "")
 	for _, want := range []string{"입력 경계", "오류 처리", "자원 정리", "보안:", "빠진 검사", "배포 환경을 짐작해야", "완료 조건을 충족하는지는 다른 리뷰어가 본다", `"verdict"`} {
 		if !strings.Contains(p, want) {
 			t.Errorf("두 번째 리뷰 지시에 %q가 없음:\n%s", want, p)
@@ -194,5 +195,51 @@ func TestRun_SecondReviewerGetsNoCriteria(t *testing.T) {
 	}
 	if len(second) != 1 || strings.Contains(second[0], "완료 조건 항목") || strings.Contains(second[0], `"criteria"`) {
 		t.Errorf("두 번째 리뷰어 지시에 항목별 판정이 들어감:\n%s", second)
+	}
+}
+
+// 위협 모델이 없으면 지시에 그 절이 없고, 있으면 태그 안 자료로 들어간다.
+func TestSecondReviewPrompt_ThreatModel(t *testing.T) {
+	t.Parallel()
+	none := SecondReviewPrompt(ready("T-1"), "+ok", "v", "n", "")
+	if strings.Contains(none, "위협 모델") || strings.Contains(none, "threat-model") ||
+		!strings.Contains(none, "그렇게 적을 수 없으면 고칠 점이 아니다.\n\n답의 마지막에") {
+		t.Errorf("위협 모델이 없는 지시가 바뀜:\n%s", none)
+	}
+	with := SecondReviewPrompt(ready("T-1"), "+ok", "v", "n", "받아들인 위험: 로컬 사용자")
+	if !strings.Contains(with, "\n받아들인 위험: 로컬 사용자\n</threat-model-") || !strings.Contains(with, "고칠 점을 빼는 근거로만") {
+		t.Errorf("위협 모델 절이 맞지 않음:\n%s", with)
+	}
+}
+
+// 관찰 기간에는 두 번째 리뷰의 수정 요청이 막지 않고, 검토 요청 본문과 저널에 남는다. 기간이 지나면 막는다.
+func TestRun_SecondReviewObservePeriod(t *testing.T) {
+	t.Parallel()
+	for _, observing := range []bool{true, false} {
+		d, f := setup(t, ready("T-1"))
+		d.Agent = writer(f, "ok\n", "ok\n", "ok\n")
+		d.Reviewer = core.AgentFunc(func(context.Context, string, string) (string, error) {
+			return `{"verdict":"approve","issues":[]}`, nil
+		})
+		d.SecondReviewer = core.AgentFunc(func(context.Context, string, string) (string, error) {
+			return `{"verdict":"request_changes","issues":["경로 검사 빠짐"]}`, nil
+		})
+		d.SecondObserveUntil = d.Now().Add(-time.Hour)
+		if observing {
+			d.SecondObserveUntil = d.Now().Add(time.Hour)
+		}
+		res, err := Run(context.Background(), d, "T-1")
+		if err != nil {
+			t.Fatalf("관찰 %v: 오류 = %v", observing, err)
+		}
+		if observing != (res.Outcome == core.OutcomePublished) {
+			t.Errorf("관찰 %v: 결과 = %+v", observing, res)
+		}
+		if observing {
+			body := f.opened[len(f.opened)-1].Body
+			if !strings.Contains(body, "관찰 기간") || !strings.Contains(body, "- 경로 검사 빠짐") {
+				t.Errorf("본문에 관찰한 지적이 없음:\n%s", body)
+			}
+		}
 	}
 }
