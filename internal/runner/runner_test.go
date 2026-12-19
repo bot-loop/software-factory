@@ -94,3 +94,33 @@ func TestHostDropsSecretsByPhase(t *testing.T) {
 		}
 	}
 }
+
+// Offline이면 검증 단계에만 오프라인 환경변수가 들어가고, 이 컴퓨터에 같은 이름이 있어도 덮어쓴다. 끄면 그대로 넘긴다.
+func TestHostOfflineVerify(t *testing.T) {
+	t.Setenv("GOPROXY", "https://proxy.example")
+	for _, c := range []struct {
+		h     Host
+		phase Phase
+		want  bool
+	}{
+		{Host{Offline: true}, PhaseVerify, true},
+		{Host{Offline: true, Drop: []string{"X_SECRET"}}, PhaseVerify, true},
+		{Host{Offline: true}, PhaseSetup, false},
+		{Host{Offline: true}, PhaseAgent, false},
+		{Host{}, PhaseVerify, false},
+	} {
+		out, exit, err := c.h.Run(context.Background(), t.TempDir(), c.phase, []string{"env"}, "")
+		if err != nil || exit != 0 {
+			t.Fatalf("exit=%d err=%v", exit, err)
+		}
+		lines := strings.Split(out, "\n")
+		for _, kv := range OfflineEnv {
+			if slices.Contains(lines, kv) != c.want {
+				t.Errorf("%+v 단계 %d: %s 있음=%v, 기대 %v", c.h, c.phase, kv, !c.want, c.want)
+			}
+		}
+		if got := slices.Contains(lines, "GOPROXY=https://proxy.example"); got == c.want {
+			t.Errorf("%+v 단계 %d: 원래 GOPROXY 있음=%v", c.h, c.phase, got)
+		}
+	}
+}

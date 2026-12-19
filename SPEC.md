@@ -616,7 +616,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 |---|---|---|
 | 준비 | 열림 | 없음 |
 | 에이전트 | 기본 닫힘. `agent_allow`면 적은 호스트의 443 포트로만, `agent_network: true`면 전부 열림 | `agent_env`에 적은 이름만 |
-| 검증 | 닫힘 | 없음 |
+| 검증 | 닫힘 | 언어 도구의 오프라인 환경변수만 |
 
 공통
 - 호스트 사용자 ID로 실행(루트 아님), `--cap-drop ALL`, `no-new-privileges`, 프로세스 수 상한.
@@ -626,6 +626,9 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 - `agent_env`에 `ANTHROPIC_API_KEY`와 `CLAUDE_CODE_OAUTH_TOKEN`을 함께 적는 것도 설정 오류(`claude -p`는 API 키가 있으면 구독 토큰을 쓰지 않음).
 - `agent_env`에 적은 환경변수가 비어 있으면 `run`과 `poll`은 시작하지 않음.
 - 멈출 때는 컨테이너를 직접 끝내고 지움.
+- 검증 단계의 오프라인 환경변수: `GOTOOLCHAIN=local`, `GOPROXY=off`, `CARGO_NET_OFFLINE=true`, `npm_config_offline=true`, `PIP_NO_INDEX=1`.
+  - 네트워크가 이미 닫혀 있어 막는 것은 같고, 받으려다 시간 초과로 끝나는 대신 「오프라인이라 못 받음」으로 바로 실패함.
+  - 점검의 검증 단계(`network: true`가 아닌 점검)와 재생의 holdout도 같은 단계로 돎.
 
 ### 비밀값
 
@@ -661,8 +664,11 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
   - 팩토리 프로세스가 시작할 때 받은 환경을 읽을 수 있음(macOS `ps -E`, Linux `/proc/<pid>/environ`. 시작 뒤 `os.Unsetenv`해도 보임).
   - `gh` 로그인, 키체인, 파일 시스템을 읽을 수 있고 네트워크도 열려 있음.
   - 이름 지우기는 테스트나 로그가 환경변수를 찍어 실수로 새는 경우를 줄이는 장치임.
+- `verify_offline: true`면 검증 단계에 Docker 방식과 같은 오프라인 환경변수를 넣음. 이 컴퓨터에 같은 이름이 있어도 덮어씀.
+  - 기본은 꺼짐. 켜면 준비 단계에서 받지 않은 의존성과 다른 판의 Go 툴체인은 검증에서 실패함.
 - `doctor`의 알림
   - host 방식이면 `doctor`가 이 한계를 `알림` 줄로 알리고 실패로 세지 않음.
+  - host 방식에서 `verify_offline`이 꺼져 있으면 `알림` 줄로 알림.
   - 에이전트나 리뷰어 명령이 `claude`인데 `ANTHROPIC_API_KEY`가 있으면 `doctor`가 `알림` 줄로 알림(`claude -p`는 API 키가 있으면 이 컴퓨터에 로그인된 구독을 쓰지 않음).
   - 키로 돌리는 것도 정상 쓰임이고 로그인된 구독이 있는지는 팩토리가 알 수 없어서, 이 알림은 `doctor`의 실패로 세지 않음.
   - 환경변수는 있는지만 보고 값은 출력하지 않음.

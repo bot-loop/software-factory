@@ -305,3 +305,16 @@ func TestDockerSweep(t *testing.T) {
 		}
 	}
 }
+
+// 검증 단계 컨테이너에만 오프라인 환경변수가 들어간다.
+func TestDockerArgs_OfflineOnlyInVerify(t *testing.T) {
+	d := Docker{Image: "img"}
+	for phase, want := range map[Phase]bool{PhaseVerify: true, PhaseSetup: false, PhaseAgent: false} {
+		args := d.Args("n", "/w/tree", phase, []string{"x"}, nil)
+		for _, kv := range OfflineEnv {
+			if hasRun(args, "-e", kv) != want {
+				t.Errorf("단계 %d: %s 있음=%v, 기대 %v", phase, kv, !want, want)
+			}
+		}
+	}
+}

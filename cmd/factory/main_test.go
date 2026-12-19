@@ -743,3 +743,31 @@ func TestDoctor_HostAccessNotice(t *testing.T) {
 		t.Errorf("doctor 출력에 host 알림이 없음:\n%s", out.String())
 	}
 }
+
+// host 방식에서 verify_offline을 켜지 않으면 알리고, 켜거나 docker면 알리지 않는다.
+func TestHostOfflineNotice(t *testing.T) {
+	var cfg config
+	cfg.Sandbox.Kind = "host"
+	if got := hostOfflineNotice(cfg); !strings.HasPrefix(got, "알림\tsandbox.verify_offline\t") {
+		t.Errorf("꺼진 host 알림 = %q", got)
+	}
+	cfg.Sandbox.VerifyOffline = true
+	if got := hostOfflineNotice(cfg); got != "" {
+		t.Errorf("켠 host 알림 = %q", got)
+	}
+	cfg.Sandbox.Kind, cfg.Sandbox.VerifyOffline = "docker", false
+	if got := hostOfflineNotice(cfg); got != "" {
+		t.Errorf("docker 알림 = %q", got)
+	}
+	built, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\n  verify_offline: true\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := build(built, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := d.Runner.(runner.Host); !ok || !h.Offline {
+		t.Errorf("verify_offline이 host 러너에 들어가지 않음: %#v", d.Runner)
+	}
+}

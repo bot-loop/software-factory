@@ -111,6 +111,7 @@ sandbox:
   proxy_image: factory-proxy
   agent_env: [ANTHROPIC_API_KEY]
   # agent_network: true  # 에이전트 단계에 네트워크를 전부 연다. agent_allow와 함께 쓰면 설정 오류
+  # verify_offline: true  # host 방식에서 검증 단계에 GOPROXY=off 등 오프라인 환경변수를 넣는다. docker 방식은 늘 넣는다
 
 agent:
   command: ["claude", "-p", "--dangerously-skip-permissions"]  # 권한 확인을 끈다. 컨테이너 안이라서 쓴다
