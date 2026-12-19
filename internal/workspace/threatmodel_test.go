@@ -40,6 +40,12 @@ func TestPrepare_ThreatModelRefuses(t *testing.T) {
 		"저장소 밖":   {ConfigPath: "verify:\n  - true\nthreat_model: ../x.md\n"},
 		"절대 경로":   {ConfigPath: "verify:\n  - true\nthreat_model: /etc/passwd\n"},
 		"커밋 지정 꼴": {ConfigPath: "verify:\n  - true\nthreat_model: \"HEAD:x.md\"\n"},
+		// 아래는 git이 읽는 파일과 보호 규칙이 맞추는 파일이 달라져 위협 모델을 고쳐도 멈추지 않을 수 있는 꼴이다
+		"상위 단계":   {ConfigPath: "verify:\n  - true\nthreat_model: a/../t.md\n", "t.md": "x\n"},
+		"현재 단계":   {ConfigPath: "verify:\n  - true\nthreat_model: ./t.md\n", "t.md": "x\n"},
+		"glob 글자": {ConfigPath: "verify:\n  - true\nthreat_model: \"[t].md\"\n", "[t].md": "x\n"},
+		"별표":      {ConfigPath: "verify:\n  - true\nthreat_model: \"t*.md\"\n", "t*.md": "x\n"},
+		"끝의 /":    {ConfigPath: "verify:\n  - true\nthreat_model: t.md/\n", "t.md": "x\n"},
 	} {
 		if _, err := Prepare(ctx, runner.Host{}, remoteRepo(t, files), "main", t.TempDir(), "t", false); !errors.Is(err, ErrConfig) {
 			t.Errorf("%s: 오류 = %v, 설정 오류여야 함", name, err)
