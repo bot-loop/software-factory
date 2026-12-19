@@ -1,0 +1,5 @@
+[
+  {"script": "select x in a b; do c; done", "go": {"names": ["c"], "note": "bash"}, "rust": {"names": [], "note": "unreadable"}, "reason": "brush-parser가 select를 읽지 못함. 읽지 못한 글은 판단하지 않는 쪽이라 놓치기만 하고 잘못 실패시키지는 않음"},
+  {"script": "foo &> out", "go": {"names": ["foo"], "note": "bash"}, "rust": {"names": ["foo"], "note": ""}, "reason": "POSIX 모드의 brush-parser는 &>를 `foo &`와 `> out`으로 읽음. dash도 그렇게 읽으므로 이름은 같고, bash 문법 알림만 빠짐"},
+  {"script": "x[1]=2 go", "go": {"names": [], "note": ""}, "rust": {"names": ["go"], "note": ""}, "reason": "Go는 x[1]=2를 명령 이름으로 읽고 Rust는 배열 원소 지정으로 읽음. dash에서는 Go 쪽이 맞음. 이름이 하나 더 나옴"}
+]
