@@ -390,6 +390,14 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `id`는 행마다 다른 key.
   - 이 두 열이 생기기 전에 만든 저널은 열 때 `started_at`이 0으로 더해지고 `id`는 없음.
   - llm-wiki가 지시에 들어가지 않는 규범을 찾고 ontology가 페이지별로 셀 때 이 표를 읽음.
+- 표 `findings`(`id`, `run_id`, `attempt`, `step`, `key`, `text`, `created_at`)
+  - 리뷰가 `request_changes`를 낸 때 고칠 점마다 한 줄씩 적음. `step`은 `review` 또는 `review2`.
+  - `key`는 근본 원인 지문(영어 소문자·숫자·하이픈, 60자까지). 꼴이 틀리거나 지적 수와 지문 수가 다르거나 짓지 못하면 빈 값.
+  - 지문은 리뷰어가 아니라 반려 뒤 따로 부른 지문 짓기(단계 `keys`, 첫 리뷰어 명령)가 지음. 리뷰 지시는 지문을 모름.
+    - 리뷰어에게 지문을 함께 적게 했더니 재생에서 두 번째 리뷰가 일감을 막는 쪽으로 기움(#225).
+  - 지문 짓기 지시에 최근에 쓴 지문을 30개까지 넣어 같은 원인에 같은 지문을 쓰게 함. 읽지 못하면 목록 없이 지음.
+  - 짓기나 적기에 실패해도 실행을 멈추지 않고 진행 로그에 알림.
+  - 같은 지문이 다른 실행에서 되풀이되는지 셀 때 읽음. llm-wiki는 이 표 대신 실행 기록 원본의 `[지문]`을 셈.
   - 같은 값을 검토 요청 본문의 요약(시도, 테스트 변경, 변경 크기, AI 리뷰 생략) 뒤에도 아래 줄로 적음.
     - `지시에 넣은 문맥 페이지: …`
     - `문맥 상한(memory.max_bytes) 때문에 넣지 못한 페이지: …`
@@ -436,7 +444,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `usage_limit` | `interrupted` | 사용량 한도 |
 | `error` | `failed` | 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기) |
 
-단계 이름: `accept`, `setup`, `baseline`, `agent`, `require_tests`, `verify`, `verify_rerun`, `review`, `review2`, `repro`, `push`, `open_cr`, `comment`, `set_review`.
+단계 이름: `accept`, `setup`, `baseline`, `agent`, `require_tests`, `verify`, `verify_rerun`, `review`, `review2`, `keys`, `repro`, `push`, `open_cr`, `comment`, `set_review`.
 
 ### 이어 가기와 poll
 
@@ -727,6 +735,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
     - 보안은 공격자, 들어온 줄에서 닿은 줄까지의 경로, 빠진 검사를 모두 댈 수 있을 때만 고칠 사유임. 피해 대상이 없는 모범 사례 위반, 배포 환경을 짐작해야 하는 것, 서비스 거부류는 고칠 사유가 아님.
 - 리뷰어는 답의 끝에 `{"verdict": "approve" | "request_changes", "issues": [...]}`를 적음.
   - 답에서 판정이 읽히는 마지막 JSON을 씀.
+  - 실행 기록의 `시도 N 리뷰 지적:` 메모는 지문이 있는 지적 앞에 `[지문] `을 붙임(표 `findings` 참고).
   - 통과 여부는 `verdict` 값으로만 가름.
   - 공백뿐인 지적은 뺌.
   - `request_changes`인데 `issues`가 빈 목록이면 읽지 못한 것으로 봄.

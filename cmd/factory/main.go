@@ -546,6 +546,8 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, err
 		}
 		d.Reviewer = command(cfg.Reviewer.Command)
+		// 지문 짓기는 판정이 아니라 이름 붙이기라 첫 리뷰어 명령을 그대로 쓴다
+		d.Keyer = d.Reviewer
 	} else if cfg.Reviewer.Criteria {
 		return d, errors.New("reviewer.criteria를 쓰려면 reviewer.command가 필요합니다")
 	}

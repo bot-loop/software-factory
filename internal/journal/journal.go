@@ -23,6 +23,7 @@ const (
 	StepVerifyRerun  = "verify_rerun" // 검증이 실패해 같은 시도에서 한 번 더 돌린 것. ok면 다시 돌려 통과
 	StepReview       = "review"
 	StepReview2      = "review2"       // 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한 것
+	StepKeys         = "keys"          // 리뷰가 반려한 지적마다 근본 원인 지문을 지은 것. 리뷰 판정과 따로 부른다. ok면 지문을 하나라도 읽음
 	StepRepro        = "repro"         // 결함 일감에서 바뀐 테스트가 고치기 전 코드에서 실패하는지. ok면 실패함(재현됨)
 	StepRequireTests = "require_tests" // 테스트가 따라야 하는 경로를 바꾼 시도에 바뀐 테스트 파일이 있는지. ok면 있거나 그 경로를 바꾸지 않음
 	StepPush         = "push"          // Detail은 검토 요청 본문
@@ -81,6 +82,16 @@ CREATE TABLE IF NOT EXISTS context_pages (
 	started_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS context_pages_run ON context_pages(run_id);
+CREATE TABLE IF NOT EXISTS findings (
+	id         INTEGER PRIMARY KEY,
+	run_id     INTEGER NOT NULL REFERENCES runs(id),
+	attempt    INTEGER NOT NULL,
+	step       TEXT    NOT NULL,
+	key        TEXT    NOT NULL DEFAULT '',
+	text       TEXT    NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS findings_key ON findings(key, run_id);
 CREATE TABLE IF NOT EXISTS checks (
 	name       TEXT    PRIMARY KEY,
 	task_id    TEXT    NOT NULL,
@@ -245,6 +256,48 @@ func (j *Journal) ContextPages(run int64, used, dropped []string) (err error) {
 		}
 	}
 	return tx.Commit()
+}
+
+// Findings는 리뷰 한 번이 낸 고칠 점을 지문과 함께 적는다. keys는 texts와 같은 길이이고 지문을 읽지 못한 자리는 빈 값이다.
+// 같은 지문이 다른 실행에서 되풀이되는지는 이 표를 실행 번호로 묶어 센다.
+func (j *Journal) Findings(run int64, attempt int, step string, keys, texts []string, at time.Time) (err error) {
+	if len(keys) != len(texts) {
+		return fmt.Errorf("리뷰 지적 %d개에 지문 %d개", len(texts), len(keys))
+	}
+	tx, err := j.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	for i, text := range texts {
+		if _, err := tx.Exec(`INSERT INTO findings (run_id, attempt, step, key, text, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			run, attempt, step, keys[i], text, at.UnixMilli()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// FindingKeys는 최근에 쓴 지문을 새것부터 n개까지 겹치지 않게 돌려준다. 리뷰 지시에 넣어 같은 원인에 같은 지문을 쓰게 한다.
+func (j *Journal) FindingKeys(n int) ([]string, error) {
+	rows, err := j.db.Query(`SELECT key FROM findings WHERE key != '' GROUP BY key ORDER BY MAX(id) DESC LIMIT ?`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	return keys, rows.Err()
 }
 
 // RecordCheck는 점검이 실패해 일감을 만들었음을 적는다. 같은 점검의 앞선 기록은 덮어쓴다.

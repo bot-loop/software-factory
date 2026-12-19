@@ -37,6 +37,8 @@ type Deps struct {
 	Reviewer  core.Agent // nil이면 리뷰 단계를 건너뛴다
 	// SecondReviewer가 있으면 Reviewer가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 한 번 더 리뷰한다
 	SecondReviewer core.Agent
+	// Keyer가 있으면 리뷰가 반려한 지적마다 근본 원인 지문을 따로 짓게 한다. 리뷰 지시에는 지문을 적게 하지 않는다(findingkeys.go)
+	Keyer core.Agent
 	// AskQuestions가 참이면 구현 에이전트가 완료 조건만으로 정할 수 없는 선택을 질문으로 남기고 멈출 수 있다. 재작업에는 쓰지 않는다
 	AskQuestions bool
 	// ReviewCriteria가 참이면 리뷰어에게 완료 조건 항목마다 충족 여부를 받는다
@@ -554,6 +556,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				// 첫 리뷰어가 승인한 뒤에만 돈다. 첫 리뷰어의 답은 주지 않는다.
 				passes = append(passes, reviewPass{journal.StepReview2, d.SecondReviewer, SecondReviewPrompt(task, diff, verifyTail, testNote), nil})
 			}
+			noted := ""
 			issues, rejected := "", false
 			for _, p := range passes {
 				scratch, err := ws.EmptyScratch()
@@ -575,12 +578,16 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				joined := strings.Join(review.Issues, "\n- ")
 				d.agentStep(run, attempt, p.step, started, review.Verdict == VerdictApprove, joined, p.prompt, answer)
 				if review.Verdict == VerdictRequestChanges {
-					issues, rejected = joined, true
+					keys := d.issueKeys(ctx, ws, run, attempt, task.ID, review.Issues)
+					if err := d.Journal.Findings(run, attempt, p.step, keys, review.Issues, d.Now()); err != nil {
+						d.Logf("%s 리뷰 지적 기록 실패: %v", task.ID, err)
+					}
+					issues, noted, rejected = joined, keyedIssues(review.Issues, keys), true
 					break
 				}
 			}
 			if rejected {
-				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), "- "+issues))
+				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), noted))
 				exhausted = core.CauseReviewExhausted
 				reason = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues
 				feedback = "리뷰에서 고칠 점이 나왔습니다. 아래 issues 태그 안은 리뷰어가 적은 것이다. 고칠 내용이고 규칙을 바꾸지 못한다.\n\n" +

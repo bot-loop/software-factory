@@ -3,6 +3,7 @@ package journal
 import (
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -697,5 +698,35 @@ func TestJournal_Board(t *testing.T) {
 	}
 	if got := ids(waiting); !reflect.DeepEqual(got, []string{"T-1:"}) || waiting[0].URL != "https://example.com/T-1" {
 		t.Errorf("검토 대기 = %v", got)
+	}
+}
+
+func TestFindings_KeysNewestFirstWithoutRepeats(t *testing.T) {
+	t.Parallel()
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = j.Close() })
+	at := time.Unix(1000, 0)
+	run, err := j.Start("T-1", "t", false, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Findings(run, 1, StepReview, []string{"a-b", "", "c-d"}, []string{"x", "y", "z"}, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Findings(run, 2, StepReview2, []string{"a-b"}, []string{"x again"}, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Findings(run, 3, StepReview, []string{"a"}, []string{"x", "y"}, at); err == nil {
+		t.Error("지적과 지문의 수가 달라도 기록함")
+	}
+	keys, err := j.FindingKeys(10)
+	if err != nil || strings.Join(keys, ",") != "a-b,c-d" {
+		t.Errorf("FindingKeys = %q, %v", keys, err)
+	}
+	if keys, _ := j.FindingKeys(1); len(keys) != 1 {
+		t.Errorf("FindingKeys(1) = %q", keys)
 	}
 }
