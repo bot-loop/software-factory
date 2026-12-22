@@ -85,6 +85,8 @@ type config struct {
 		AgentAllow   []string `yaml:"agent_allow"`   // 에이전트 단계에 이 호스트들로만 나가게 한다 (proxy_image 필요)
 		ProxyImage   string   `yaml:"proxy_image"`
 		AgentEnv     []string `yaml:"agent_env"`
+		// host 방식에서 검증 단계에 언어 도구의 오프라인 환경변수(runner.OfflineEnv)를 넣는다. docker 방식은 늘 넣는다
+		VerifyOffline bool `yaml:"verify_offline"`
 	} `yaml:"sandbox"`
 	Agent struct {
 		Command []string `yaml:"command"`
@@ -429,7 +431,8 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
 		// 비밀값 이름(agent_env는 여기서 늘 비어 있다)을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다(runner.Host).
-		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv}}
+		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv},
+			Offline: cfg.Sandbox.VerifyOffline}
 		if subscription {
 			// 구독으로 가지 않게 하는 이름은 비밀값이 아니어도 모든 단계에서 지운다. 설정 파일의 apiKeyHelper는 여기서 못 막아 run·poll이 claude auth status로 본다.
 			host.Drop = append(append(host.Drop, claudeRouteEnvs...), codexRouteEnvs...)
