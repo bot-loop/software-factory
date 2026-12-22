@@ -43,6 +43,7 @@ verify_baseline: true          # 선택. 에이전트를 부르기 전에 base �
 verify_rerun: true             # 선택. 검증이 실패하면 같은 시도에서 한 번 더 돌린다
 max_changed_files: 20          # 선택. 에이전트가 이보다 많은 파일을 바꾸면 멈춘다
 require_tests_for: [internal/] # 선택. 이 경로의 파일을 바꾸면 테스트 파일도 함께 바꿔야 한다
+threat_model: docs/위협.md       # 선택. 사람이 쓴 위협 모델. 두 번째 리뷰 지시에 넣는다
 ```
 
 - `verify_baseline: true`
@@ -80,6 +81,13 @@ require_tests_for: [internal/] # 선택. 이 경로의 파일을 바꾸면 테�
   - 더하거나 고친 테스트 파일이 하나라도 있으면 통과임(지운 테스트 파일은 세지 않음)
   - 그 테스트가 무엇을 확인하는지는 보지 않음
   - 적지 않으면 검사하지 않음
+
+- `threat_model`
+  - 저장소 주인이 쓴 위협 모델 파일 경로. 팩토리는 이 파일을 만들지 않음
+  - base 커밋에서 읽어 두 번째 리뷰 지시에 넣고, 그 경로는 보호 경로가 됨. `second_reviewer`가 없으면 보호 경로로만 쓰임
+  - 「원하지 않는 것」(받아들인 위험, 막지 않는 것, 범위 밖)에 맞는 지적은 고칠 점이 아님. 단 critical이거나 코드가 그 항목과 모순되면 고칠 점으로 남김
+  - base에 일반 파일로 없거나, 32KiB를 넘거나, 경로에 glob 글자나 `.` `..` 단계가 있으면 설정 오류
+  - 적지 않으면 리뷰 지시가 전과 같음
 
 - `required_sections`
   - 적은 낱말마다 일감 설명에 그 낱말이 든 제목 줄(`#`~`######`)이 있어야 함
@@ -123,7 +131,7 @@ reviewer:
   criteria: true          # 선택. 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
 second_reviewer:          # 선택. 첫 리뷰어가 승인한 뒤 완료 조건 밖의 결함만 보는 리뷰어
   command: ["claude", "-p", "--model", "<다른 모델>"]
-  # observe_until: "2027-01-05"  # 선택. 이날 전에는 수정 요청을 기록만 하고 막지 않는다
+  # observe_until: "2027-01-05"  # 선택. 이날 전에는 보안 지적을 기록만 하고 막지 않는다
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
@@ -159,6 +167,8 @@ record: {prompt_max_bytes: 65536}
   - 첫 리뷰어의 답은 주지 않음
   - 고칠 점이 나오면 첫 리뷰어와 같이 다음 시도로 넘김
   - 판정을 읽지 못하면 `failed`임
+  - `observe_until: "YYYY-MM-DD"`를 적으면 그날 전에는 보안 지적을 기록만 하고 막지 않음. 처음 켜는 저장소용
+    - 지시에 보안 지적을 「보안:」으로 시작하라고 더함. 표시가 없는 지적은 그대로 막음
   - 관점을 나눈 근거가 모델을 바꾼 근거보다 낫다는 조사(#103)에 따라 관점은 지시에 고정하고 모델은 명령으로 고름
   - `reviewer.command` 없이 적으면 설정 오류임
   - `stats`의 리뷰 승인율은 첫 리뷰(`review`)만 셈

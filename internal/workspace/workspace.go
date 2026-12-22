@@ -177,12 +177,17 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.RequireTests = cfg.RequireTestsFor
 	if cfg.ThreatModel != "" {
 		w.Protected = append(w.Protected, cfg.ThreatModel)
+		// 폴더나 심볼릭 링크도 git show가 글(목록, 링크 경로)을 내놓으므로 일반 파일인지 먼저 본다
+		entry, err := gitx.Run(ctx, w.Clean, "ls-tree", "origin/"+base, "--", cfg.ThreatModel)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(entry, "100") {
+			return nil, fmt.Errorf("%w: %s의 threat_model %s가 origin/%s에 일반 파일로 없습니다", ErrConfig, ConfigPath, cfg.ThreatModel, base)
+		}
 		raw, err := gitx.Run(ctx, w.Clean, "show", "origin/"+base+":"+cfg.ThreatModel)
 		if err != nil {
-			if cerr := ctx.Err(); cerr != nil {
-				return nil, cerr
-			}
-			return nil, fmt.Errorf("%w: %s의 threat_model %s를 origin/%s에서 읽지 못했습니다: %v", ErrConfig, ConfigPath, cfg.ThreatModel, base, err)
+			return nil, err
 		}
 		if len(raw) > ThreatModelMax {
 			return nil, fmt.Errorf("%w: %s의 threat_model %s가 %d바이트입니다 (%d바이트까지)", ErrConfig, ConfigPath, cfg.ThreatModel, len(raw), ThreatModelMax)

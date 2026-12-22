@@ -3,6 +3,8 @@ package workspace
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -54,5 +56,39 @@ func TestPrepare_ThreatModelRefuses(t *testing.T) {
 	w, err := Prepare(ctx, runner.Host{}, remoteRepo(t, map[string]string{ConfigPath: "verify:\n  - true\n"}), "main", t.TempDir(), "t", false)
 	if err != nil || w.ThreatModel != "" {
 		t.Errorf("적지 않은 레포: ThreatModel = %q, 오류 = %v", w.ThreatModel, err)
+	}
+}
+
+// git show는 심볼릭 링크의 가리키는 경로와 폴더의 목록도 내놓는다. 그것을 위협 모델로 넣지 않는다.
+func TestPrepare_ThreatModelNotRegularFile(t *testing.T) {
+	isolateGit(t)
+	for _, path := range []string{"link.md", "docs"} {
+		src := configRepo(t, map[string]string{ConfigPath: "verify:\n  - true\nthreat_model: " + path + "\n", "t.md": "x\n"})
+		writeFile(t, filepath.Join(src, "docs", "t.md"), "x\n")
+		if err := os.Symlink("t.md", filepath.Join(src, "link.md")); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, src, "add", "-A")
+		gitIn(t, src, "commit", "--quiet", "-m", "files")
+		if _, err := Prepare(context.Background(), runner.Host{}, src, "main", t.TempDir(), "t", false); !errors.Is(err, ErrConfig) {
+			t.Errorf("%s: 오류 = %v, 설정 오류여야 함", path, err)
+		}
+	}
+}
+
+// 이어 가는 작업 브랜치가 위협 모델을 고쳐 놓았어도 base의 내용을 읽는다.
+func TestPrepare_ThreatModelIgnoresWorkBranch(t *testing.T) {
+	isolateGit(t)
+	src := configRepo(t, map[string]string{ConfigPath: "verify:\n  - true\nthreat_model: t.md\n", "t.md": "base의 글\n"})
+	gitIn(t, src, "checkout", "--quiet", "-b", BranchFor("t"))
+	writeFile(t, filepath.Join(src, "t.md"), "작업 브랜치의 글\n")
+	gitIn(t, src, "commit", "--quiet", "-a", "-m", "head")
+	gitIn(t, src, "checkout", "--quiet", "main")
+	w, err := Prepare(context.Background(), runner.Host{}, src, "main", t.TempDir(), "t", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(w.ThreatModel, "base의 글") || strings.Contains(w.ThreatModel, "작업 브랜치") {
+		t.Errorf("ThreatModel = %q", w.ThreatModel)
 	}
 }
