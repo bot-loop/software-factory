@@ -9,10 +9,10 @@
 - 작업 브랜치: `factory/<일감 ID>`
 
 - 규칙 파일(AGENTS.md)은 에이전트에게 하는 부탁이고, 이 도구는 강제임
-  - 검증은 에이전트의 말이 아니라 종료 코드로 판정함
+  - 검증은 종료 코드로 판정함. 에이전트의 말은 판정에 쓰지 않음
   - 판정 기준과 CI 설정을 에이전트가 바꾸면 멈춤
-  - Docker 방식에서 에이전트는 push와 검토 요청에 쓰는 토큰이 없는 컨테이너에서 돎. 에이전트 자신의 인증 토큰만 `agent_env`로 넣음
-  - 격리 없는 방식(`sandbox: host`)은 컨테이너가 아니라 같은 사용자 권한으로 돎(SPEC §4)
+  - Docker 방식에서 에이전트는 push와 검토 요청에 쓰는 토큰이 없는 컨테이너에서 실행됨. 에이전트 자신의 인증 토큰만 `agent_env`로 넣음
+  - 격리 없는 방식(`sandbox: host`)은 컨테이너 없이 같은 사용자 권한으로 실행됨(SPEC §4)
 
 - 동작 규칙은 [SPEC.md](SPEC.md)에 있음
 
@@ -44,7 +44,7 @@ require_tests_for: [internal/] # 선택. 이 경로의 파일을 바꾸면 테�
 ```
 
 - `verify_baseline: true`
-  - 새 실행마다 준비 명령 뒤, 첫 에이전트 호출 전에 base 그대로 검증 명령을 돌림(저널 `baseline` 단계)
+  - 새 실행마다 준비 명령 뒤, 첫 에이전트 호출 전에 base 그대로 검증 명령을 실행함(저널 `baseline` 단계)
   - 실패하면 에이전트를 부르지 않고 `escalated`(원인 `base_broken`, 시도 0회)로 멈춤
   - 사유에 실패한 명령과 출력 끝부분을 적음
   - 재작업과 제목이 `[점검] `으로 시작하는 일감(점검이 만든 일감)은 건너뜀
@@ -53,7 +53,7 @@ require_tests_for: [internal/] # 선택. 이 경로의 파일을 바꾸면 테�
   - 적지 않으면 돌리지 않음
 
 - `verify_rerun: true`
-  - 검증이 실패했을 때 새 검증 폴더에서 한 번 더 돌림(저널 `verify_rerun` 단계)
+  - 검증이 실패했을 때 새 검증 폴더에서 한 번 더 실행함(저널 `verify_rerun` 단계)
   - 다시 돌려 통과하면 그 시도를 이어 가고, 검토 요청 본문에 `` 검증 명령 `<명령>`이 첫 실행에서 실패했고 다시 돌려 통과했습니다. ``를 적음
   - 플래키인지 코드 결함인지는 사람이 봄
   - 다시 돌려도 실패하면 전처럼 다음 시도로 감
@@ -100,7 +100,7 @@ tracker:
   allowed_authors: [me]   # github에서는 필수
 publisher: {kind: github} # local | github. local이면 dir(안 적으면 changes)에 검토 요청을 md로 남긴다
 notifier: {kind: webhook, url_env: DISCORD_WEBHOOK, format: discord}  # log | webhook. log면 path(안 적으면 .factory/notify.log)에 쌓는다
-heartbeat: {url_env: FACTORY_HEARTBEAT}  # 선택. poll 한 바퀴가 끝날 때마다 이 주소(Healthchecks식)로 성공, 오류면 <주소>/fail
+heartbeat: {url_env: FACTORY_HEARTBEAT}  # 선택. poll 1회가 끝날 때마다 이 주소(Healthchecks식)로 성공, 오류면 <주소>/fail
 
 sandbox:
   kind: docker            # docker | host (host는 격리 없음)
@@ -274,7 +274,7 @@ factory init https://github.com/me/my-service.git
 
 - `my-service/factory.yaml`(프로젝트 설정 초안)과 `my-service/tasks/`가 생김
   - 주소가 GitHub면 그 레포의 이슈를 일감으로 쓰는 설정이 됨
-  - `allowed_authors`는 비어 있어서 채워야 돎
+  - `allowed_authors`는 비어 있어서 채워야 동작함
 
 - 대상 레포에 `.factory.yaml`이 없으면 `my-service/target.factory.yaml`도 생김
   - 레포 맨 위의 파일(`go.mod`, `package.json`과 잠금 파일, `gradlew`, `pom.xml`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `setup.py`)로 준비·검증 명령을 짐작한 초안임
@@ -296,7 +296,7 @@ factory init https://github.com/me/my-service.git
 ### 레포 여러 개
 
 - 레포마다 폴더를 하나씩 두고 그 안에 `factory.yaml`을 둠
-- `-C`로 한 번에 돌림
+- `-C`로 한 번에 실행함
 - 상태(`.factory/`)는 폴더마다 따로임
 
 ```
@@ -340,7 +340,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
 - 대비 방법
   - 프로젝트의 `factory.yaml`에 `heartbeat: {url_env: FACTORY_HEARTBEAT}`를 적음
   - Healthchecks.io 같은 서비스의 ping 주소를 그 환경변수로 줌
-- `poll` 한 바퀴가 끝날 때마다 GET 한 번을 보냄
+- `poll` 1회가 끝날 때마다 GET 한 번을 보냄
   - 성공은 주소 그대로 보냄
   - 오류는 `<주소>/fail`로 보냄(주소에 `?rid=` 같은 쿼리가 있으면 경로 끝에 붙이고 쿼리는 그대로)
 - 정해 둔 시간 안에 성공 신호가 없으면 그 서비스가 알림
@@ -349,7 +349,7 @@ factory -C projects -j 3 poll     # 프로젝트 셋을 함께. 결과는 모두
   - 같은 주소를 쓰는 프로젝트 중 하나라도 오류면 `/fail`임
 - 신호를 보내지 못해도 `poll`의 결과는 그대로임
 - 다른 `poll`이 돌고 있어 시작하지 못한 `poll`은 보내지 않음
-- 한 바퀴가 에이전트 실행만큼 길 수 있으니 유예 시간은 `max_minutes`보다 넉넉히 둠
+- `poll` 1회가 에이전트 실행만큼 길 수 있으니 유예 시간은 `max_minutes`보다 넉넉히 둠
 - 주소는 비밀값으로 다룸
 
 #### 프로젝트 폴더 예시
@@ -504,7 +504,7 @@ agent:
   - 지우는 이름: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`
   - 에이전트·리뷰어 단계에는 구독 토큰 `CLAUDE_CODE_OAUTH_TOKEN`만 남김
 - 설정 파일의 `apiKeyHelper`나 `/login`이 저장한 API 키는 환경변수로 막을 수 없음
-  - 그래서 `run`과 `poll`은 일감을 받기 전에 `claude` 명령마다 `claude auth status`를 에이전트 단계 환경으로 돌림
+  - 그래서 `run`과 `poll`은 일감을 받기 전에 `claude` 명령마다 `claude auth status`를 에이전트 단계 환경으로 실행함
   - `authMethod`가 `claude.ai`(로그인)나 `oauth_token`(setup-token 토큰)이 아니면 멈춤
   - 오류에는 인증 방식 이름만 적고 계정 같은 출력은 적지 않음
 - `doctor`도 같은 확인을 한 줄로 보고함
@@ -552,7 +552,7 @@ agent:
 - 읽을 수 있는 것: 로그인 정보와 파일 시스템
   - `gh auth token`, `~/.config/gh`, 키체인, `SSH_AUTH_SOCK`으로 닿는 ssh 키 같은 이 컴퓨터의 로그인 정보와 파일 시스템
   - 네트워크도 열려 있음
-- 그래서 믿지 못하는 사람이 일감 글을 쓸 수 있는 저장소는 Docker 방식으로 돌림
+- 그래서 믿지 못하는 사람이 일감 글을 쓸 수 있는 저장소는 Docker 방식으로 실행함
   - host 방식이면 `doctor`가 「에이전트와 검증 명령이 이 컴퓨터 사용자의 토큰과 로그인 정보를 읽을 수 있습니다. 믿지 못하는 일감 글이 들어오는 저장소는 docker 방식으로 돌립니다」를 `알림` 줄로 붙임(실패로 세지 않음)
 
 ### ChatGPT(Codex CLI)로 돌리기
@@ -612,12 +612,12 @@ second_reviewer:
   - `~/.config/factory/digest-webhook`이 있으면 `DIGEST_WEBHOOK`으로 넘김
   - 첫 인자가 명령임. 없으면 `poll`이고 로그는 `poll.log`, 그 밖의 명령은 `<명령>-cron.log`
   - 표준 출력이 터미널이면 로그 파일 대신 화면에 냄
-- cron이나 타이머와 같은 PATH로 `doctor`를 보려면 그 PATH만 주고 돌림
+- cron이나 타이머와 같은 PATH로 `doctor`를 보려면 그 PATH만 주고 실행함
   - `env -i HOME="$HOME" PATH='<crontab이나 유닛의 PATH>' sh ~/factory-projects/poll.sh doctor`
   - 손으로 친 `factory doctor`는 셸의 PATH로 도구를 찾아 cron에서만 없는 도구(2026-12-18의 `golangci-lint`)를 놓침
   - 2026-12-18에 이렇게 돌려 nvm 아래 깔린 `codex`가 crontab 예시의 PATH에 없는 것을 찾음
   - 같은 때 `USER`가 없으면 `claude`가 키체인 로그인을 읽지 못하는 것도 찾음(`LOGNAME`만으로는 안 됨). `poll.sh`가 비어 있는 `USER`를 `id -un`으로 채움
-  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 끔
+  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`로 자동 업데이트와 텔레메트리를 비활성화함
   - `ANTHROPIC_API_KEY`는 지움
 - cron은 `examples/personal/crontab`, systemd는 `examples/personal/systemd/`, launchd는 `examples/personal/launchd/com.example.factory-poll.plist`(10분마다 poll)가 이 스크립트를 부름
   - 토큰 값은 crontab, 유닛 파일, plist 어디에도 적지 않음
@@ -771,7 +771,7 @@ holdout:
 - holdout은 에이전트가 보지 못하는 확인임
   - 팩토리의 검증은 통과했는데 holdout에서 실패한 실행이 거짓 성공임
   - 사례 폴더를 대상 레포나 `memory.dir` 안에 두면 에이전트가 읽으므로 따로 둠
-  - holdout 명령은 검증 명령과 같은 방식으로 돎. `sandbox.kind`가 `docker`면 컨테이너 안에서 네트워크가 닫힌 채 비밀값 없이, `host`면 격리 없이 이 컴퓨터에서 돎
+  - holdout 명령은 검증 명령과 같은 방식으로 실행됨. `sandbox.kind`가 `docker`면 컨테이너 안에서 네트워크가 닫힌 채 비밀값 없이, `host`면 격리 없이 이 컴퓨터에서 실행됨
 - 결과는 `results.csv`에 실행마다 한 줄씩 덧붙음
   - 중간에 멈춰도 끝난 실행은 남음
   - 같은 이름표로 다시 돌리면 줄이 더해지므로 새로 재려면 파일을 지우거나 이름표를 바꿈
@@ -836,7 +836,7 @@ kind: bug          # 선택. 결함을 고치는 일감
   - 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 돌렸을 때 실패해야 함
   - 테스트 없이 고쳤거나 고치기 전에도 통과하는 테스트면 다시 시킴
 
-- 결함 일감이 아니어도 테스트 파일과 그 밖의 파일을 함께 바꾸면 검증 통과 뒤 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 한 번 더 돌림
+- 결함 일감이 아니어도 테스트 파일과 그 밖의 파일을 함께 바꾸면 검증 통과 뒤 바뀐 테스트 파일만 고치기 전 코드에 얹어 검증 명령을 한 번 더 실행함
   - 결과는 저널의 `repro` 단계와 검토 요청 본문, 리뷰 지시에 `변경 전 확인: ...` 한 줄로 남김
   - 통과해도 다시 시키지 않음
   - 새 기능의 테스트는 고치기 전 코드에서 컴파일조차 안 돼 「실패했습니다」로 나오므로 약한 신호임
@@ -944,7 +944,7 @@ kind: bug          # 선택. 결함을 고치는 일감
   - "cmd/factory 설정 읽기 테스트 추가" 일감이 구현 50초·검증 19초·리뷰 15초 뒤 한 번에 올라감
   - 올라온 `cmd/factory/main_test.go`는 사람이 읽고 이 레포에 가져옴
 
-확인함 (2026-12-09, 실제 GitHub의 비공개 시험 레포, 격리 없이 실제 Claude Code)
+확인함 (2026-12-09, 실제 GitHub의 비공개 테스트 레포, 격리 없이 실제 Claude Code)
 - 이슈(`ready` 레이블)를 `poll`로 처리
   - PR이 열리고 본문에 `Closes #1`이 들어감
   - 이슈에 `status:review` 레이블과 주소 코멘트가 붙음
@@ -1059,12 +1059,12 @@ kind: bug          # 선택. 결함을 고치는 일감
   - ontology: `.factory.yaml`에 `checks`가 없어 아무것도 하지 않음. 뒤에 점검을 더함
 
 확인함 (2026-12-18, 리눅스 주기 실행)
-- `debian:bookworm-slim` 컨테이너에서 systemd를 PID 1로 띄우고 일반 사용자로 시험
+- `debian:bookworm-slim` 컨테이너에서 systemd를 PID 1로 띄우고 일반 사용자로 테스트
   - `factory`는 `CGO_ENABLED=0 GOOS=linux`로 교차 빌드함(SQLite 드라이버가 순수 Go라 C 컴파일러가 필요 없음)
   - 일감 창구는 로컬 md, 에이전트는 `sh -c 'echo hi > hello.txt'`, GitHub 토큰은 `~/.config/factory/github-token`의 가짜 값
 - systemd 사용자 타이머
   - `systemd-analyze --user verify`가 유닛 여섯 개를 오류 없이 통과
-  - `loginctl enable-linger` 뒤 `systemctl --user enable --now`로 타이머 셋을 켬
+  - `loginctl enable-linger` 뒤 `systemctl --user enable --now`로 타이머 셋을 활성화함
   - poll 타이머가 혼자 불러 `ready` 일감을 처리하고(`published`), 다음 실행이 끝난 시각부터 10분 뒤로 잡힘
   - scout 서비스는 `scout-cron.log`, digest 서비스는 `digest-cron.log`와 `digest.log`(`{kind: log}`)에 남김
 - cron
@@ -1076,11 +1076,11 @@ kind: bug          # 선택. 결함을 고치는 일감
 - 로컬 bare 저장소, 로컬 md 일감, `sandbox: docker`(`factory-agent-go`, `agent_allow: [api.anthropic.com]`, `factory-proxy`)로 `poll`
 - 에이전트 자리에 `sh -c`로 `curl` 세 번과 파일 쓰기를 넣음. 실제 Claude Code는 구독 토큰이 없어 돌리지 않음
 - 결과: `published`(시도 1회). 에이전트 컨테이너 안에서
-  - `api.anthropic.com` 404(프록시를 거쳐 닿음), `example.com`·`github.com` 막힘
+  - `api.anthropic.com` 404(프록시를 거쳐 닿음), `example.com`·`github.com` 차단됨
   - `id -u`는 501(이 컴퓨터 사용자). root가 아님
 - 검증은 네트워크 없는 컨테이너에서 `go version`과 `! curl … https://example.com`을 통과
 - 끝난 뒤 `factory.owner` 표가 붙은 컨테이너와 `factory-net-` 네트워크가 남지 않음
-- 시험 폴더가 `/private/tmp` 아래일 때는 에이전트가 `Permission denied`로 실패함. 이 컴퓨터의 Docker 엔진(VM 안 Ubuntu)이 그 폴더를 root 소유로 공유하기 때문. 이 일로 `doctor`에 「작업 폴더 쓰기」를 더함
+- 테스트 폴더가 `/private/tmp` 아래일 때는 에이전트가 `Permission denied`로 실패함. 이 컴퓨터의 Docker 엔진(VM 안 Ubuntu)이 그 폴더를 root 소유로 공유하기 때문. 이 일로 `doctor`에 「작업 폴더 쓰기」를 더함
 
 확인함 (2026-12-18, Docker 이미지와 허용 목록)
 - `docker build`로 `factory-proxy`, `factory-agent-go`(`GO_VERSION=1.27.4`, `GOLANGCI_LINT_VERSION=2.15.0`), `factory-agent-python`(`PYTHON=3`)을 만듦
@@ -1095,11 +1095,11 @@ kind: bug          # 선택. 결함을 고치는 일감
 
 못 함
 - 실제 Jira에 붙이는 것
-  - Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 시험함
+  - Jira 어댑터는 Atlassian이 공개한 API 명세 파일(2026-12-09 받음)에서 경로·파라미터·응답 모양을 확인하고 가짜 HTTP 서버로만 테스트함
   - GitHub 때처럼 실제로 붙여야 드러나는 문제가 있을 수 있음
 - 다른 사람이 낸 "Request changes" 리뷰로 하는 재작업
-  - 계정이 하나라 시험하지 못함
-  - 가짜 서버로만 시험함
+  - 계정이 하나라 테스트하지 못함
+  - 가짜 서버로만 테스트함
 - 실제 코딩 에이전트를 Docker 안에서 돌리는 것
   - API 키나 구독 토큰이 필요함
   - `claude -p`가 환경변수의 키나 토큰과 프록시 환경변수로 동작하는지 이때 확인해야 함
