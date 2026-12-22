@@ -314,8 +314,12 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	var reviews []string              // 리뷰가 고칠 점을 낸 시도마다 하나. 어느 결과로 끝나든 실행 기록에 남긴다
 	var prepared *workspace.Workspace // 준비 명령까지 마친 작업 폴더
 	var refreshed []string            // 준비 명령이 다시 써서 올릴 내용에 들어간 파일. 범위 검사에서 뺀다
+	mismatch := ""                    // 구현 에이전트의 마지막 답에 있던 문서 불일치 줄
 	defer func() {
 		w.notes = reviews
+		if mismatch != "" {
+			w.notes = append(w.notes, runNote(noteMismatch, mismatch))
+		}
 		if err != nil {
 			w.ws, w.refreshed = prepared, refreshed // 시간 초과 뒤 검증이 읽는다
 		}
@@ -427,7 +431,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			d.agentStep(run, attempt, journal.StepAgent, started, false, err.Error(), prompt, answer)
 			return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("구현 에이전트: %w", err)
 		}
-		d.agentStep(run, attempt, journal.StepAgent, started, true, "", prompt, answer)
+		mismatch = d.docMismatch(answer.Text)
+		d.agentStep(run, attempt, journal.StepAgent, started, true, mismatch, prompt, answer)
 		if reason, blocked := BlockedReason(answer.Text); blocked {
 			return halted(attempt, core.OutcomeBlocked, core.CauseBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil
 		}
@@ -651,6 +656,11 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		if flaky != "" {
 			body += "\n\n" + fmt.Sprintf(flakyNote, flaky)
 		}
+		if mismatch != "" {
+			// 에이전트가 쓴 글이라 코드 블록에 넣어 이슈 닫기 낱말, 멘션, 링크로 읽히지 않게 한다.
+			// 줄마다 MismatchMarker로 시작하므로 블록을 닫지 못한다.
+			body += "\n\n" + mismatchNote + "\n```\n" + mismatch + "\n```"
+		}
 		if len(observed) > 0 {
 			body += "\n\n" + fmt.Sprintf(observedNote, d.SecondObserveUntil.Format("2006-01-02")) + strings.Join(observed, "\n")
 		}
@@ -664,6 +674,15 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	}
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, exhausted, headEscalate, detail), nil
+}
+
+// mismatchNote는 에이전트가 보고한 문서 불일치 줄을 검토 요청 본문에 붙일 때 앞에 둔다.
+const mismatchNote = "에이전트가 마지막 답에 적은 문서 불일치입니다. 맞는지 확인해 주세요."
+
+// docMismatch는 답의 문서 불일치 줄을 줄바꿈으로 이은 것이다. 없으면 빈 값이다.
+// 검토 요청 본문, 저널, 실행 기록에 같은 글이 남도록 비밀값을 가리고 noteMaxRunes에서 자른 뒤에 나눠 쓴다.
+func (d Deps) docMismatch(answer string) string {
+	return clipNote(d.redact(strings.Join(DocMismatches(answer), "\n")))
 }
 
 // observedNote는 관찰 기간에 막지 않은 두 번째 리뷰의 보안 지적을 검토 요청 본문에 붙일 때 앞에 둔다. %s는 관찰이 끝나는 날이다.
@@ -1003,7 +1022,16 @@ func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
 		switch {
 		case pushed:
 			d.Logf("%s 올린 뒤 단계부터 이어 감", task.ID)
-			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened, nil)
+			// 문서 불일치 줄은 저널의 에이전트 단계에서 다시 읽어 실행 기록에 남긴다.
+			answered, _, derr := d.Journal.Done(r.ID, journal.StepAgent)
+			if derr != nil {
+				return results, fmt.Errorf("저널: %w", derr)
+			}
+			var notes []string
+			if answered.Detail != "" {
+				notes = []string{runNote(noteMismatch, answered.Detail)}
+			}
+			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened, notes)
 		default:
 			if err := d.finishRun(r.ID, core.OutcomeInterrupted, "", 0, "", ""); err != nil {
 				return results, fmt.Errorf("저널: %w", err)
@@ -1457,6 +1485,7 @@ func (d Deps) notify(ctx context.Context, msg string) {
 const (
 	noteHuman    = "사람의 수정 요청:"
 	noteReview   = "시도 %d 리뷰 지적:"
+	noteMismatch = "문서 불일치 보고:"
 	noteMaxRunes = 2000
 )
 
@@ -1471,11 +1500,15 @@ func runNote(head, text string) string {
 			b.WriteString("\n  " + line)
 		}
 	}
-	note := b.String()
-	if r := []rune(note); len(r) > noteMaxRunes {
-		note = string(r[:noteMaxRunes]) + "…"
+	return clipNote(b.String())
+}
+
+// clipNote는 noteMaxRunes를 넘는 글을 거기까지 남기고 끝에 …를 붙인다.
+func clipNote(s string) string {
+	if r := []rune(s); len(r) > noteMaxRunes {
+		return string(r[:noteMaxRunes]) + "…"
 	}
-	return note
+	return s
 }
 
 func (d Deps) record(ctx context.Context, task core.Task, outcome string, attempts int, url string, notes []string) {

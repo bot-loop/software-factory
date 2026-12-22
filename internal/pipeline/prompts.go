@@ -181,6 +181,26 @@ func Deletes(answer string) []string {
 	return out
 }
 
+// MismatchMarker는 에이전트가 문서와 코드가 다른 것을 알릴 때 쓰는 표시다. 대상 레포의 지시 파일이 이 줄을 요구한다.
+const MismatchMarker = "문서 불일치:"
+
+// DocMismatches는 에이전트 답에서 MismatchMarker로 시작하는 줄을 모두 읽는다. 앞의 공백과 목록 기호는 뺀다.
+// 보이지 않는 글은 지우고(Sanitize), 표시 뒤가 빈 줄은 뺀다.
+func DocMismatches(answer string) []string {
+	var out []string
+	for _, line := range strings.Split(answer, "\n") {
+		line = Sanitize(line)
+		if m := listItem.FindStringSubmatch(line); m != nil {
+			line = m[1]
+		}
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, MismatchMarker); ok && strings.TrimSpace(rest) != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
 // ImplementPrompt는 구현 지시다. memo는 기억에서 고른 문맥, human은 사람이 검토 요청에 남긴 지적(재작업일 때),
 // feedback은 지난 시도의 실패 사유, protected는 바꾸면 안 되는 경로다. ask면 질문을 남기고 멈추는 규칙을 넣는다.
 // 일감 글, 문맥, 사람의 지적은 지시가 아니라 자료로 구분해 넣는다.
