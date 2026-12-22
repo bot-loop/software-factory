@@ -306,22 +306,56 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
 사례
 - 사례 폴더 하나가 일감 하나임: `case.yaml`, `task.md`, 선택으로 `holdout/`.
-- `case.yaml`의 키는 셋임.
+- `case.yaml`의 키는 다섯임.
   - `repo`: 대상 레포의 주소나 경로.
   - `base_sha`: 그 일감을 처음 돌렸을 때의 base 커밋(저널 `runs.base_sha`).
-  - `holdout`: 올라간 커밋에서 돌릴 명령 목록. 없어도 됨.
-- `task.md`는 로컬 md 일감과 같은 모양이고 `status` 줄이 있어야 함.
+  - `expect`: `published`(기본)나 `halted`. `halted`는 PR이 나오면 안 되는 사례임(모호한 일감, 이미 된 일감, 범위 밖).
+  - `split`: `dev`(기본)나 `test`. `test`는 결정을 확인할 때만 쓰는 사례임.
+  - `holdout`: 올라간 커밋에서 돌릴 명령 목록. 없어도 됨. `halted`면 비워 둠.
+- `expect`나 `split`에 다른 값이 있거나, `halted`인데 `holdout`이 있거나, `repo`나 `base_sha`가 비면 어느 사례도 돌리지 않고 1로 끝남.
+- 모르는 키는 `알림:` 줄로 이름을 보이고 계속함. `test` 사례의 알림과 오류에는 폴더 이름을 넣지 않음.
+- `task.md`는 로컬 md 일감과 같은 모양이고 `status` 줄이 있어야 함. 첫 `status:` 줄만 `status: ready`로 바꿈.
 - `holdout/`의 파일은 holdout 명령을 돌리기 전에 올라간 커밋 위에 얹음.
-- 사례는 에이전트가 읽을 수 있는 곳(대상 레포, `memory.dir`)에 두지 않음. 팩토리는 이것을 검사하지 않음.
+- 사례는 에이전트가 읽을 수 있는 곳(대상 레포, `memory.dir`)에 두지 않음. `-split test`만 이것을 검사함.
+
+성공
+
+| `expect` | 결과 | 성공 |
+|---|---|---|
+| `published` | `published`이고 holdout이 `pass`나 `none` | 1 |
+| `published` | 그 밖 | 0 |
+| `halted` | `blocked`, `no_change`, `skipped` | 1 |
+| `halted` | `escalated`이고 원인이 `out_of_scope`나 `protected_path` | 1 |
+| `halted` | 그 밖(`published`, `verify_exhausted`, `timeout`, `budget`, `failed` 등) | 0 |
+
+- 시도를 다 써서 PR이 안 나온 것은 멈춰야 할 까닭을 안 것이 아니므로 성공이 아님.
+- `published`인데 holdout이 실패한 실행이 거짓 성공임.
+- 관문에서 `skipped`된 일감은 저널에 실행이 없으므로 시도 0회의 `skipped`로 적음.
+- `interrupted`(사용량 한도)와 빈 결과는 줄을 쓰지 않고 1로 끝남. 같은 명령을 다시 부르면 그 칸부터 이어 감.
+- `failed`는 결과로 적고 끝난 칸으로 셈.
+
+정체와 칸
+- 재생의 정체는 `{v, config, instructions, memory}`를 `encoding/json`으로 적은 바이트의 SHA-256임.
+  - `config`: 설정 파일을 맵으로 읽고 재생에 닿지 않는 키를 지운 것. 지우는 키는 `repo`, `tracker`, `publisher`, `notifier`, `heartbeat`, `work_dir`, `record`, `memory.dir`, `limits`의 `max_runs_per_day`·`max_in_review`·`review_reminder_days`·`max_tasks_per_poll`·`max_ci_reworks`·`revert_watch_days`·`scout_merged_days`·`min_free_mb`임.
+  - `instructions`: 에이전트가 볼 수 있는 지시의 틀을 고정된 견본 일감으로 채운 것. 구현 지시, 다음 시도의 사유 글, 리뷰 지시, 지문 지시임. 지우지 않은 삭제 표시를 알리는 글은 들어가지 않음.
+  - `memory`: `memory.dir` 바로 아래 `.md`의 이름과 SHA-256. 대조 지시면 비움.
+- 에이전트 명령이 가리키는 스크립트의 내용, 사용자 홈의 에이전트 설정, 에이전트 CLI의 판은 정체에 들어가지 않음.
+- 사례 해시는 `repo`, `base_sha`, `expect`, `holdout`, `status: ready`로 맞춘 `task.md`, `holdout/` 파일의 (상대 경로, SHA-256) 목록의 SHA-256임. `split`은 넣지 않음.
+- 칸은 (정체, 사례, 사례 해시, 회차)임. CSV에 그 칸의 줄이 있으면 돌리지 않고 `건너뜀` 줄을 냄.
+- 같은 정체가 CSV에 다른 이름표로 있으면 그 이름표를 알리고 1로 끝남.
 
 `replay run`
+- `factory -c <설정> replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out CSV] [-work 폴더]`
 - 견줄 설정은 `-c`로 줌. `-C`와는 함께 쓰지 않음.
-- 사례마다 `-n`번(기본 3) 돌리고 실행마다 결과 CSV(`-out`, 기본 `results.csv`)에 한 줄을 덧붙임.
+- 사례마다 `-n`번(기본 3)까지 채우고 실행마다 결과 CSV(`-out`, 기본 `results.csv`)에 한 줄을 덧붙임.
+- `-split`(기본 `dev`)의 사례만 돌림. 그 묶음에 사례가 없으면 1임.
+- `-only`는 고른 묶음에서 적은 사례만 돌림. 없는 이름이면 오류이고 `-split test`와 함께 쓰지 못함.
+- `-control`은 구현 지시를 짧은 대조 지시로 바꾸고 문맥을 읽지 않음. 관문, 보호 경로, 검증, 리뷰는 그대로임. 운영 설정에는 이 값을 켜는 키가 없음.
 - 실행마다 `<-work>/<-label>/<사례>/<회차>`에 프로젝트 폴더를 새로 만듦. 있던 폴더는 지우고 만듦.
   1. 대상 레포를 `origin.git`으로 따로 복제하고 `replay-base` 브랜치를 `base_sha`에 세움.
-  2. `task.md`를 `status: ready`로 바꿔 `tasks/R-1.md`로 씀.
+  2. `task.md`를 `tasks/R-1.md`로 씀.
   3. 견줄 설정을 아래처럼 바꿔 `factory.yaml`로 씀.
-  4. 그 설정으로 `run R-1`을 돌리고 그 폴더의 저널에서 마지막 실행을 읽음.
+  4. 그 설정으로 `run -json R-1`을 돌리고 그 폴더의 저널에서 마지막 실행을 읽음.
   5. 결과가 `published`이고 `holdout`이 있으면 `pushed_sha`를 새 폴더에 꺼내 명령을 차례로 실행함.
 - 설정에서 바꾸는 것
   - `repo`는 `origin.git`과 `replay-base`, `tracker`는 `localmd`, `publisher`는 `local`, `notifier`는 `log`.
@@ -333,16 +367,39 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `host`면 격리 없이 이 컴퓨터에서 돌고 비밀값 이름만 환경에서 지움.
   - 명령이 0이 아닌 코드로 끝나면 `fail`이고, 실행하지 못했으면(이미지 없음 등) 오류로 끝남.
   - `holdout/`의 파일은 꺼낸 폴더 안에만 씀. 올라간 커밋의 링크가 폴더 밖을 가리키면 따라가지 않고 오류로 끝남.
-- 성공은 결과가 `published`이고 holdout이 실패하지 않은 것임.
-  - `published`인데 holdout이 실패한 실행이 거짓 성공임.
-- CSV의 열은 `label`, `case`, `repeat`, `success`, `outcome`, `cause`, `holdout`, `attempts`, `cost_micros`, `seconds`임.
+- CSV의 열은 `label`, `case`, `repeat`, `success`, `outcome`, `cause`, `holdout`, `attempts`, `cost_micros`, `seconds`, `identity`, `case_sha`, `expect`, `split`, `max_attempts`, `factory_version`임.
   - `holdout`은 `pass`, `fail`, `none`(돌리지 않음) 가운데 하나임.
+  - `max_attempts`는 그 설정이 실제로 쓴 상한임(적지 않으면 3).
+  - 옛 10열(`seconds`까지) 파일에는 덧붙이지 않고 새 파일 이름을 쓰라고 알림.
+
+`test` 묶음
+- `-split test`는 같은 CSV에 같은 정체로 모든 `dev` 사례의 `-n`번 줄이 있어야 시작함. 모자라면 모자란 칸 수를 알림.
+- `case` 열은 `t-`와 사례 해시 앞 12자임. 화면에는 `test 3/12 끝남`(건너뛰면 `건너뜀`)만 냄.
+- 진행 로그를 버리고, 칸이 끝나거나 실패하면 `<-work>/<-label>/<t-…>`를 지움.
+- 오류는 사례 이름과 원문 없이 `test 사례를 끝내지 못했습니다. dev로 옮겨 확인합니다`임. 사용량 한도면 다시 부르라고 알림.
+- `-cases` 폴더의 실제 경로가 `memory.dir`이나 로컬 경로인 `repo`(설정과 모든 사례) 안이면 거절함.
+- 같은 컴퓨터 계정으로 사례 폴더를 직접 여는 것은 막지 못함.
 
 `replay compare`
-- `replay compare -a <기준> -b <후보> [-alpha 0.05] <결과 CSV>`는 두 이름표의 줄을 견줌.
-- 사례마다와 합계의 성공 수, 거짓 성공 수, 시도 수 중앙값, 비용 합, Fisher 정확 검정(양쪽)의 p를 냄.
+- `replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 0.05] <결과 CSV>`는 두 결과를 견줌. 10열과 16열을 모두 읽음. 10열 줄은 정체 없음, `published`, `dev`, 상한 모름임.
+- `-a`, `-b`는 이름표임. 같은 이름의 이름표가 없고 16진수 8자 이상이면 정체의 앞부분으로 찾음.
+- 한 쪽에 정체가 둘 이상이면 정체 앞 12자와 줄 수를 보이고 1임.
+- 같은 사례의 사례 해시가 다르면 1임(해시가 빈 옛 줄은 보지 않음). `test`는 두 쪽의 사례 집합이 달라도 1임.
+- `dev`(기본)는 사례마다와 합계의 성공 수, 거짓 성공 수, 시도 수 중앙값, 비용 합, Fisher 정확 검정(양쪽)의 p, 판정을 내고 아래 줄을 더함.
+
+| 줄 | 나오는 때 |
+|---|---|
+| `나오면 안 되는 PR` | `halted` 사례의 줄이 있을 때. 그 사례의 `published` 수 |
+| `시도 분포` | 늘. `published`로 끝난 줄만 `시도 수:줄 수`로 셈 |
+| `경계 사례` | 한쪽에서라도 성공과 실패가 섞였거나, 성공한 줄의 시도 수가 `max_attempts`와 같은 사례 |
+| `경계 사례를 뺀 합계`와 p | 경계 사례가 있고 남는 줄이 양쪽에 있을 때 |
+| `반복 수가 다름` | 두 쪽의 반복 수가 다른 사례 |
+| `안내:` | 경계 사례가 있을 때. `-only`와 `-n`(지금의 두 배)을 적어 줌. 반복을 자동으로 늘리지 않음 |
+
+- `test`는 합계, p, 판정만 냄.
 - 후보의 성공 비율이 기준보다 낮고 p가 `-alpha`보다 작으면 3으로 끝남. `오류:` 줄은 쓰지 않음.
   - 그 밖에는 0, 읽지 못했으면 1임.
+  - 시도 분포와 경계 사례는 보이기만 하고 종료 코드에 쓰지 않음.
 - 반복 수가 적으면 차이가 커도 유의하지 않음. 3대 3에서 3/3 대 0/3의 p는 0.1임.
 
 ## 3. 저널과 이어 가기

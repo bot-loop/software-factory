@@ -142,9 +142,15 @@ type config struct {
 	} `yaml:"record"`
 	WorkDir string `yaml:"work_dir"`
 
-	// readOnly면 저널만 읽는 명령(status, stats)이다. 일감 창구를 부르지 않으므로 GitHub 토큰을 요구하지 않는다.
-	// 설정 파일에서는 읽지 않는다(내보내지 않은 필드).
-	readOnly bool
+	// mode는 설정 파일에서 읽지 않는다(내보내지 않은 필드).
+	mode openMode
+}
+
+// openMode는 설정 파일에 적을 수 없는 여는 방법이다.
+type openMode struct {
+	readOnly bool // 저널만 읽는 명령(status, stats). 일감 창구를 부르지 않으므로 GitHub 토큰을 요구하지 않는다
+	control  bool // replay run -control
+	quiet    bool // 진행 로그를 버림. 재생의 test 묶음에서 씀
 }
 
 // notifierConfig는 알림을 보낼 곳이다. 프로젝트 설정과 요약 설정(digest.yaml)이 같은 모양을 쓴다.
@@ -301,6 +307,14 @@ func lock(dir string) (*os.File, error) {
 	return f, nil
 }
 
+// effectiveMaxAttempts는 설정이 실제로 쓰는 시도 상한이다. 적지 않으면 3이다.
+func effectiveMaxAttempts(cfg config) int {
+	if cfg.Limits.MaxAttempts == 0 {
+		return 3
+	}
+	return cfg.Limits.MaxAttempts
+}
+
 // build는 설정에 적힌 종류대로 역할을 채운다. 상대 경로는 설정 파일이 있는 폴더 기준이다.
 // logPrefix는 여러 프로젝트를 함께 돌릴 때 진행 로그가 어느 프로젝트의 것인지 알리는 머리말이다.
 func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipeline.Deps, error) {
@@ -321,7 +335,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		RepoURL:        cfg.Repo.URL,
 		Base:           cfg.Repo.Base,
 		WorkRoot:       filepath.Join(stateDir(cfg, root), "work"),
-		MaxAttempts:    cfg.Limits.MaxAttempts,
+		MaxAttempts:    effectiveMaxAttempts(cfg),
 		MaxInReview:    cfg.Limits.MaxInReview,
 		MaxRunsPerDay:  cfg.Limits.MaxRunsPerDay,
 		ReviewReminder: time.Duration(cfg.Limits.ReviewReminderDays) * 24 * time.Hour,
@@ -330,11 +344,12 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
 	}
 	d.Logf = pipeline.RedactLogf(d.Secrets, d.Logf)
+	if cfg.mode.quiet {
+		d.Logf = func(string, ...any) {}
+	}
+	d.ControlArm = cfg.mode.control
 	if d.RepoURL == "" || d.Base == "" {
 		return d, errors.New("repo.url과 repo.base가 필요합니다")
-	}
-	if d.MaxAttempts == 0 {
-		d.MaxAttempts = 3
 	}
 	if cfg.Limits.MaxRunsPerDay < 0 {
 		return d, errors.New("limits.max_runs_per_day는 0 이상이어야 합니다 (0이면 제한 없음)")
@@ -448,7 +463,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if gh.Owner == "" || gh.Repo == "" {
 			return errors.New("github를 쓰려면 tracker.owner와 tracker.repo가 필요합니다")
 		}
-		if gh.Token == "" && !cfg.readOnly {
+		if gh.Token == "" && !cfg.mode.readOnly {
 			return fmt.Errorf("github를 쓰려면 환경변수 %s가 필요합니다", tokenEnv)
 		}
 		return nil
@@ -811,8 +826,8 @@ const usage = `사용법: factory [-c factory.yaml | -C 프로젝트들의 폴�
   status      지금 사람 차례인 일감(멈춘 것), 검토를 기다리는 것, 도는 중인 것. 일감마다 가장 나중 실행만 본다 (읽기만)
   stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
   digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
-  replay run -label <이름> [-cases 폴더] [-n 횟수] [-out CSV] [-work 폴더]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다 (실제 일감 창구에는 닿지 않는다)
-  replay compare -a <기준> -b <후보> [-alpha 유의 수준] <결과 CSV>      두 설정의 성공 수, 거짓 성공, 시도 수, 비용, Fisher 정확 검정. 후보가 유의하게 나쁘면 3으로 끝난다
+  replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out CSV] [-work 폴더]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다. 끝난 칸은 건너뛴다 (실제 일감 창구에는 닿지 않는다)
+  replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 유의 수준] <결과 CSV>      두 설정(이름표나 정체의 앞부분)의 성공 수, 거짓 성공, 시도 수, 비용, Fisher 정확 검정. 후보가 유의하게 나쁘면 3으로 끝난다
   doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령, 작업 폴더 쓰기, 대상 레포의 준비·검증·점검 명령이 부르는 도구)을 확인 (읽기만)
 
 -since의 7d는 지금에서 7일 전의 이 시각, 4w는 28일 전이 든 주의 월요일 0시(온 주 넷과 이번 주), 0w는 이번 주 월요일 0시다.
@@ -887,7 +902,7 @@ func run(ctx context.Context, args []string) error {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			results[i].err = projectRun(ctx, path, fs.Args(), out, name+": ", beats)
+			results[i].err = projectRun(ctx, path, fs.Args(), out, name+": ", beats, openMode{})
 		}()
 		if !together {
 			wg.Wait()
@@ -910,16 +925,16 @@ func run(ctx context.Context, args []string) error {
 
 // openProject는 설정 파일을 읽고 저널을 열고 역할을 채운다. dir는 상태 폴더다. 저널(deps.Journal)은 부른 쪽이 닫는다.
 func openProject(cfgPath, logPrefix string) (cfg config, deps pipeline.Deps, dir string, err error) {
-	return openProjectAs(cfgPath, logPrefix, false)
+	return openProjectAs(cfgPath, logPrefix, openMode{})
 }
 
-// openProjectAs는 openProject와 같고, readOnly면 저널만 읽는 명령으로 연다(config.readOnly).
-func openProjectAs(cfgPath, logPrefix string, readOnly bool) (cfg config, deps pipeline.Deps, dir string, err error) {
+// openProjectAs는 openProject와 같고 mode대로 연다.
+func openProjectAs(cfgPath, logPrefix string, mode openMode) (cfg config, deps pipeline.Deps, dir string, err error) {
 	cfg, root, err := loadConfig(cfgPath)
 	if err != nil {
 		return cfg, deps, "", err
 	}
-	cfg.readOnly = readOnly
+	cfg.mode = mode
 	dir = stateDir(cfg, root)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return cfg, deps, dir, err
@@ -942,13 +957,15 @@ func stderrLogf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n"
 func runProject(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string) error {
 	beats := &heartbeats{}
 	defer beats.send(ctx, stderrLogf)
-	return projectRun(ctx, cfgPath, args, out, logPrefix, beats)
+	return projectRun(ctx, cfgPath, args, out, logPrefix, beats, openMode{})
 }
 
 // projectRun은 runProject의 본체다. poll이면 살아 있음 신호를 beats에 모으고 보내지는 않는다(-C면 모든 프로젝트가 끝난 뒤 한 번).
-func projectRun(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string, beats *heartbeats) (err error) {
-	readOnly := len(args) > 0 && (args[0] == "status" || args[0] == "stats")
-	cfg, deps, dir, err := openProjectAs(cfgPath, logPrefix, readOnly)
+func projectRun(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string, beats *heartbeats, mode openMode) (err error) {
+	if len(args) > 0 && (args[0] == "status" || args[0] == "stats") {
+		mode.readOnly = true
+	}
+	cfg, deps, dir, err := openProjectAs(cfgPath, logPrefix, mode)
 	if err != nil {
 		return err
 	}

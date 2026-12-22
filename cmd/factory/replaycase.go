@@ -1,0 +1,191 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"software-factory/internal/core"
+)
+
+const (
+	expectPublished = "published"
+	expectHalted    = "halted"
+	splitDev        = "dev"
+	splitTest       = "test"
+)
+
+// replayCase는 사례 폴더 하나다. yaml 필드는 case.yaml의 키다.
+type replayCase struct {
+	Repo    string   `yaml:"repo"`     // 대상 레포의 주소나 경로
+	BaseSHA string   `yaml:"base_sha"` // 일감을 처음 돌렸을 때의 base 커밋 (저널 runs.base_sha)
+	Expect  string   `yaml:"expect"`   // published(기본) | halted
+	Split   string   `yaml:"split"`    // dev(기본) | test
+	Holdout []string `yaml:"holdout"`  // 올라간 커밋에서 돌릴 명령. 에이전트는 보지 못한다
+
+	Name string `yaml:"-"` // 폴더 이름
+	Dir  string `yaml:"-"`
+}
+
+var replayCaseKeys = []string{"repo", "base_sha", "expect", "split", "holdout"}
+
+// replayLoadCases는 dir 아래 모든 사례의 case.yaml을 읽고 검사한다. task.md와 holdout/은 열지 않는다.
+// 모르는 키는 out에 알리고 계속한다. test 사례의 알림과 오류에는 폴더 이름을 넣지 않는다.
+func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var cases []replayCase
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		c := replayCase{Name: e.Name(), Dir: filepath.Join(dir, e.Name())}
+		raw, err := os.ReadFile(filepath.Join(c.Dir, "case.yaml"))
+		if err != nil {
+			return nil, err
+		}
+		if err := yaml.Unmarshal(raw, &c); err != nil {
+			return nil, fmt.Errorf("%s: case.yaml: %w", c.Name, err)
+		}
+		keys := map[string]any{}
+		if err := yaml.Unmarshal(raw, &keys); err != nil {
+			return nil, fmt.Errorf("%s: case.yaml: %w", c.Name, err)
+		}
+		who := c.Name
+		if c.Split == splitTest {
+			who = "test 사례"
+		}
+		var unknown []string
+		for k := range keys {
+			if !slices.Contains(replayCaseKeys, k) {
+				unknown = append(unknown, k)
+			}
+		}
+		if len(unknown) > 0 {
+			slices.Sort(unknown)
+			say(out, "알림: %s의 case.yaml에 모르는 키가 있습니다: %s", who, strings.Join(unknown, ", "))
+		}
+		if c.Expect == "" {
+			c.Expect = expectPublished
+		}
+		if c.Split == "" {
+			c.Split = splitDev
+		}
+		var problem string
+		switch {
+		case c.Expect != expectPublished && c.Expect != expectHalted:
+			problem = fmt.Sprintf("expect는 %s나 %s입니다", expectPublished, expectHalted)
+		case c.Split != splitDev && c.Split != splitTest:
+			problem = fmt.Sprintf("split은 %s나 %s입니다", splitDev, splitTest)
+		case c.Expect == expectHalted && len(c.Holdout) > 0:
+			problem = "expect가 halted면 holdout을 비워 둡니다"
+		case c.Repo == "" || c.BaseSHA == "":
+			problem = "repo와 base_sha가 있어야 합니다"
+		}
+		if problem != "" {
+			return nil, fmt.Errorf("%s의 case.yaml: %s", who, problem)
+		}
+		cases = append(cases, c)
+	}
+	if len(cases) == 0 {
+		return nil, fmt.Errorf("%s 아래에 사례 폴더가 없습니다", dir)
+	}
+	return cases, nil
+}
+
+// replaySelect는 split 묶음의 사례를 고른다. only가 비어 있지 않으면 그 안에서 적은 이름만 남긴다.
+func replaySelect(cases []replayCase, split, only string) ([]replayCase, error) {
+	var picked []replayCase
+	for _, c := range cases {
+		if c.Split == split {
+			picked = append(picked, c)
+		}
+	}
+	if only != "" {
+		names := strings.Split(only, ",")
+		for _, name := range names {
+			if !slices.ContainsFunc(picked, func(c replayCase) bool { return c.Name == name }) {
+				return nil, fmt.Errorf("-only의 %q는 %s 묶음에 없는 사례입니다", name, split)
+			}
+		}
+		picked = slices.DeleteFunc(picked, func(c replayCase) bool { return !slices.Contains(names, c.Name) })
+	}
+	if len(picked) == 0 {
+		return nil, fmt.Errorf("%s 묶음에 사례가 없습니다", split)
+	}
+	return picked, nil
+}
+
+var replayStatusLine = regexp.MustCompile(`(?m)^status:.*$`)
+
+// replayFile은 사례 해시에 들어가는 holdout/ 파일 하나다.
+type replayFile struct {
+	Path string `json:"path"`
+	SHA  string `json:"sha256"`
+}
+
+// open은 task.md와 holdout/을 읽어 status를 ready로 맞춘 일감 글과 사례 해시를 돌려준다.
+// split은 해시에 넣지 않는다. 묶음을 옮겨도 이미 잰 값은 맞다.
+func (c replayCase) open() (task []byte, sha string, err error) {
+	task, err = os.ReadFile(filepath.Join(c.Dir, "task.md"))
+	if err != nil {
+		return nil, "", err
+	}
+	// 머리말의 첫 status 줄만 바꾼다. 본문의 「status:」로 시작하는 줄은 일감 글이다.
+	at := replayStatusLine.FindIndex(task)
+	if at == nil {
+		return nil, "", errors.New("task.md 머리말에 status 줄이 없습니다")
+	}
+	task = slices.Concat(task[:at[0]], []byte("status: "+core.StatusReady), task[at[1]:])
+
+	files := []replayFile{}
+	overlay := filepath.Join(c.Dir, "holdout")
+	err = filepath.WalkDir(overlay, func(path string, d fs.DirEntry, err error) error {
+		if path == overlay && errors.Is(err, os.ErrNotExist) {
+			return filepath.SkipAll
+		}
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(overlay, path)
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("holdout/%s: 보통 파일이 아닙니다", rel)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		files = append(files, replayFile{Path: filepath.ToSlash(rel), SHA: fmt.Sprintf("%x", sha256.Sum256(raw))})
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	raw, err := json.Marshal(struct {
+		Repo    string       `json:"repo"`
+		BaseSHA string       `json:"base_sha"`
+		Expect  string       `json:"expect"`
+		Holdout []string     `json:"holdout"`
+		Task    string       `json:"task"`
+		Files   []replayFile `json:"files"`
+	}{c.Repo, c.BaseSHA, c.Expect, append([]string{}, c.Holdout...), string(task), files})
+	if err != nil {
+		return nil, "", err
+	}
+	return task, fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
