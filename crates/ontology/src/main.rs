@@ -8,7 +8,13 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    let env = ontology::cli::system_env();
+    let env = match ontology::cli::system_env() {
+        Ok(env) => env,
+        Err(e) => {
+            let _ = writeln!(std::io::stderr(), "오류: {e}");
+            return ExitCode::from(1);
+        }
+    };
     let (out, err, code) = ontology::cli::cli(&args, &env);
     let wrote = std::io::stdout()
         .write_all(out.as_bytes())

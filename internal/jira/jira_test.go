@@ -151,8 +151,8 @@ func TestCreate_SkipsWhenOpenCheckIssueHasSameTitle(t *testing.T) {
 	open := `{"issues":[{"key":"PROJ-5","fields":{"summary":"[점검] 테스트","status":{"name":"Backlog","statusCategory":{"key":"new"}}}}]}`
 	f := &fakeJira{t: t,
 		responses: map[string][]string{
-			"GET /search/jql":   {open},
-			"POST /issue":       {`{"key":"PROJ-12"}`},
+			"GET /search/jql":    {open},
+			"POST /issue":        {`{"key":"PROJ-12"}`},
 			"GET /issue/PROJ-12": {`{"key":"PROJ-12","fields":{"summary":"[점검] 의존성","status":{"name":"Backlog","statusCategory":{"key":"new"}}}}`},
 		},
 		status: map[string]int{"POST /issue": http.StatusCreated}}
@@ -174,8 +174,8 @@ func TestCreate_SkipsWhenOpenCheckIssueHasSameTitle(t *testing.T) {
 func TestCreate_HoldsIssueBornReady(t *testing.T) {
 	f := &fakeJira{t: t,
 		responses: map[string][]string{
-			"GET /search/jql":   {`{"issues":[]}`},
-			"POST /issue":       {`{"key":"PROJ-12"}`},
+			"GET /search/jql":    {`{"issues":[]}`},
+			"POST /issue":        {`{"key":"PROJ-12"}`},
 			"GET /issue/PROJ-12": {`{"key":"PROJ-12","fields":{"summary":"x","status":{"name":"Ready","statusCategory":{"key":"new"}}}}`},
 		},
 		status: map[string]int{"POST /issue": http.StatusCreated, "PUT /issue/PROJ-12": http.StatusNoContent}}

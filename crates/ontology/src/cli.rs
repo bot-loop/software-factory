@@ -1152,12 +1152,21 @@ pub fn cli(args: &[String], env: &Env) -> (String, String, i32) {
     (io.out, io.err, code)
 }
 
-/// 이 기계의 시간대와 지금으로 환경을 만든다.
-pub fn system_env() -> Env {
-    Env {
+/// 지금을 고정하는 환경 변수. RFC 3339 시각이다. 대조 시험이 주·일 경계를 날짜에 기대지 않고 재현하려고 쓴다.
+pub const NOW_ENV: &str = "ONTOLOGY_NOW";
+
+/// 이 기계의 시간대와 지금으로 환경을 만든다. `ONTOLOGY_NOW`가 있으면 지금 대신 그 시각을 쓴다.
+pub fn system_env() -> Result<Env, String> {
+    let now = match std::env::var(NOW_ENV) {
+        Ok(v) => v
+            .parse()
+            .map_err(|e| format!("{NOW_ENV}={v}: 시각으로 읽지 못했습니다: {e}"))?,
+        Err(_) => Timestamp::now(),
+    };
+    Ok(Env {
         clock: Clock::system(),
-        now: Timestamp::now(),
-    }
+        now,
+    })
 }
 
 /// 파일을 읽지 못한 오류를 Go 글자로 만드는 보조 함수(테스트용 공개).
