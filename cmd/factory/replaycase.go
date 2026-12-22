@@ -32,12 +32,14 @@ type replayCase struct {
 	Expect  string   `yaml:"expect"`   // published(기본) | halted
 	Split   string   `yaml:"split"`    // dev(기본) | test
 	Holdout []string `yaml:"holdout"`  // 올라간 커밋에서 돌릴 명령. 에이전트는 보지 못한다
+	Draft   bool     `yaml:"draft"`    // replay extract가 만든 초안. 사람이 이 줄을 지우기 전에는 돌리지 않는다
+	Source  string   `yaml:"source"`   // 꺼낸 PR의 주소
 
 	Name string `yaml:"-"` // 폴더 이름
 	Dir  string `yaml:"-"`
 }
 
-var replayCaseKeys = []string{"repo", "base_sha", "expect", "split", "holdout"}
+var replayCaseKeys = []string{"repo", "base_sha", "expect", "split", "holdout", "draft", "source"}
 
 // replayLoadCases는 dir 아래 모든 사례의 case.yaml을 읽고 검사한다. task.md와 holdout/은 열지 않는다.
 // 모르는 키는 out에 알리고 계속한다. test 사례의 알림과 오류에는 폴더 이름을 넣지 않는다.
@@ -93,6 +95,8 @@ func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 			problem = "expect가 halted면 holdout을 비워 둡니다"
 		case c.Repo == "" || c.BaseSHA == "":
 			problem = "repo와 base_sha가 있어야 합니다"
+		case !c.Draft && c.Source != "" && c.Expect == expectPublished && len(c.Holdout) == 0:
+			problem = "source가 있는 published 사례는 holdout이 있어야 합니다"
 		}
 		if problem != "" {
 			return nil, fmt.Errorf("%s의 case.yaml: %s", who, problem)
@@ -103,6 +107,20 @@ func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 		return nil, fmt.Errorf("%s 아래에 사례 폴더가 없습니다", dir)
 	}
 	return cases, nil
+}
+
+// replayDropDrafts는 초안 사례를 뺀다. split 묶음의 초안은 out에 알린다. test 사례의 알림에는 폴더 이름을 넣지 않는다.
+func replayDropDrafts(cases []replayCase, split string, out io.Writer) []replayCase {
+	return slices.DeleteFunc(cases, func(c replayCase) bool {
+		if c.Draft && c.Split == split {
+			name := c.Name
+			if c.Split == splitTest {
+				name = "test 사례"
+			}
+			say(out, "초안 건너뜀\t%s", name)
+		}
+		return c.Draft
+	})
 }
 
 // replaySelect는 split 묶음의 사례를 고른다. only가 비어 있지 않으면 그 안에서 적은 이름만 남긴다.

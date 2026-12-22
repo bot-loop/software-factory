@@ -76,6 +76,20 @@ const (
 	ReviewClosed = "closed" // 병합 없이 닫힘
 )
 
+// ReviewedChange는 사람이 본 검토 요청 하나다.
+type ReviewedChange struct {
+	Number   int
+	URL      string
+	State    string     // ReviewMerged, ReviewClosed. 열려 있으면 빈 값
+	Feedback []Feedback // 리뷰의 글, 그 뒤에 줄 코멘트. 각각 오래된 것부터
+}
+
+// ReviewReader는 끝난 검토 요청에서도 사람의 지적을 읽을 수 있는 결과물 창구다.
+type ReviewReader interface {
+	// Reviewed는 그 브랜치의 가장 최근 검토 요청과 사람의 수정 요청이다. 검토 요청이 없으면 ok가 거짓이다.
+	Reviewed(ctx context.Context, branch string) (change ReviewedChange, ok bool, err error)
+}
+
 // CheckReader는 검토 요청 브랜치의 CI 결과를 읽을 수 있는 결과물 창구다. 로컬 기록처럼 CI가 없는 창구는 구현하지 않는다.
 type CheckReader interface {
 	// FailedChecks는 그 브랜치의 열린 검토 요청 head 커밋과 그 커밋에서 실패한 check다.

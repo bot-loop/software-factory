@@ -1,0 +1,5 @@
+[
+  { "body": "뒤에 단 줄 코멘트", "path": "b.go", "line": 7, "pull_request_review_id": 5, "user": { "login": "example-reviewer" } },
+  { "body": "바깥 사람의 줄 코멘트", "path": "c.go", "line": 1, "pull_request_review_id": 2, "user": { "login": "example-outsider" } },
+  { "body": "먼저 단 줄 코멘트", "path": "a.go", "line": 3, "pull_request_review_id": 1, "user": { "login": "example-reviewer" } }
+]

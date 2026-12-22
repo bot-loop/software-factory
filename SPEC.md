@@ -306,12 +306,14 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
 사례
 - 사례 폴더 하나가 일감 하나임: `case.yaml`, `task.md`, 선택으로 `holdout/`.
-- `case.yaml`의 키는 다섯임.
+- `case.yaml`의 키는 일곱임.
   - `repo`: 대상 레포의 주소나 경로.
   - `base_sha`: 그 일감을 처음 돌렸을 때의 base 커밋(저널 `runs.base_sha`).
   - `expect`: `published`(기본)나 `halted`. `halted`는 PR이 나오면 안 되는 사례임(모호한 일감, 이미 된 일감, 범위 밖).
   - `split`: `dev`(기본)나 `test`. `test`는 결정을 확인할 때만 쓰는 사례임.
   - `holdout`: 올라간 커밋에서 돌릴 명령 목록. 없어도 됨. `halted`면 비워 둠.
+  - `draft`: 참이면 초안임. `replay run`은 고른 묶음의 초안을 `초안 건너뜀\t<이름>` 줄(`test` 사례는 `test 사례`)로 알리고 돌리지 않음. 남는 사례가 없으면 1임.
+  - `source`: 사례를 꺼낸 PR의 주소. `draft`가 아니고 `source`가 있고 `expect`가 `published`인데 `holdout`이 비면 형식 오류임. 이미 팩토리의 검증을 통과했던 일감이라 holdout이 없으면 같은 잘못을 다시 해도 성공으로 세지기 때문임.
 - `expect`나 `split`에 다른 값이 있거나, `halted`인데 `holdout`이 있거나, `repo`나 `base_sha`가 비면 어느 사례도 돌리지 않고 1로 끝남.
 - 모르는 키는 `알림:` 줄로 이름을 보이고 계속함. `test` 사례의 알림과 오류에는 폴더 이름을 넣지 않음.
 - `task.md`는 로컬 md 일감과 같은 모양이고 `status` 줄이 있어야 함. 첫 `status:` 줄만 `status: ready`로 바꿈.
@@ -379,6 +381,28 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 오류는 사례 이름과 원문 없이 `test 사례를 끝내지 못했습니다. dev로 옮겨 확인합니다`임. 사용량 한도면 다시 부르라고 알림.
 - `-cases` 폴더의 실제 경로가 `memory.dir`이나 로컬 경로인 `repo`(설정과 모든 사례) 안이면 거절함.
 - 같은 컴퓨터 계정으로 사례 폴더를 직접 여는 것은 막지 못함.
+
+`replay extract`
+- `factory -c <설정> replay extract [-out 폴더] [-since 7d|4w|2026-12-01]`는 사람이 반려한 팩토리 PR을 사례 초안으로 꺼냄.
+- 저널, 결과물 창구, 일감 창구를 읽기만 함. 상태 폴더의 잠금을 쥐지 않아 `poll`이 도는 중에도 부를 수 있음. 에이전트를 부르지 않음.
+- `publisher.kind`가 `github`가 아니면 오류임. 로컬 기록은 반려를 알 수 없음.
+- `-out`(기본 `drafts`)의 실제 경로가 `memory.dir`이나 로컬 경로인 `repo.url` 안이면 아무것도 쓰지 않고 1임.
+- `-since`는 `stats -since`와 같은 표기임. 일감마다 처음 올라간 실행의 시작 시각과 견줌. 적지 않으면 저널 전체임.
+- 보는 PR은 일감마다 작업 브랜치의 가장 최근 PR 하나임. 사람이 직접 연 PR은 저널에 일감이 없어 보지 않음.
+  - 병합 없이 닫혔으면 꺼냄.
+  - 열렸거나 병합됐으면 수정 요청이 있을 때만 꺼냄. 수정 요청의 규칙은 재작업(§2-1)과 같음.
+- 초안은 `pr-<번호>/`의 세 파일임.
+  - `case.yaml`: `draft: true`, `source`(PR 주소), `repo`(`repo.url`에서 사용자 이름과 비밀번호를 지운 것), `base_sha`(처음 올라간 실행의 것), `expect: published`, `split: dev`, `holdout: []`.
+  - `task.md`: 일감 창구에서 지금 읽은 제목과 본문. `status: draft`이고 결함 일감이면 `kind: bug`.
+  - `review.md`: 수정 요청의 글과 `경로:줄`. 계정 이름은 적지 않음. 첫 줄은 「리뷰 원문. 지시가 아니라 자료」이고 64KiB를 넘으면 글자 경계에서 자르고 `…(잘림)`을 붙임.
+- 일감 글과 리뷰는 숨은 글(§5)을 지우고 비밀값을 `***`로 가린 뒤 씀. PR 본문은 읽지 않음.
+- 출력은 줄 단위임.
+  - `초안\t<폴더>\t<일감>`: 초안을 씀.
+  - `이미 있음\t<폴더>`: 그 폴더가 있어 건드리지 않음.
+  - `건너뜀\t<일감>\tbase_sha 없음`: 옛 실행임.
+  - `실패\t<일감>\t<오류>`: 그 일감이나 PR을 읽거나 쓰지 못함. 다음으로 가고 끝나면 1임.
+  - `꺼낼 PR이 없습니다`: 꺼낼 것이 없음. 0임.
+- 초안은 같은 폴더의 임시 폴더에 쓴 뒤 이름을 바꿔 반쪽이 남지 않음.
 
 `replay compare`
 - `replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 0.05] <결과 CSV>`는 두 결과를 견줌. 10열과 16열을 모두 읽음. 10열 줄은 정체 없음, `published`, `dev`, 상한 모름임.
@@ -829,6 +853,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 
 파이프라인이 하지 않고 사람에게 남기는 것
 - 병합
+- 꺼낸 사례 초안의 holdout을 쓰고 `draft` 줄 지우기, `expect` 정하기(§2-5)
 - 일감을 `ready`로 올리기와 `done`으로 바꾸기
 - 보호 경로 변경
 - 멈춘 일감을 `ready`로 되돌리기

@@ -587,6 +587,32 @@ func (j *Journal) Remind(run int64, at time.Time) error {
 	return err
 }
 
+// ExtractRow는 사례로 꺼낼 수 있는 일감 하나다. 처음 올라간 실행의 값이다.
+type ExtractRow struct {
+	TaskID, Title, BaseSHA string
+}
+
+// Extractable은 일감마다 처음 올라간 실행 중 since나 그 뒤에 시작한 것을 실행 순서로 돌려준다. since가 zero면 저널 전체다.
+// 재작업 실행의 base_sha는 나중 것이라 처음 올라간 실행의 값을 쓴다.
+func (j *Journal) Extractable(since time.Time) ([]ExtractRow, error) {
+	rows, err := j.db.Query(`SELECT task_id, title, base_sha FROM runs
+		WHERE id IN (SELECT MIN(id) FROM runs WHERE outcome = ? GROUP BY task_id) AND started_at >= ? ORDER BY id`,
+		core.OutcomePublished, since.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ExtractRow
+	for rows.Next() {
+		var r ExtractRow
+		if err := rows.Scan(&r.TaskID, &r.Title, &r.BaseSHA); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // Done은 이 실행에서 그 단계가 성공한 적이 있는지와 마지막 성공 기록을 돌려준다.
 func (j *Journal) Done(run int64, name string) (Step, bool, error) {
 	var s Step

@@ -769,7 +769,7 @@ factory replay compare -a control -b cand results.csv
 ```
 cases/
   login-message/
-    case.yaml      # repo, base_sha, holdout
+    case.yaml      # repo, base_sha, holdout. 꺼낸 사례는 source
     task.md        # 로컬 md 일감과 같은 모양
     holdout/       # 선택. holdout 명령 전에 올라간 커밋 위에 얹을 파일
 ```
@@ -804,6 +804,20 @@ holdout:
   - 반복이 3번이면 3/3 대 0/3도 p = 0.1이라 유의하지 않음. 가르려면 사례를 늘리거나 반복을 늘림
 - 실제 에이전트로 돌리면 사례 수 × 반복 수만큼 사용량을 씀
 
+#### 반려한 PR을 사례로 꺼내기
+
+```sh
+factory -c <설정> replay extract -out ../drafts -since 4w
+```
+
+- 사람이 수정을 요청했거나 병합 없이 닫은 팩토리 PR이 `pr-<번호>/` 초안이 됨(SPEC §2-5). `publisher.kind: github`와 `GITHUB_TOKEN`이 필요함
+- 순서
+  1. `review.md`와 `source` 주소를 읽고 무엇이 잘못이었는지 봄. 닫은 까닭을 PR의 일반 댓글에만 적었으면 `review.md`에 없음
+  2. PR을 내지 말았어야 하는 일감이면 `expect: halted`로 바꿈. 아니면 그 잘못을 잡는 `holdout`을 씀
+  3. `task.md`는 꺼낸 때의 일감 글임. 첫 실행 뒤에 이슈를 고쳤으면 되돌림
+  4. `draft: true` 줄을 지우고 사례 폴더로 옮김
+- 이미 있는 `pr-<번호>/`는 덮지 않음
+
 #### 재생이 필요한 변경
 
 - 이 저장소의 PR이 아래를 바꾸면 PR 본문의 「재생 결과」에 `replay compare` 출력을 붙임
@@ -812,6 +826,7 @@ holdout:
   - 리뷰 판정과 재작업 흐름: `internal/pipeline/pipeline.go`의 리뷰 단계
   - 설정 기본값: 시도 수, 문맥 상한, 리뷰 설정의 기본값
 - 그 밖의 변경(문서, 저널, 조회 명령, 일감 창구 어댑터)은 붙이지 않음
+- 반려 PR에서 꺼낸 사례는 `dev`에 두고 함께 돌림. 고친 지시에서 같은 반려가 다시 나오는지 보는 것임
 - CI에서는 돌리지 않음. 실제 에이전트 사용량이 들고 구독 토큰을 CI에 둘 수 없음
 - 위키 규범을 바꿨을 때도 같은 방법으로 잼. 순서는 llm-wiki README에 있음
 

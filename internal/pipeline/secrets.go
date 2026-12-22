@@ -30,11 +30,13 @@ func leakedSecrets(diff string, secrets map[string]string) []string {
 	return names
 }
 
-// redact는 s에 든 비밀값을 ***로 바꾼다. 한 값이 다른 값을 품을 수 있어 긴 값부터 바꾼다.
+func (d Deps) redact(s string) string { return Redact(d.Secrets, s) }
+
+// Redact는 s에 든 비밀값(이름 → 값)을 ***로 바꾼다. 한 값이 다른 값을 품을 수 있어 긴 값부터 바꾼다.
 // 빈 값은 건너뛴다. 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다.
-func (d Deps) redact(s string) string {
-	values := make([]string, 0, len(d.Secrets))
-	for _, v := range d.Secrets {
+func Redact(secrets map[string]string, s string) string {
+	values := make([]string, 0, len(secrets))
+	for _, v := range secrets {
 		if v != "" {
 			values = append(values, v)
 		}

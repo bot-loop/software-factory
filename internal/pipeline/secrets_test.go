@@ -76,3 +76,16 @@ func TestRedact_LongerValueFirst(t *testing.T) {
 		t.Errorf("가린 글 = %q", got)
 	}
 }
+
+func TestRedact_EmptyValueAndNilMap(t *testing.T) {
+	t.Parallel()
+	if got := Redact(map[string]string{"A": ""}, "ab"); got != "ab" {
+		t.Errorf("빈 값 = %q", got)
+	}
+	if got := Redact(nil, "ab"); got != "ab" {
+		t.Errorf("nil = %q", got)
+	}
+	if got := Redact(map[string]string{"A": "abcdefgh"}, "x=abcdefgh"); got != "x=***" {
+		t.Errorf("가린 글 = %q", got)
+	}
+}

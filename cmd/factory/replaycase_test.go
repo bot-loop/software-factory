@@ -101,3 +101,46 @@ func TestReplayCaseOpen_HashAndStatusLine(t *testing.T) {
 		t.Error("status 줄이 없는 task.md를 받았습니다")
 	}
 }
+
+func TestReplayCases_SourceNeedsHoldout(t *testing.T) {
+	load := func(yaml string) ([]replayCase, string, error) {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "pr-1", "case.yaml"), "repo: r\nbase_sha: a\nsource: https://example.com/pull/1\n"+yaml)
+		var out bytes.Buffer
+		cases, err := replayLoadCases(dir, &out)
+		return cases, out.String(), err
+	}
+	for _, yaml := range []string{"holdout: []\n", "expect: published\n"} {
+		if _, _, err := load(yaml); err == nil || !strings.Contains(err.Error(), "holdout") {
+			t.Errorf("%q: %v", yaml, err)
+		}
+	}
+	for _, yaml := range []string{"draft: true\nholdout: []\n", "holdout: [go test ./...]\n", "expect: halted\n"} {
+		if cases, out, err := load(yaml); err != nil || len(cases) != 1 || out != "" {
+			t.Errorf("%q: %+v, %q, %v", yaml, cases, out, err)
+		}
+	}
+}
+
+func TestReplayRun_DraftCaseIsSkipped(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("pr-1", "draft: true\n", replayBody)
+	f.addCase("pr-2", "draft: true\nsplit: test\n", replayBody)
+	if out, err := f.run("-n", "1"); err == nil || !strings.Contains(out, "초안 건너뜀\tpr-1") || strings.Contains(out, "pr-2") {
+		t.Fatalf("초안만 있을 때: %v\n%s", err, out)
+	}
+	if f.agentCalls() != 0 {
+		t.Fatal("초안에 에이전트를 불렀습니다")
+	}
+	f.addCase("a", "", replayBody)
+	out, err := f.run("-n", "1")
+	if err != nil || !strings.Contains(out, "초안 건너뜀\tpr-1") || f.agentCalls() != 1 || strings.Contains(f.results(), "pr-") {
+		t.Fatalf("%v, 호출 %d\n%s\n%s", err, f.agentCalls(), out, f.results())
+	}
+	// dev 초안의 빈 칸은 test를 막지 않고, test 초안의 이름은 보이지 않는다.
+	f.addCase("t", "split: test\n", replayBody)
+	out, err = f.run("-n", "1", "-split", "test")
+	if err != nil || !strings.Contains(out, "초안 건너뜀\ttest 사례") || strings.Contains(out, "pr-2") || f.agentCalls() != 2 {
+		t.Fatalf("%v, 호출 %d\n%s", err, f.agentCalls(), out)
+	}
+}
