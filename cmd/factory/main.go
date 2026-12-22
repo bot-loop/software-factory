@@ -110,6 +110,8 @@ type config struct {
 	// 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한다
 	SecondReviewer struct {
 		Command []string `yaml:"command"`
+		// 이 날(YYYY-MM-DD, 이 컴퓨터 시간대 0시) 전에는 두 번째 리뷰의 수정 요청을 기록만 하고 막지 않는다
+		ObserveUntil string `yaml:"observe_until"`
 	} `yaml:"second_reviewer"`
 	Memory struct {
 		Dir      string `yaml:"dir"`
@@ -563,6 +565,16 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, err
 		}
 		d.SecondReviewer = command(cfg.SecondReviewer.Command)
+	}
+	if until := cfg.SecondReviewer.ObserveUntil; until != "" {
+		if len(cfg.SecondReviewer.Command) == 0 {
+			return d, errors.New("second_reviewer.observe_until을 쓰려면 second_reviewer.command가 필요합니다")
+		}
+		t, err := time.ParseInLocation("2006-01-02", until, time.Local)
+		if err != nil {
+			return d, fmt.Errorf("second_reviewer.observe_until %q는 YYYY-MM-DD 꼴이어야 합니다", until)
+		}
+		d.SecondObserveUntil = t
 	}
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
