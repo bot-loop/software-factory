@@ -4,7 +4,9 @@
 //! 골든은 `PARITY_UPDATE=<옛 바이너리>`로 이 시험을 돌릴 때만 다시 쓴다. 새 구현으로는 쓰지 않는다.
 //!
 //! - `cases.txt`: 지금 시각에 기대지 않는 사례. 시간대는 Asia/Seoul로 고정한다.
-//! - `cases-tz.txt`: 서머타임이 있는 시간대(America/New_York)에서만 갈리는 사례.
+//!   `since=`만 주는 질의처럼 끝을 지금으로 삼는 사례도 있어서 `ONTOLOGY_NOW`로 지금을 `GOLDEN_NOW`에 고정한다.
+//! - `cases-tz.txt`: 서머타임이 있는 시간대(America/New_York)에서만 갈리는 사례. 지금은 같이 고정한다.
+//! - `cases-week.txt`: 주 경계 직전(일요일 끝)과 직후(월요일 시작)의 지금에서 같은 사례를 두 번 돌린다(`golden-week-before`, `golden-week-after`).
 //! - `cases-now.txt`: 지금 시각에 기대는 사례. 골든을 둘 수 없어 `ONTOLOGY_GO_BIN`에 옛 바이너리를 주면 둘을 같은 때에 돌려 견준다.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -35,14 +37,17 @@ fn report(diffs: &[String]) {
     );
 }
 
-fn suite_in<'a>(cases: &str, golden: &str, work: &Path, tz: &'a str) -> Suite<'a> {
+/// 골든을 쓴 때. 끝을 지금으로 삼는 사례의 출력이 이 시각의 주·일까지 나온다.
+const GOLDEN_NOW: &str = "2026-12-18T12:00:00+09:00";
+
+fn suite_in<'a>(cases: &str, golden: &str, work: &Path, tz: &'a str, now: &'a str) -> Suite<'a> {
     let data = support::testdata();
     Suite {
         cases: data.join(cases),
         golden: data.join(golden),
         new_bin: support::new_bin(),
         dir: work.to_path_buf(),
-        env: vec![("TZ", tz)],
+        env: vec![("TZ", tz), ("ONTOLOGY_NOW", now)],
     }
 }
 
@@ -50,7 +55,14 @@ fn suite_in<'a>(cases: &str, golden: &str, work: &Path, tz: &'a str) -> Suite<'a
 fn parity_with_go() {
     let work = work_dir("main");
     support::build_work(&work);
-    let diffs = check(&suite_in("cases.txt", "golden", &work, "Asia/Seoul")).unwrap();
+    let diffs = check(&suite_in(
+        "cases.txt",
+        "golden",
+        &work,
+        "Asia/Seoul",
+        GOLDEN_NOW,
+    ))
+    .unwrap();
     report(&diffs);
     if std::env::var("ONTOLOGY_WORK").is_err() {
         let _ = std::fs::remove_dir_all(&work);
@@ -66,11 +78,37 @@ fn parity_with_go_in_dst_zone() {
         "golden-tz",
         &work,
         "America/New_York",
+        GOLDEN_NOW,
     ))
     .unwrap();
     report(&diffs);
     if std::env::var("ONTOLOGY_WORK").is_err() {
         let _ = std::fs::remove_dir_all(&work);
+    }
+}
+
+/// 주 경계의 직전(2026-12-20 일요일 23:59:59 KST)과 직후(12-21 월요일 00:00:00 KST).
+/// 끝을 지금으로 삼는 주별 묶기가 월요일이 되는 순간 새 주 한 줄을 더하는지 Go와 견준다.
+#[test]
+fn parity_with_go_around_week_boundary() {
+    for (name, now) in [
+        ("before", "2026-12-20T23:59:59+09:00"),
+        ("after", "2026-12-21T00:00:00+09:00"),
+    ] {
+        let work = work_dir(&format!("week-{name}"));
+        support::build_work(&work);
+        let diffs = check(&suite_in(
+            "cases-week.txt",
+            &format!("golden-week-{name}"),
+            &work,
+            "Asia/Seoul",
+            now,
+        ))
+        .unwrap();
+        report(&diffs);
+        if std::env::var("ONTOLOGY_WORK").is_err() {
+            let _ = std::fs::remove_dir_all(&work);
+        }
     }
 }
 
