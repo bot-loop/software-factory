@@ -262,3 +262,320 @@ func (r *phaseRecorder) Run(_ context.Context, dir string, phase runner.Phase, _
 	r.phases, r.dirs = append(r.phases, phase), append(r.dirs, dir)
 	return "", r.exit, r.err
 }
+
+// replayFixture는 대상 레포 하나, 사례 폴더, 가짜 에이전트를 둔 재생 환경이다.
+// 에이전트는 부를 때마다 calls에 한 줄을 적고 지시를 prompt에 남긴 뒤 script를 돈다.
+type replayFixture struct {
+	t                                   *testing.T
+	dir, target, sha, cases, cfg, calls string
+}
+
+func newReplayFixture(t *testing.T, script, extra string) *replayFixture {
+	t.Helper()
+	gitIdentity(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &replayFixture{t: t, dir: dir, target: filepath.Join(dir, "target"), cases: filepath.Join(dir, "cases"), calls: filepath.Join(dir, "calls")}
+	writeFile(t, filepath.Join(f.target, ".factory.yaml"), "verify:\n  - test -f done.txt\n")
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."}, {"commit", "-qm", "init"}, {"rev-parse", "HEAD"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = f.target
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		f.sha = strings.TrimSpace(string(out))
+	}
+	agentPath := filepath.Join(dir, "agent.sh")
+	writeFile(t, agentPath, "#!/bin/sh\n[ \"$1\" = --version ] && { echo fake; exit 0; }\ncat > "+filepath.Join(dir, "prompt")+"\necho x >> "+f.calls+"\n"+script+"\n")
+	if err := os.Chmod(agentPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.cfg = writeFile(t, filepath.Join(dir, "factory.yaml"), "sandbox: {kind: host}\nagent:\n  command: [\""+agentPath+"\"]\n"+extra)
+	return f
+}
+
+func (f *replayFixture) addCase(name, extra, body string) {
+	f.t.Helper()
+	writeFile(f.t, filepath.Join(f.cases, name, "case.yaml"), "repo: "+f.target+"\nbase_sha: "+f.sha+"\n"+extra)
+	if body != "" {
+		writeFile(f.t, filepath.Join(f.cases, name, "task.md"), "---\ntitle: 일감\nstatus: done\n---\n"+body)
+	}
+}
+
+const replayBody = "## 완료 조건\n\n- done.txt가 있다\n"
+
+func (f *replayFixture) run(args ...string) (string, error) {
+	f.t.Helper()
+	var out bytes.Buffer
+	err := replayCmd(context.Background(), f.cfg, append([]string{"run", "-cases", f.cases, "-label", "base",
+		"-out", filepath.Join(f.dir, "results.csv"), "-work", filepath.Join(f.dir, "work")}, args...), &out)
+	return out.String(), err
+}
+
+func (f *replayFixture) results() string {
+	f.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(f.dir, "results.csv"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		f.t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func (f *replayFixture) agentCalls() int {
+	raw, _ := os.ReadFile(f.calls) // 한 번도 부르지 않았으면 파일이 없다
+	return strings.Count(string(raw), "\n")
+}
+
+const agentDone = "echo ok > done.txt"
+
+func TestReplayRun_SkippedTaskBecomesRow(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("vague", "expect: halted\n", "완료 조건이 없는 일감\n")
+	if out, err := f.run("-n", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := f.results(); !strings.Contains(got, "base,vague,1,1,skipped,,none,0,0,") {
+		t.Errorf("결과:\n%s", got)
+	}
+	if f.agentCalls() != 0 {
+		t.Error("관문에서 걸러진 일감에 에이전트를 불렀습니다")
+	}
+}
+
+func TestReplayRun_UsageLimitLeavesCellOpen(t *testing.T) {
+	f := newReplayFixture(t, "if [ ! -f \"$(dirname \"$0\")/open\" ]; then echo LIMITHIT; exit 1; fi\n"+agentDone,
+		"  limit_patterns: [LIMITHIT]\n")
+	f.addCase("a", "", replayBody)
+	out, err := f.run("-n", "1")
+	if !errors.Is(err, errReplayLimit) {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if strings.Contains(f.results(), "base,a,") {
+		t.Errorf("끝나지 않은 칸을 적었습니다:\n%s", f.results())
+	}
+	writeFile(t, filepath.Join(f.dir, "open"), "")
+	if out, err := f.run("-n", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(f.results(), "base,a,1,1,published,") {
+		t.Errorf("이어 간 결과:\n%s", f.results())
+	}
+}
+
+func TestReplayRun_FinishedCellIsNotRunAgain(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("a", "", replayBody)
+	f.addCase("b", "", replayBody+"- 둘째\n")
+	if out, err := f.run("-n", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := f.run("-n", "2")
+	if err != nil || f.agentCalls() != 4 || !strings.Contains(out, "base a 1/2: 건너뜀") {
+		t.Fatalf("에이전트 %d번, %v\n%s", f.agentCalls(), err, out)
+	}
+	// -only는 고른 사례만 채운다.
+	if out, err := f.run("-n", "3", "-only", "b"); err != nil || f.agentCalls() != 5 || strings.Contains(out, "base a") {
+		t.Errorf("-only: 에이전트 %d번, %v\n%s", f.agentCalls(), err, out)
+	}
+	if _, err := f.run("-only", "c"); err == nil {
+		t.Error("없는 사례 이름을 받았습니다")
+	}
+	rows := strings.Count(f.results(), "\n")
+	// 같은 설정을 다른 이름표로 부르면 모든 칸이 건너뛰어지므로 오류다.
+	var buf bytes.Buffer
+	err = replayCmd(context.Background(), f.cfg, []string{"run", "-cases", f.cases, "-label", "other",
+		"-out", filepath.Join(f.dir, "results.csv"), "-work", filepath.Join(f.dir, "work")}, &buf)
+	if err == nil || !strings.Contains(err.Error(), `"base"`) {
+		t.Errorf("이름표 충돌: %v", err)
+	}
+	if f.agentCalls() != 5 || strings.Count(f.results(), "\n") != rows {
+		t.Error("이름표 충돌인데 돌렸습니다")
+	}
+	// 설정이 바뀌면 같은 이름표로 새 칸을 잰다.
+	raw, err := os.ReadFile(f.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, f.cfg, string(raw)+"limits: {max_attempts: 2}\n")
+	if out, err := f.run("-n", "1", "-only", "a"); err != nil || f.agentCalls() != 6 {
+		t.Errorf("새 정체: 에이전트 %d번, %v\n%s", f.agentCalls(), err, out)
+	}
+	if !strings.Contains(f.results(), ",published,dev,2,") {
+		t.Errorf("max_attempts 열:\n%s", f.results())
+	}
+}
+
+func TestReplayRun_OldHeaderFileIsNotAppended(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("a", "", replayBody)
+	old := strings.Join(replayHeader, ",") + "\n"
+	writeFile(t, filepath.Join(f.dir, "results.csv"), old)
+	if _, err := f.run(); err == nil || !strings.Contains(err.Error(), "새 파일") {
+		t.Errorf("10열 파일: %v", err)
+	}
+	if f.results() != old || f.agentCalls() != 0 {
+		t.Error("10열 파일에 덧붙이거나 에이전트를 불렀습니다")
+	}
+}
+
+func TestReplayRun_ControlUsesShortPrompt(t *testing.T) {
+	memory := t.TempDir()
+	writeFile(t, filepath.Join(memory, "일감.md"), "기억한 규범")
+	f := newReplayFixture(t, agentDone, "memory: {dir: "+memory+"}\n")
+	f.addCase("a", "", replayBody)
+	prompt := func() string {
+		raw, err := os.ReadFile(filepath.Join(f.dir, "prompt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	if out, err := f.run("-n", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(prompt(), "# 규칙") || !strings.Contains(prompt(), "기억한 규범") {
+		t.Fatalf("지금 지시:\n%s", prompt())
+	}
+	var out bytes.Buffer
+	err := replayCmd(context.Background(), f.cfg, []string{"run", "-cases", f.cases, "-label", "ctl", "-control", "-n", "1",
+		"-out", filepath.Join(f.dir, "results.csv"), "-work", filepath.Join(f.dir, "work")}, &out)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if f.agentCalls() != 2 || strings.Contains(prompt(), "# 규칙") || strings.Contains(prompt(), "기억한 규범") {
+		t.Errorf("대조 지시(%d번):\n%s", f.agentCalls(), prompt())
+	}
+}
+
+func TestReplayRun_DevNeverOpensTestCases(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("a", "", replayBody)
+	f.addCase("hidden", "split: test\n", "") // task.md가 없다
+	if out, err := f.run("-n", "1"); err != nil || strings.Contains(out+f.results(), "hidden") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestReplayRun_TestSplitNeedsFinishedDev(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("a", "", replayBody)
+	f.addCase("b", "split: test\n", replayBody+"- 둘째\n")
+	if _, err := f.run("-split", "test", "-n", "2"); err == nil || !strings.Contains(err.Error(), "칸 2개") {
+		t.Fatalf("dev 없이: %v", err)
+	}
+	if out, err := f.run("-n", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, err := f.run("-split", "test", "-n", "2"); err == nil || !strings.Contains(err.Error(), "칸 1개") {
+		t.Fatalf("dev가 모자란데: %v", err)
+	}
+	if f.agentCalls() != 1 {
+		t.Fatalf("에이전트 %d번", f.agentCalls())
+	}
+	if out, err := f.run("-split", "test", "-n", "1"); err != nil || f.agentCalls() != 2 {
+		t.Errorf("dev를 다 잰 뒤: %v\n%s", err, out)
+	}
+	if _, err := f.run("-split", "test", "-only", "b"); err == nil {
+		t.Error("-only를 -split test와 함께 받았습니다")
+	}
+}
+
+// stderrOf는 fn이 도는 동안 표준 오류에 쓴 글을 돌려준다.
+func stderrOf(t *testing.T, fn func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = old }()
+	fn()
+	raw, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestReplayRun_TestSplitHidesCases(t *testing.T) {
+	f := newReplayFixture(t, agentDone, "")
+	f.addCase("a", "", replayBody)
+	f.addCase("secretname", "split: test\nholdout: [\"test -f done.txt\"]\n", replayBody+"- 숨긴 본문\n")
+	if out, err := f.run("-n", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	// 작업 폴더에 test 사례의 것이 남지 않는다.
+	noTrace := func() {
+		t.Helper()
+		entries, err := os.ReadDir(filepath.Join(f.dir, "work", "base"))
+		if err != nil || len(entries) != 1 || entries[0].Name() != "a" {
+			t.Errorf("작업 폴더: %v, %v", entries, err)
+		}
+	}
+	var out string
+	var err error
+	logged := stderrOf(t, func() { out, err = f.run("-split", "test", "-n", "1") })
+	if err != nil || out != "test 1/1 끝남\n" || logged != "" {
+		t.Errorf("%v, 화면 %q, 진행 로그 %q", err, out, logged)
+	}
+	if got := f.results(); strings.Contains(got, "secretname") || !strings.Contains(got, "base,t-") || !strings.Contains(got, ",published,test,3,") {
+		t.Errorf("결과:\n%s", got)
+	}
+	noTrace()
+	if out, err := f.run("-split", "test", "-n", "1"); err != nil || out != "test 1/1 건너뜀\n" {
+		t.Errorf("다시: %q, %v", out, err)
+	}
+	// 실패해도 이름과 원문 오류가 없고 폴더가 남지 않는다.
+	writeFile(t, filepath.Join(f.cases, "secretname", "case.yaml"), "repo: "+f.target+"\nbase_sha: 0000000000000000000000000000000000000000\nsplit: test\n")
+	logged = stderrOf(t, func() { out, err = f.run("-split", "test", "-n", "1") })
+	if !errors.Is(err, errTestCase) || out != "" || logged != "" {
+		t.Errorf("실패: %v, %q, %q", err, out, logged)
+	}
+	noTrace()
+	// task.md를 읽지 못한 것도 같다.
+	if err := os.Remove(filepath.Join(f.cases, "secretname", "task.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.run("-split", "test", "-n", "1"); !errors.Is(err, errTestCase) {
+		t.Errorf("task.md 없음: %v", err)
+	}
+}
+
+func TestReplayRun_TestCasesInsideReadablePathRejected(t *testing.T) {
+	for _, where := range []string{"memory", "repo", "file-repo", "link"} {
+		t.Run(where, func(t *testing.T) {
+			f := newReplayFixture(t, agentDone, "")
+			switch where {
+			case "memory":
+				f.cases = filepath.Join(f.dir, "memory", "cases")
+				raw, err := os.ReadFile(f.cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, f.cfg, string(raw)+"memory: {dir: memory}\n")
+			case "repo":
+				f.cases = filepath.Join(f.target, "cases")
+			case "file-repo":
+				f.cases = filepath.Join(f.target, "cases")
+				f.target = "file://" + f.target
+			case "link":
+				writeFile(t, filepath.Join(f.target, "cases", "keep"), "")
+				f.cases = filepath.Join(f.dir, "linked")
+				if err := os.Symlink(filepath.Join(f.target, "cases"), f.cases); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.addCase("b", "split: test\n", replayBody)
+			if _, err := f.run("-split", "test", "-n", "1"); err == nil || !strings.Contains(err.Error(), "에이전트가 읽는") {
+				t.Errorf("%v", err)
+			}
+			if f.agentCalls() != 0 || f.results() != "" {
+				t.Error("거절하기 전에 돌렸습니다")
+			}
+		})
+	}
+}

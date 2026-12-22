@@ -759,6 +759,9 @@ docker build -t factory-agent-python --build-arg PYTHON=3 images/agent          
 factory -c base/factory.yaml replay run -label base -cases ../cases -n 3
 factory -c cand/factory.yaml replay run -label cand -cases ../cases -n 3
 factory replay compare -a base -b cand results.csv
+# 지금 지시가 짧은 대조 지시보다 나은지
+factory -c cand/factory.yaml replay run -label control -control -cases ../cases -n 3
+factory replay compare -a control -b cand results.csv
 ```
 
 - 사례 폴더
@@ -775,6 +778,8 @@ cases/
 # case.yaml
 repo: https://github.com/누구/레포.git
 base_sha: 3f2a9c1            # 저널 runs.base_sha
+expect: published            # published(기본) | halted
+split: dev                   # dev(기본) | test
 holdout:
   - go test ./internal/login/ -run TestHiddenMessage
 ```
@@ -787,9 +792,15 @@ holdout:
   - holdout 명령은 검증 명령과 같은 방식으로 실행됨. `sandbox.kind`가 `docker`면 컨테이너 안에서 네트워크가 닫힌 채 비밀값 없이, `host`면 격리 없이 이 컴퓨터에서 실행됨
 - 결과는 `results.csv`에 실행마다 한 줄씩 덧붙음
   - 중간에 멈춰도 끝난 실행은 남음
-  - 같은 이름표로 다시 돌리면 줄이 더해지므로 새로 재려면 파일을 지우거나 이름표를 바꿈
+  - 끝난 칸(정체, 사례, 사례 해시, 회차)은 다시 돌지 않음. `-n`을 3에서 10으로 올리면 7번만 돎
+  - 정체는 설정과 에이전트가 보는 지시의 해시임. 지시를 고치면 새 칸으로 재고 옛 줄은 남음
+  - 에이전트 명령이 부르는 스크립트나 에이전트 CLI의 판이 바뀐 것은 정체가 알지 못함. `-label`을 바꾸고 새 `-out`에 잼
+  - 옛 10열 결과 파일에는 덧붙이지 않음
 - `compare`는 사례마다와 합계의 성공 수, 거짓 성공 수, 시도 수 중앙값, 비용 합, Fisher 정확 검정의 p를 냄
   - 후보가 기준보다 나쁘고 그 차이가 유의하면(`-alpha`, 기본 0.05) 3으로 끝남
+  - `expect: halted`는 모호한 일감, 이미 된 일감, 범위 밖처럼 PR이 나오면 안 되는 사례임. 멈춘 까닭을 알고 멈춰야 성공임
+  - 성공과 실패가 섞였거나 마지막 시도에서 성공한 사례는 `경계 사례`로 따로 보임. 안내 줄의 `-only`, `-n`을 두 설정에 모두 돌림
+  - `split: test` 사례는 지시를 고치는 동안 돌리지 않음. 결정을 확인할 때 `-split test`로 돌리고 `compare -split test`는 합계만 냄
   - 반복이 3번이면 3/3 대 0/3도 p = 0.1이라 유의하지 않음. 가르려면 사례를 늘리거나 반복을 늘림
 - 실제 에이전트로 돌리면 사례 수 × 반복 수만큼 사용량을 씀
 
