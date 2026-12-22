@@ -32,6 +32,7 @@ var replayDropKeys = []string{
 	"repo", "tracker", "publisher", "notifier", "heartbeat", "work_dir", "record", "memory.dir",
 	"limits.max_runs_per_day", "limits.max_in_review", "limits.review_reminder_days", "limits.max_tasks_per_poll",
 	"limits.max_ci_reworks", "limits.revert_watch_days", "limits.scout_merged_days", "limits.min_free_mb",
+	"shadow_merge",
 }
 
 // replayIdentityOf는 설정 파일 cfgPath로 돌리는 재생의 정체(SHA-256)다. 정체의 원문은 어디에도 쓰지 않는다.
@@ -57,6 +58,7 @@ func replayIdentityOf(cfgPath string, control bool) (sha string, err error) {
 	}
 	id := replayIdentity{V: 1, Config: raw, Memory: []replayPage{}, Instructions: pipeline.Instructions(pipeline.InstructionOptions{
 		Control:        control,
+		SpecCheck:      len(cfg.SpecCheck.Command) > 0,
 		AskQuestions:   cfg.Agent.AskQuestions,
 		Review:         len(cfg.Reviewer.Command) > 0,
 		ReviewCriteria: cfg.Reviewer.Criteria,

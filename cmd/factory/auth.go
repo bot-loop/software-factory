@@ -20,7 +20,7 @@ const authStatusTimeout = 30 * time.Second
 // subscriptionMethods는 claude auth status의 authMethod 가운데 Claude 구독인 값이다: /login 로그인, claude setup-token 토큰.
 var subscriptionMethods = []string{"claude.ai", "oauth_token"}
 
-// claudeCommands는 에이전트, 리뷰어, 두 번째 리뷰어 명령 가운데 첫 낱말이 claude인 것을 겹치지 않게 돌려준다.
+// claudeCommands는 에이전트, 명세 검사, 리뷰어, 두 번째 리뷰어 명령 가운데 첫 낱말이 claude인 것을 겹치지 않게 돌려준다.
 func claudeCommands(cfg config) []string { return commandsNamed(cfg, "claude") }
 
 // codexCommands는 첫 낱말이 codex인 것이다.
@@ -28,7 +28,7 @@ func codexCommands(cfg config) []string { return commandsNamed(cfg, "codex") }
 
 func commandsNamed(cfg config, name string) []string {
 	var bins []string
-	for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
+	for _, argv := range [][]string{cfg.Agent.Command, cfg.SpecCheck.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
 		if len(argv) > 0 && filepath.Base(argv[0]) == name && !slices.Contains(bins, argv[0]) {
 			bins = append(bins, argv[0])
 		}

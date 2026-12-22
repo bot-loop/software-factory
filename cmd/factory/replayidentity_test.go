@@ -123,3 +123,32 @@ func TestConfig_ControlArmIsNotAKey(t *testing.T) {
 		}
 	}
 }
+
+// 그림자 판정은 재생 결과에 닿지 않고, 명세 검사는 지시와 결과를 바꾼다.
+func TestReplayIdentity_ShadowMergeAndSpecCheck(t *testing.T) {
+	dir := t.TempDir()
+	const base = "agent: {command: [claude, -p]}\n"
+	plain := writeFile(t, filepath.Join(dir, "a.yaml"), base)
+	shadow := writeFile(t, filepath.Join(dir, "b.yaml"), base+"shadow_merge: true\n")
+	spec := writeFile(t, filepath.Join(dir, "c.yaml"), base+"spec_check: {command: [claude, -p]}\n")
+	if identityOf(t, plain, false) != identityOf(t, shadow, false) {
+		t.Error("shadow_merge로 정체가 바뀌었습니다")
+	}
+	if identityOf(t, plain, false) == identityOf(t, spec, false) {
+		t.Error("명세 검사를 켜도 정체가 같습니다")
+	}
+	// 설정 키만으로도 정체는 달라지므로, 지시 틀이 정체에 드는지는 따로 본다
+	cfg, _, err := loadConfig(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := map[string]any{}
+	if err := replayReadYAML(spec, &raw); err != nil {
+		t.Fatal(err)
+	}
+	without := replayIdentity{V: 1, Config: raw, Memory: []replayPage{}, Instructions: pipeline.Instructions(pipeline.InstructionOptions{AskQuestions: cfg.Agent.AskQuestions})}
+	sha, err := without.sum()
+	if err != nil || sha == identityOf(t, spec, false) {
+		t.Errorf("명세 검사 지시가 정체에 없습니다: %v", err)
+	}
+}

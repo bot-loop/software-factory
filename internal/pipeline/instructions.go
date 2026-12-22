@@ -16,6 +16,7 @@ type Instruction struct {
 
 // InstructionOptions는 어떤 지시가 에이전트에게 가는지를 정하는 설정이다.
 type InstructionOptions struct {
+	SpecCheck      bool // 구현 전에 명세 검사를 함
 	Control        bool // 대조 지시로 구현함
 	AskQuestions   bool
 	Review         bool
@@ -34,7 +35,11 @@ func Instructions(o InstructionOptions) []Instruction {
 	}
 	_, weakened, _ := TestChange{Deleted: 1, DeletedPaths: []string{"sample/a_test.go"},
 		SkipsAdded: 1, SkipPaths: []string{"sample/b_test.go"}}.Removed()
-	out := []Instruction{
+	var out []Instruction
+	if o.SpecCheck {
+		out = append(out, Instruction{"spec_check", SpecCheckPrompt(task)})
+	}
+	out = append(out, []Instruction{
 		{"implement", implement},
 		{"feedback_setup", feedbackSetup("견본 명령", "견본 출력")},
 		{"feedback_verify", feedbackVerify("견본 명령", "견본 출력")},
@@ -42,7 +47,7 @@ func Instructions(o InstructionOptions) []Instruction {
 		{"feedback_tests_weakened", weakened},
 		{"feedback_repro", feedbackRepro()},
 		{"feedback_review", feedbackReview("견본 지적")},
-	}
+	}...)
 	if o.Review {
 		var criteria []string
 		if o.ReviewCriteria {

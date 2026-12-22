@@ -16,6 +16,8 @@ func TestBuild_CodexReviewerNeedsSkipGitRepoCheck(t *testing.T) {
 		{"첫 리뷰어 옵션 없음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [codex, exec, --json, \"-\"]\n", "reviewer.command"},
 		{"첫 리뷰어 경로로 적은 codex", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [/usr/local/bin/codex, exec, \"-\"]\n", "reviewer.command"},
 		{"두 번째 리뷰어 옵션 없음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [sh]\nsecond_reviewer:\n  command: [codex, exec, --json, -s, read-only, \"-\"]\n", "second_reviewer.command"},
+		{"명세 검사 옵션 없음", "agent:\n  command: [\"true\"]\nspec_check:\n  command: [codex, exec, --json, \"-\"]\n", "spec_check.command"},
+		{"명세 검사 옵션 있음", "agent:\n  command: [\"true\"]\nspec_check:\n  command: [codex, exec, --skip-git-repo-check, \"-\"]\n", ""},
 		{"첫 리뷰어 옵션 있음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [codex, exec, --skip-git-repo-check, \"-\"]\n", ""},
 		{"두 번째 리뷰어 옵션 있음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [sh]\nsecond_reviewer:\n  command: [/opt/bin/codex, exec, --json, --skip-git-repo-check, \"-\"]\n", ""},
 		{"codex가 아닌 리뷰어", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [claude, -p, exec]\nsecond_reviewer:\n  command: [codex-wrapper, exec, \"-\"]\n", ""},
