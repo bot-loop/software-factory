@@ -136,6 +136,9 @@ reviewer:
 second_reviewer:          # 선택. 첫 리뷰어가 승인한 뒤 완료 조건 밖의 결함만 보는 리뷰어
   command: ["claude", "-p", "--model", "<다른 모델>"]
   # observe_until: "2027-01-05"  # 선택. 이날 전에는 보안 지적을 기록만 하고 막지 않는다
+# spec_check:             # 선택. 구현 전에 별도 세션이 일감과 코드를 대조해 빈칸을 질문으로 남기고 멈춘다 (SPEC §2)
+#   command: ["claude", "-p", "--output-format", "json"]
+# shadow_merge: true      # 선택. 「자동 병합했다면」 판정을 저널에 적기만 한다. 병합하지 않는다
 memory: {dir: ../wiki/norms, max_bytes: 8000}
 limits: {max_attempts: 3, max_minutes: 30, max_tasks_per_poll: 2, max_in_review: 5, max_runs_per_day: 3, review_reminder_days: 3}  # max_minutes를 안 적으면 60
 # memory.dir: 파일 이름(제목)이 일감 글에 나오는 페이지만 구현 지시에 넣는다. 이름의 한글 자모가 풀려 있어도(macOS Finder로 만든 파일) 찾는다. 머리말에 superseded_by가 있는 페이지는 뺀다. 머리말을 YAML로 읽지 못하면 그 일감의 실행은 오류로 끝난다
@@ -216,6 +219,8 @@ factory -C projects digest -since 7d   # 프로젝트들의 지난 7일을 메�
 factory doctor      # 돌리기 전 확인: docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령, 작업 폴더 쓰기, 대상 레포의 준비·검증·점검 명령이 부르는 도구
 ```
 
+- 시간 상한을 넘긴 실행이 있으면 `stats`에 `시간 초과 뒤 검증 통과: x/y`가 나옴
+- `shadow_merge` 기록이 있고 결과물 창구가 GitHub PR이면 `stats`에 `그림자 병합` 표(등급, 판정, 사람의 결말별 일감 수)가 나옴
 - GitHub PR이면 `stats`와 `digest`의 병합 수 옆에 `(손대지 않음 M)`이 붙음
   - 팩토리가 올린 커밋의 SHA와 병합 시점 PR head의 SHA가 같은 병합의 수임
   - 사람이 커밋을 더하거나 rebase만 해도 손댄 것으로 셈
@@ -832,7 +837,7 @@ factory -c <설정> replay extract -out ../drafts -since 4w
 #### 재생이 필요한 변경
 
 - 이 저장소의 PR이 아래를 바꾸면 PR 본문의 「재생 결과」에 `replay compare` 출력을 붙임
-  - 에이전트에게 주는 지시문: `internal/pipeline/prompts.go`
+  - 에이전트에게 주는 지시문: `internal/pipeline/prompts.go`, 명세 검사 지시(`internal/pipeline/speccheck.go`)
   - 에이전트와 리뷰어를 부르고 답을 읽는 곳: `internal/agent/`
   - 리뷰 판정과 재작업 흐름: `internal/pipeline/pipeline.go`의 리뷰 단계
   - 설정 기본값: 시도 수, 문맥 상한, 리뷰 설정의 기본값

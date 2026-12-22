@@ -17,7 +17,7 @@ import (
 )
 
 // 준비까지 끝나고 에이전트가 돌기에 넉넉한 시간 상한.
-const testTimeout = 5 * time.Second
+const testTimeout = 8 * time.Second
 
 // hanging은 files를 쓰고 시간 상한이 올 때까지 끝나지 않는 구현 에이전트다.
 func hanging(t *testing.T, files map[string]string) core.Agent {
@@ -84,7 +84,7 @@ func TestTimeout_RecordsVerifyResult(t *testing.T) {
 	if ok || detail != "grep -q ok hello.txt" {
 		t.Errorf("단계 = %v %q", ok, detail)
 	}
-	want := "시간 상한 5s을 넘겨 멈췄습니다.\n시간 초과 뒤 검증: 실패 (grep -q ok hello.txt)"
+	want := "시간 상한 8s을 넘겨 멈췄습니다.\n시간 초과 뒤 검증: 실패 (grep -q ok hello.txt)"
 	if res.Detail != want || !strings.Contains(strings.Join(f.tracker.comments["T-1"], "\n"), want) {
 		t.Errorf("사유 = %q", res.Detail)
 	}
@@ -170,9 +170,9 @@ func TestTimeout_BeforeSetupIsNotRun(t *testing.T) {
 func TestTimeout_VerifyHasItsOwnLimit(t *testing.T) {
 	t.Parallel()
 	d, f := setup(t, ready("T-1"))
-	commit(t, f.origin, ".factory.yaml", "verify:\n  - exec sleep 30\n")
+	commit(t, f.origin, ".factory.yaml", "verify:\n  - exec sleep 120\n")
 	db := withJournalFile(t, &d)
-	d.TimeoutVerify = 200 * time.Millisecond
+	d.TimeoutVerify = 8 * time.Second // 변경을 모으는 git까지 이 상한 안에 돈다
 	_, ok, detail := timedOut(t, &d, db, map[string]string{"hello.txt": "ok\n"})
 	if ok || detail != "검증도 시간을 넘김" {
 		t.Errorf("단계 = %v %q", ok, detail)
