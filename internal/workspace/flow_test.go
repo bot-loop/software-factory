@@ -418,3 +418,39 @@ func TestCopyTree_KeepExistingAndSkip(t *testing.T) {
 		t.Errorf("없는 원본은 건너뛰어야 함: %v", err)
 	}
 }
+
+func TestChangedSince(t *testing.T) {
+	isolateGit(t)
+	ctx := context.Background()
+	remote := remoteRepo(t, map[string]string{ConfigPath: "verify:\n  - \"true\"\n", "a.txt": "a\n"})
+	w, err := Prepare(ctx, runner.Host{}, remote, "main", t.TempDir(), "scout", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.FullEvery != defaultFullEvery {
+		t.Errorf("FullEvery = %d", w.FullEvery)
+	}
+	old := w.BaseSHA
+	push := t.TempDir()
+	gitIn(t, push, "clone", "--quiet", remote, "repo")
+	push = filepath.Join(push, "repo")
+	gitIn(t, push, "mv", "a.txt", "b.txt")
+	gitIn(t, push, "commit", "--quiet", "-m", "rename")
+	gitIn(t, push, "push", "--quiet")
+	w, err = Prepare(ctx, runner.Host{}, remote, "main", t.TempDir(), "scout", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, known, err := w.ChangedSince(ctx, old)
+	if err != nil || !known || !slices.Equal(files, []string{"a.txt", "b.txt"}) {
+		t.Errorf("바뀐 파일 = %v, known = %v, 오류 = %v", files, known, err)
+	}
+	if files, known, err := w.ChangedSince(ctx, w.BaseSHA); err != nil || !known || len(files) != 0 {
+		t.Errorf("지금 sha = %v, %v, %v", files, known, err)
+	}
+	for _, sha := range []string{strings.Repeat("0", 40), "", "--output=x", "main"} {
+		if _, known, err := w.ChangedSince(ctx, sha); err != nil || known {
+			t.Errorf("%q: known = %v, 오류 = %v", sha, known, err)
+		}
+	}
+}

@@ -44,6 +44,8 @@ type repoConfig struct {
 	ProtectedPaths []string `yaml:"protected_paths"`
 	RefreshSetupOn []string `yaml:"refresh_setup_on"`
 	Checks         []Check  `yaml:"checks"`
+	// 이 날수마다 paths와 지난 결과를 보지 않고 점검을 모두 돌린다. 0이면 defaultFullEvery
+	ChecksFullEvery int `yaml:"checks_full_every"`
 	// 일감 설명에 있어야 하는 절 제목. 작업 폴더를 만들기 전에 RequiredSections로 읽는다
 	RequiredSections []string `yaml:"required_sections"`
 	// 참이면 에이전트를 부르기 전에 base 그대로 검증을 한 번 돌린다
@@ -70,7 +72,16 @@ type Check struct {
 	Done []string `yaml:"done"`
 	// Scope는 그 일감이 고쳐도 되는 경로다. 일감 본문의 범위 절이 되어 밖을 고친 시도는 올라가지 않는다.
 	Scope []string `yaml:"scope"`
+	// Every는 이 점검을 돌리는 최소 간격(날수)이다. 0이면 scout마다 돌린다.
+	Every int `yaml:"every"`
+	// Paths가 있으면 지난 점검 뒤 이 규칙에 맞는 파일이 바뀌었을 때만 돌린다. 규칙은 보호 경로와 같다.
+	Paths []string `yaml:"paths"`
 }
+
+const (
+	defaultFullEvery = 7
+	maxCheckDays     = 365
+)
 
 // DefaultProtected는 에이전트가 바꾸면 자동 진행을 멈추는 경로다: CI, 에이전트 설정과 규칙, 검증 설정.
 // .gitattributes는 diff에서 파일 내용을 감출 수 있어서 넣는다.
@@ -88,6 +99,7 @@ type Workspace struct {
 	Setup     []string
 	Verify    []string
 	Checks    []Check
+	FullEvery int // 점검을 전체로 돌리는 주기(날수)
 	Protected []string
 	Runner    runner.Runner
 	Baseline  bool // 대상 레포 설정의 verify_baseline
@@ -171,6 +183,10 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 		return nil, err
 	}
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
+	w.FullEvery = cfg.ChecksFullEvery
+	if w.FullEvery == 0 {
+		w.FullEvery = defaultFullEvery
+	}
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 	w.refreshOn = cfg.RefreshSetupOn
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
@@ -244,6 +260,9 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	if cfg.MaxChangedFiles < 0 {
 		return cfg, fmt.Errorf("%w: %s의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)", ErrConfig, ConfigPath)
 	}
+	if cfg.ChecksFullEvery < 0 || cfg.ChecksFullEvery > maxCheckDays {
+		return cfg, fmt.Errorf("%w: %s의 checks_full_every는 1에서 %d 사이여야 합니다 (0이면 %d)", ErrConfig, ConfigPath, maxCheckDays, defaultFullEvery)
+	}
 	for _, k := range []struct {
 		key   string
 		rules []string
@@ -263,6 +282,14 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {
 			return cfg, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
+		}
+		if c.Every < 0 || c.Every > maxCheckDays {
+			return cfg, fmt.Errorf("%w: %s의 점검 %q의 every는 0에서 %d 사이여야 합니다", ErrConfig, ConfigPath, c.Name, maxCheckDays)
+		}
+		for _, rule := range c.Paths {
+			if err := CheckPathRule(rule); err != nil {
+				return cfg, fmt.Errorf("%w: %s의 점검 %q의 paths 규칙 %q를 읽을 수 없습니다: %v", ErrConfig, ConfigPath, c.Name, rule, err)
+			}
 		}
 		for _, item := range c.Done {
 			if strings.TrimSpace(item) == "" || strings.Contains(item, "\n") {
@@ -480,6 +507,24 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 		return "", nil, false, err
 	}
 	return diff, files, staged != "", nil
+}
+
+var commitID = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// ChangedSince는 sha 뒤로 base에서 바뀐 파일이다. sha를 모르면 known이 거짓이다.
+func (w *Workspace) ChangedSince(ctx context.Context, sha string) (files []string, known bool, err error) {
+	// sha는 상태 파일에서 읽은 값이라 git의 선택 인자로 읽힐 모양은 받지 않는다
+	if !commitID.MatchString(sha) {
+		return nil, false, nil
+	}
+	if _, err := gitx.Run(ctx, w.Clean, "rev-parse", "--verify", "--quiet", sha+"^{commit}"); err != nil {
+		return nil, false, ctx.Err()
+	}
+	out, err := gitx.Run(ctx, w.Clean, "diff", "--name-only", "--no-renames", "-z", sha, "origin/"+w.Base)
+	if err != nil {
+		return nil, false, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), true, nil
 }
 
 // Delete는 에이전트가 삭제 표시로 알린 파일 하나를 작업 폴더(Tree)에서 지운다. Collect 전에 부른다.

@@ -77,6 +77,8 @@ type Deps struct {
 	NotifyConflicts bool
 	// ScoutMerged가 있으면 scout가 점검 실패 일감 본문에 이 기간 안에 병합을 확인한 팩토리 검토 요청을 늘어놓는다
 	ScoutMerged time.Duration
+	// CheckBaseline이 있으면 scout가 점검마다 지난 결과를 남기고, 같은 실패는 일감 창구를 부르지 않는다. nil이면 없음
+	CheckBaseline *CheckBaseline
 	// RevertWatch가 있으면 병합을 확인한 뒤 이만큼 동안 poll이 병합 커밋이 base에서 되돌려졌는지 본다
 	RevertWatch time.Duration
 	// MinFreeBytes가 0보다 크고 FreeBytes가 이보다 작으면 poll이 새 일감과 재작업을 시작하지 않는다
@@ -1189,10 +1191,13 @@ func Remind(ctx context.Context, d Deps) error {
 
 // CheckResult는 점검 하나의 결과다. 실패했으면 TaskID가 그 일감이고, Created는 이번에 새로 만들었는지다.
 type CheckResult struct {
-	Name    string
-	Passed  bool
-	TaskID  string
-	Created bool
+	Name     string
+	Passed   bool
+	TaskID   string
+	Created  bool
+	Same     bool     // 지난 점검과 같은 실패라 일감 창구를 부르지 않음
+	Skipped  string   // 돌리지 않은 까닭. 돌렸으면 빈 값
+	Warnings []string // 통과한 점검의 출력에서 경고로 시작하는 줄. 20개까지
 }
 
 const scoutWorkID = "scout"
@@ -1206,6 +1211,7 @@ const checkGrace = 10 * time.Minute
 
 // Scout는 대상 레포가 정한 점검을 base에서 돌리고, 실패한 점검마다 draft 일감을 만든다.
 // 같은 점검의 일감이 이미 열려 있으면 또 만들지 않는다. 맡길지는 사람이 정한다.
+// 기준선이 있으면 간격과 바뀐 경로에 따라 건너뛰고, 지난번과 같은 실패는 다음 전체 점검까지 일감 창구에 묻지 않는다.
 func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 	ws, err := workspace.Prepare(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot, scoutWorkID, false)
 	if err != nil {
@@ -1214,44 +1220,121 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 	if len(ws.Checks) == 0 {
 		return nil, nil
 	}
-	if ok, failed, output, err := ws.RunSetup(ctx); err != nil {
-		return nil, err
-	} else if !ok {
-		return nil, fmt.Errorf("준비 명령 `%s` 실패: %s", failed, tail(output, outputTail))
+	var base checkRecords
+	if d.CheckBaseline != nil {
+		if base, err = d.CheckBaseline.load(); err != nil {
+			return nil, err
+		}
 	}
 	merges, err := d.recentMerges()
 	if err != nil {
 		return nil, fmt.Errorf("저널: %w", err)
 	}
+	changed := func(sha string) ([]string, bool, error) { return ws.ChangedSince(ctx, sha) }
+	ready := false // 돌릴 점검이 하나라도 있을 때만 준비 명령을 돌린다
 	var results []CheckResult
 	for _, c := range ws.Checks {
+		var sha string
+		var prev checkRecord
+		var plan checkPlan
+		if d.CheckBaseline != nil {
+			if sha, err = commandSHA(c); err != nil {
+				return results, err
+			}
+			var found bool
+			prev, found = base.Checks[c.Name]
+			if plan, err = planCheck(c, sha, ws.FullEvery, prev, found, d.Now(), changed); err != nil {
+				return results, fmt.Errorf("점검 %s: %w", c.Name, err)
+			}
+		}
+		if plan.skip != "" {
+			results = append(results, CheckResult{Name: c.Name, Skipped: plan.skip})
+			continue
+		}
+		if !ready {
+			if ok, failed, output, err := ws.RunSetup(ctx); err != nil {
+				return results, err
+			} else if !ok {
+				return results, fmt.Errorf("준비 명령 `%s` 실패: %s", failed, tail(output, outputTail))
+			}
+			ready = true
+		}
 		ok, output, err := ws.RunCheck(ctx, c)
 		if err != nil {
 			return results, err
 		}
 		res := CheckResult{Name: c.Name, Passed: ok}
-		if !ok {
-			body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
-				d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + checkExtras(c) + merges
-			recent, at, found, err := d.Journal.CheckTask(c.Name)
-			if err != nil {
-				return results, fmt.Errorf("저널: %w", err)
+		var fingerprint string
+		if ok {
+			res.Warnings = d.checkWarnings(output)
+		} else {
+			fingerprint = checkFingerprint(output, ws.Tree)
+			// prev.CommandSHA는 planCheck가 다르면 전체로 돌리므로 여기서는 같다
+			res.Same = d.CheckBaseline != nil && !plan.full && !prev.Passed && prev.Fingerprint == fingerprint
+			if res.Same {
+				res.TaskID = prev.TaskID
+			} else if err := d.reportCheck(ctx, c, output, merges, &res); err != nil {
+				return results, err
 			}
-			if found && d.Now().Sub(at) < checkGrace {
-				res.TaskID = recent
-			} else if res.TaskID, res.Created, err = d.Tracker.Create(ctx, checkTitlePrefix+c.Name, body); err != nil {
-				return results, fmt.Errorf("점검 %s의 일감 만들기: %w", c.Name, err)
+		}
+		if d.CheckBaseline != nil {
+			now := d.Now().UTC()
+			record := checkRecord{CommandSHA: sha, BaseSHA: ws.BaseSHA, Passed: ok, Fingerprint: fingerprint, TaskID: res.TaskID, RanAt: now, FullAt: prev.FullAt}
+			if plan.full {
+				record.FullAt = now
 			}
-			if res.Created {
-				if err := d.Journal.RecordCheck(c.Name, res.TaskID, d.Now()); err != nil {
-					return results, fmt.Errorf("저널: %w", err)
-				}
-				d.notify(ctx, fmt.Sprintf("[점검 실패] %s → 일감 %s (draft)", c.Name, res.TaskID))
+			base.Checks[c.Name] = record
+			if err := d.CheckBaseline.save(base); err != nil {
+				return results, err
 			}
 		}
 		results = append(results, res)
 	}
 	return results, nil
+}
+
+// reportCheck는 실패한 점검의 일감을 만들거나 이미 있는 일감을 res에 적는다.
+func (d Deps) reportCheck(ctx context.Context, c workspace.Check, output, merges string, res *CheckResult) error {
+	body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
+		d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + checkExtras(c) + merges
+	recent, at, found, err := d.Journal.CheckTask(c.Name)
+	if err != nil {
+		return fmt.Errorf("저널: %w", err)
+	}
+	if found && d.Now().Sub(at) < checkGrace {
+		res.TaskID = recent
+	} else if res.TaskID, res.Created, err = d.Tracker.Create(ctx, checkTitlePrefix+c.Name, body); err != nil {
+		return fmt.Errorf("점검 %s의 일감 만들기: %w", c.Name, err)
+	}
+	if res.Created {
+		if err := d.Journal.RecordCheck(c.Name, res.TaskID, d.Now()); err != nil {
+			return fmt.Errorf("저널: %w", err)
+		}
+		d.notify(ctx, fmt.Sprintf("[점검 실패] %s → 일감 %s (draft)", c.Name, res.TaskID))
+	}
+	return nil
+}
+
+// maxCheckWarnings는 통과한 점검 하나에서 보이는 경고 줄의 상한이다.
+const maxCheckWarnings = 20
+
+// checkWarnings는 점검 출력에서 "경고"로 시작하는 줄이다. 상한을 넘으면 마지막에 남은 개수를 적는다.
+func (d Deps) checkWarnings(output string) []string {
+	var out []string
+	more := 0
+	for _, line := range strings.Split(output, "\n") {
+		switch {
+		case !strings.HasPrefix(line, "경고"):
+		case len(out) < maxCheckWarnings:
+			out = append(out, d.redact(strings.TrimRight(line, "\r")))
+		default:
+			more++
+		}
+	}
+	if more > 0 {
+		out = append(out, fmt.Sprintf("경고\t그 밖 %d개", more))
+	}
+	return out
 }
 
 // checkExtras는 점검이 정한 추가 완료 조건과 범위 절이다. 완료 조건 절 바로 뒤에 이어 붙는다.

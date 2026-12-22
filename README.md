@@ -21,8 +21,12 @@
 
 ## 빌드와 검사
 
+<!-- doccheck:run -->
 ```sh
 go build -o bin/factory ./cmd/factory
+```
+
+```sh
 "$(go env GOROOT)/bin/gofmt" -l . && go vet ./... && golangci-lint run ./... && go test ./...
 ```
 
@@ -464,6 +468,13 @@ checks:
     scope: ["*_test.go"]
 ```
 
+- 점검이 많거나 오래 걸리면 `every`와 `paths`로 덜 돌림
+  - `every`: 이 날수가 지나야 다시 돌림
+  - `paths`: 지난 점검 뒤 이 경로가 바뀌었을 때만 돌림
+  - `checks_full_every`(기본 7일)마다는 `paths`와 지난 결과를 보지 않고 돌려 일감까지 만듦
+- 지난번과 같은 실패는 다음 전체 점검까지 일감을 다시 만들지 않음(SPEC §2-2)
+- 죽은 코드, 플레이키, 죽은 링크, 낡은 참조, 명령 예시, 스킬 수 점검의 예시는 [examples/checks/README.md](examples/checks/README.md)
+
 - `examples/checks/go-coverage-floor.sh`는 Go 패키지마다 문장 커버리지를 재는 예시임
   - 기준 값과 스크립트는 보호 경로에 둠. 에이전트가 기준을 낮춰 통과시키지 못하게 함
   - 커버리지 수치는 단언 없는 테스트로도 오름. 이것은 `done` 항목과 리뷰어가 봄
@@ -898,6 +909,7 @@ kind: bug          # 선택. 결함을 고치는 일감
 ## 상태 폴더
 
 - `factory.yaml` 옆 `.factory/`에 저널(`journal.db`), 잠금, 작업 폴더가 생김
+- `scout`는 점검마다 지난 결과를 `checks-baseline.json`에 둠. 지우면 처음부터 다시 봄
 - 저널은 SQLite 파일이라 `sqlite3 .factory/journal.db 'select * from steps'`로 볼 수 있음
 
 - 작업 폴더(`.factory/work/<일감>/`)에는 일감마다 clone 하나, 사본 둘, 의존성 폴더가 남음
