@@ -62,7 +62,7 @@ func TestPrepare_ThreatModelRefuses(t *testing.T) {
 // git show는 심볼릭 링크의 가리키는 경로와 폴더의 목록도 내놓는다. 그것을 위협 모델로 넣지 않는다.
 func TestPrepare_ThreatModelNotRegularFile(t *testing.T) {
 	isolateGit(t)
-	for _, path := range []string{"link.md", "docs"} {
+	for _, path := range []string{"link.md", "docs", "docs/"} {
 		src := configRepo(t, map[string]string{ConfigPath: "verify:\n  - true\nthreat_model: " + path + "\n", "t.md": "x\n"})
 		writeFile(t, filepath.Join(src, "docs", "t.md"), "x\n")
 		if err := os.Symlink("t.md", filepath.Join(src, "link.md")); err != nil {

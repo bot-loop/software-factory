@@ -256,7 +256,7 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	}
 	// threat_model 경로는 그대로 보호 경로 규칙이 된다. git이 읽는 파일과 규칙이 맞추는 파일이 같아야 하므로
 	// glob 글자, ./.. 단계, 끝의 /, git의 rev:path 꼴을 받지 않는다. 다르면 위협 모델을 고친 변경이 멈추지 않는다.
-	if t := cfg.ThreatModel; t != "" && (!filepath.IsLocal(t) || strings.ContainsAny(t, "\n:*?[]\\") ||
+	if t := cfg.ThreatModel; t != "" && (strings.ContainsAny(t, "\n:*?[]\\") ||
 		strings.HasSuffix(t, "/") || CheckPathRule(t) != nil) {
 		return cfg, fmt.Errorf("%w: %s의 threat_model %q는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)", ErrConfig, ConfigPath, t)
 	}
