@@ -35,9 +35,10 @@ const (
 	minTitleRunes = 2
 )
 
-// runNoteHead는 파이프라인이 실행 기록에 남기는 사람의 수정 요청과 시도별 리뷰 지적 메모의 머리 줄이다(pipeline.runNote). 바꾸면 그쪽도 고친다.
-// 그 글은 다음 실행의 지시에 피드백(태그로 감싼 자료)으로만 들어가야 해서 문맥에서는 뺀다.
-var runNoteHead = regexp.MustCompile(`^(사람의 수정 요청:|시도 [0-9]+ 리뷰 지적:)$`)
+// runNoteHead는 파이프라인이 실행 기록에 남기는 사람의 수정 요청, 시도별 리뷰 지적, 문서 불일치 보고 메모의 머리 줄이다(pipeline.runNote). 바꾸면 그쪽도 고친다.
+// 수정 요청과 리뷰 지적은 다음 실행의 지시에 피드백(태그로 감싼 자료)으로만 들어가야 하고,
+// 문서 불일치 보고는 사람이 확인하지 않은 에이전트의 글이라 문맥에서 뺀다.
+var runNoteHead = regexp.MustCompile(`^(사람의 수정 요청:|시도 [0-9]+ 리뷰 지적:|문서 불일치 보고:)$`)
 
 // withoutRunNotes는 실행 기록에서 runNoteHead로 시작하는 메모를 뺀다. 메모는 빈 줄로 나뉜다.
 func withoutRunNotes(record string) string {
