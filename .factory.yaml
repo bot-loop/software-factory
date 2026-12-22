@@ -4,6 +4,8 @@
 # 걸린 파일 이름은 표준 오류로 내보내 에이전트가 검증 출력에서 보게 한다.
 setup:
   - go mod download
+  # 점검 도구(deadcode, govulncheck)는 판을 고정해 따로 둔다
+  - go mod download -modfile=examples/checks/tools.mod
 verify:
   - test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"
   - go vet ./...
@@ -13,7 +15,7 @@ checks:
   - name: 테스트
     run: go test ./...
   - name: 알려진 취약점
-    run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+    run: go tool -modfile=examples/checks/tools.mod govulncheck ./...
     network: true
   # 기준 아래인 패키지가 있으면 테스트 보강 일감이 된다. 기준 값은 사람이 올린다.
   - name: 테스트 보강
@@ -23,6 +25,25 @@ checks:
       - 더한 테스트마다 실패할 수 있는 단언이 있다. 실행만 하고 결과를 보지 않는 테스트는 더하지 않는다
       - Docker나 네트워크가 있어야 도는 코드는 테스트하지 않고 일감에 코멘트로 남긴다
     scope: ["*_test.go"]
+  # 아래 점검의 찾는 것, 놓치는 것, 걸리는 시간은 examples/checks/README.md
+  - name: 죽은 코드
+    run: sh examples/checks/go-deadcode.sh
+    paths: ["*.go", "go.mod"]
+  - name: 플레이키
+    run: sh examples/checks/go-flaky.sh 5
+    every: 7
+  - name: 의존성 정리
+    run: go mod tidy -diff
+    network: true
+  - name: 죽은 링크
+    run: go run ./examples/checks/doccheck links
+  # -ignore의 둘은 문서가 설명용으로 적은 이름이다
+  - name: 낡은 참조
+    run: go run ./examples/checks/doccheck refs -ignore internal/a.go -ignore docs/AGENTS.md
+  - name: 명령 예시
+    run: go run ./examples/checks/doccheck commands
+  - name: 스킬 수
+    run: go run ./examples/checks/doccheck skills
 # 관문을 정하는 글과 기준 자료는 사람이 고친다.
 protected_paths:
   - SPEC.md

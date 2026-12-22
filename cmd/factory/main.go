@@ -384,6 +384,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	}
 	d.PromptMaxBytes = cfg.Record.PromptMaxBytes
 	d.PromptDir = filepath.Join(stateDir(cfg, root), "prompts")
+	d.CheckBaseline = &pipeline.CheckBaseline{Path: filepath.Join(stateDir(cfg, root), "checks-baseline.json")}
 	if cfg.Limits.ReviewReminderDays < 0 {
 		return d, errors.New("limits.review_reminder_days는 0보다 커야 합니다")
 	}
@@ -1057,8 +1058,15 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 		results, err := pipeline.Scout(ctx, deps)
 		for _, r := range results {
 			switch {
+			case r.Skipped != "":
+				say(out, "건너뜀\t%s\t%s", r.Name, r.Skipped)
 			case r.Passed:
 				say(out, "통과\t%s", r.Name)
+				for _, w := range r.Warnings {
+					say(out, "경고\t%s\t%s", r.Name, strings.TrimLeft(strings.TrimPrefix(w, "경고"), ":\t "))
+				}
+			case r.Same:
+				say(out, "실패\t%s\t지난 점검과 같아 일감을 만들지 않았습니다 (일감 %s)", r.Name, r.TaskID)
 			case r.Created:
 				say(out, "실패\t%s\t일감 %s를 만들었습니다 (draft)", r.Name, r.TaskID)
 			default:
