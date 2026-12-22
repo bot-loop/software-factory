@@ -355,41 +355,68 @@ func (p Publisher) ChangesRequested(ctx context.Context, _, branch string, since
 	if err := p.Client.do(ctx, http.MethodGet, "/pulls?"+q.Encode(), nil, &open); err != nil || len(open) == 0 {
 		return nil, err
 	}
-	base := "/pulls/" + strconv.Itoa(open[0].Number)
+	bodies, lines, err := p.feedbackOf(ctx, open[0].Number, since)
+	return append(bodies, lines...), err
+}
+
+// feedbackOf는 PR 하나에서 Reviewers가 since 뒤로 낸 수정 요청 리뷰의 글(오래된 것부터)과
+// 그 리뷰에 딸린 줄 코멘트(최근 것부터, 100개까지)다. 수정 요청이 없으면 둘 다 빈 목록이다.
+func (p Publisher) feedbackOf(ctx context.Context, number int, since time.Time) (bodies, lines []core.Feedback, err error) {
+	base := "/pulls/" + strconv.Itoa(number)
 	page := "?per_page=" + strconv.Itoa(perPage)
-	var out []core.Feedback
 	accepted := map[int64]bool{}
 	// 리뷰는 오래된 것부터 온다. 새 리뷰를 놓치지 않게 끝 쪽까지 넘겨 본다.
 	for n := 1; ; n++ {
 		var reviews []review
 		if err := p.Client.do(ctx, http.MethodGet, base+"/reviews"+page+"&page="+strconv.Itoa(n), nil, &reviews); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, r := range reviews {
 			body, ok := requested(r)
 			if ok && r.SubmittedAt.After(since) && slices.Contains(p.Reviewers, r.User.Login) {
 				accepted[r.ID] = true
-				out = append(out, core.Feedback{Author: r.User.Login, Body: body})
+				bodies = append(bodies, core.Feedback{Author: r.User.Login, Body: body})
 			}
 		}
 		if len(reviews) < perPage {
 			break
 		}
 	}
-	if len(out) == 0 {
-		return nil, nil
+	if len(bodies) == 0 {
+		return nil, nil, nil
 	}
 	var comments []reviewComment
 	if err := p.Client.do(ctx, http.MethodGet, base+"/comments"+page+"&sort=created&direction=desc", nil, &comments); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, c := range comments {
 		// 줄 코멘트는 리뷰를 내기 전에 써 둘 수 있어서 쓴 시각이 아니라 딸린 리뷰로 고른다.
 		if accepted[c.ReviewID] {
-			out = append(out, core.Feedback{Author: c.User.Login, Body: c.Body, Path: c.Path, Line: c.Line})
+			lines = append(lines, core.Feedback{Author: c.User.Login, Body: c.Body, Path: c.Path, Line: c.Line})
 		}
 	}
-	return out, nil
+	return bodies, lines, nil
+}
+
+// Reviewed는 그 브랜치로 연 가장 최근 PR과 거기에 Reviewers가 낸 수정 요청이다. 닫히거나 병합된 PR도 읽는다.
+func (p Publisher) Reviewed(ctx context.Context, branch string) (core.ReviewedChange, bool, error) {
+	pr, ok, err := p.latestPull(ctx, branch)
+	if err != nil || !ok {
+		return core.ReviewedChange{}, false, err
+	}
+	bodies, lines, err := p.feedbackOf(ctx, pr.Number, time.Time{})
+	if err != nil {
+		return core.ReviewedChange{}, false, err
+	}
+	slices.Reverse(lines)
+	change := core.ReviewedChange{Number: pr.Number, URL: pr.HTMLURL, Feedback: append(bodies, lines...)}
+	switch {
+	case pr.MergedAt != nil:
+		change.State = core.ReviewMerged
+	case pr.State == "closed":
+		change.State = core.ReviewClosed
+	}
+	return change, true, nil
 }
 
 type pull struct {

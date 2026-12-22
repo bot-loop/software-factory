@@ -40,18 +40,20 @@ var replayHeader = []string{"label", "case", "repeat", "success", "outcome", "ca
 // replayHeaderV2는 지금 쓰는 머리 줄이다. 10열(replayHeader) 파일은 읽기만 한다.
 var replayHeaderV2 = append(slices.Clone(replayHeader), "identity", "case_sha", "expect", "split", "max_attempts", "factory_version")
 
-// replayCmd는 replay run과 replay compare를 가른다. cfgPath는 견줄 설정(-c)이다.
+// replayCmd는 replay run, replay compare, replay extract를 가른다. cfgPath는 견줄 설정(-c)이다.
 func replayCmd(ctx context.Context, cfgPath string, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("replay에는 run이나 compare가 필요합니다")
+		return errors.New("replay에는 run, compare, extract 중 하나가 필요합니다")
 	}
 	switch args[0] {
 	case "run":
 		return replayRun(ctx, cfgPath, args[1:], out)
 	case "compare":
 		return replayCompare(args[1:], out)
+	case "extract":
+		return replayExtract(ctx, cfgPath, args[1:], out)
 	}
-	return fmt.Errorf("replay %q를 모릅니다 (run, compare)", args[0])
+	return fmt.Errorf("replay %q를 모릅니다 (run, compare, extract)", args[0])
 }
 
 type replayOpts struct {
@@ -113,6 +115,7 @@ func replayRun(ctx context.Context, cfgPath string, args []string, out io.Writer
 	if err != nil {
 		return err
 	}
+	cases = replayDropDrafts(cases, o.split, out)
 	picked, err := replaySelect(cases, o.split, o.only)
 	if err != nil {
 		return err
@@ -260,15 +263,27 @@ func replayDevFinished(cases []replayCase, done map[replayCell]bool, n int) erro
 
 // replayUnreadable은 사례 폴더가 에이전트가 읽는 곳(memory.dir, 로컬 경로인 대상 레포) 안이면 오류다.
 func replayUnreadable(casesDir string, cfg config, root string, cases []replayCase) error {
+	var repos []string
+	for _, c := range cases {
+		repos = append(repos, c.Repo)
+	}
+	place, err := replayInside(casesDir, replayReadable(cfg, root, repos...))
+	if err != nil {
+		return err
+	}
+	if place != "" {
+		return fmt.Errorf("test 사례가 있는 %s가 에이전트가 읽는 %s 안에 있어 돌리지 않습니다", casesDir, place)
+	}
+	return nil
+}
+
+// replayReadable은 에이전트가 읽는 곳이다: memory.dir, 로컬 경로인 repo.url과 repos.
+func replayReadable(cfg config, root string, repos ...string) []string {
 	var readable []string
 	if cfg.Memory.Dir != "" {
 		readable = append(readable, replayMemoryDir(root, cfg.Memory.Dir))
 	}
-	repos := []string{cfg.Repo.URL}
-	for _, c := range cases {
-		repos = append(repos, c.Repo)
-	}
-	for _, repo := range repos {
+	for _, repo := range append([]string{cfg.Repo.URL}, repos...) {
 		path, local := strings.CutPrefix(repo, "file://")
 		if !local && (repo == "" || strings.Contains(repo, "://")) {
 			continue
@@ -276,35 +291,64 @@ func replayUnreadable(casesDir string, cfg config, root string, cases []replayCa
 		if filepath.Base(path) == ".git" {
 			path = filepath.Dir(path)
 		}
-		readable = append(readable, path) // scp 꼴 주소는 그런 경로가 없어 아래에서 걸리지 않는다
+		readable = append(readable, path) // scp 꼴 주소는 그런 경로가 없어 replayInside에서 걸리지 않는다
 	}
-	real, err := filepath.EvalSymlinks(casesDir)
+	return readable
+}
+
+// replayInside는 dir가 places 중 하나와 같거나 그 안이면 그 place를 돌려준다. 아니면 빈 값이다. dir와 place는 아직 없어도 된다.
+func replayInside(dir string, places []string) (string, error) {
+	real, err := replayRealPath(dir)
 	if err != nil {
-		return err
+		return "", err
 	}
-	for _, place := range readable {
-		info, err := os.Stat(place)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
+	for _, place := range places {
+		target, err := replayRealPath(place)
 		if err != nil {
-			return err
+			return "", err
 		}
-		// 경로 글자가 아니라 같은 폴더인지로 본다. 링크와 대소문자만 다른 표기를 놓치지 않는다.
-		for dir := real; ; dir = filepath.Dir(dir) {
-			at, err := os.Stat(dir)
-			if err != nil {
-				return err
+		info, err := os.Stat(target)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		for d := real; ; d = filepath.Dir(d) {
+			if d == target {
+				return place, nil
 			}
-			if os.SameFile(info, at) {
-				return fmt.Errorf("test 사례가 있는 %s가 에이전트가 읽는 %s 안에 있어 돌리지 않습니다", casesDir, place)
+			// 경로 글자가 아니라 같은 폴더인지도 본다. 대소문자만 다른 표기를 놓치지 않는다.
+			at, err := os.Stat(d)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
 			}
-			if dir == filepath.Dir(dir) {
+			if info != nil && at != nil && os.SameFile(info, at) {
+				return place, nil
+			}
+			if d == filepath.Dir(d) {
 				break
 			}
 		}
 	}
-	return nil
+	return "", nil
+}
+
+// replayRealPath는 path의 절대 경로에서 있는 부분의 링크를 푼 것이다. 아직 없는 끝부분은 글자 그대로 붙인다.
+func replayRealPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	rest := ""
+	for {
+		real, err := filepath.EvalSymlinks(abs)
+		if err == nil {
+			return filepath.Join(real, rest), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) || abs == filepath.Dir(abs) {
+			return "", err
+		}
+		rest = filepath.Join(filepath.Base(abs), rest)
+		abs = filepath.Dir(abs)
+	}
 }
 
 func replayOpenCSV(path string) (*csv.Writer, func() error, error) {
