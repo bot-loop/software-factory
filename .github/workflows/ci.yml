@@ -3,10 +3,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 0 * * *" # 은퇴 기한 이슈 생성. UTC
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   check:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -21,7 +25,10 @@ jobs:
         with:
           version: v2.15.0
       - run: go test ./...
+      - name: 은퇴한 모델·API 검색
+        run: go run ./checks/retired scan
   rust:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,3 +39,21 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+  retirement-issues:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    # 두 실행이 겹치면 같은 이슈를 두 번 만들 수 있음
+    concurrency:
+      group: retirement-issues
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go run ./checks/retired issues
+        env:
+          GH_TOKEN: ${{ github.token }}
