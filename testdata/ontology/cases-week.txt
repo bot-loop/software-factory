@@ -1,0 +1,12 @@
+# 주 경계(월요일 00:00 KST) 직전과 직후의 지금에서 같은 사례를 돌린다. 끝을 지금으로 삼는 주별·일별 묶기가 대상이다.
+# 지금은 시험이 ONTOLOGY_NOW로 고정하므로 실행하는 날짜에 기대지 않는다. 골든은 옛 구현에 같은 지금을 줘서 썼다.
+week-001-q-results	'-C' 'projects' 'q' 'results' 'since=2026-11-23'
+week-002-q-merge-rate	'-C' 'projects' 'q' 'merge-rate' 'since=2026-10-01'
+week-003-q-lead-time	'-C' 'projects' 'q' 'lead-time' 'since=2026-10-01'
+week-004-count-week	'-d' 'alpha.db' 'count' 'run' 'started_at:week' 'started_at>=2026-11-23'
+week-005-count-week-outcome	'-C' 'projects' '-sum' 'count' 'run' 'started_at:week,outcome' 'started_at>=2026-11-23'
+week-006-count-week-delta	'-C' 'projects' '-sum' '-delta' 'count' 'run' 'started_at:week' 'started_at>=2026-11-23'
+week-007-count-week-wide	'-C' 'projects' '-sum' '-wide' 'count' 'run' 'started_at:week,outcome' 'started_at>=2026-11-23'
+week-008-count-week-settled	'-C' 'projects' '-sum' 'count' 'run' 'settled_at:week,settled' 'settled_at>=2026-11-23'
+week-009-count-day	'-d' 'alpha.db' 'count' 'run' 'started_at:day' 'started_at>=2026-12-07'
+week-010-count-month	'-d' 'alpha.db' 'count' 'run' 'started_at:month' 'started_at>=2026-10-01'
