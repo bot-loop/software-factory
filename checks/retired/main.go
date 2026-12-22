@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -164,8 +165,12 @@ func scan(c config) (hits []string, files int, err error) {
 	return hits, files, nil
 }
 
+// bedrockSuffix는 Amazon Bedrock이 모델 ID 뒤에 붙이는 판 표시(-v1:0)다.
+var bedrockSuffix = regexp.MustCompile(`^-v[0-9]+:[0-9]+`)
+
 // contains는 line에 id가 더 긴 이름의 일부가 아닌 채로 있는지다.
 // 뒤에 판 번호나 접미사가 이어지면 다른 이름이고, 앞의 "--"는 명령 인자라 맞는 것으로 본다.
+// Bedrock 접미사는 같은 모델이라 떼고 본다.
 func contains(line, id string) bool {
 	for from := 0; ; {
 		i := strings.Index(line[from:], id)
@@ -174,6 +179,7 @@ func contains(line, id string) bool {
 		}
 		start := from + i
 		before, after := line[:start], line[start+len(id):]
+		after = bedrockSuffix.ReplaceAllString(after, "")
 		leftOK := before == "" || strings.HasSuffix(before, "--") || !nameByte(before[len(before)-1])
 		versioned := len(after) > 1 && after[0] == '.' && nameByte(after[1])
 		rightOK := after == "" || !nameByte(after[0]) && !versioned

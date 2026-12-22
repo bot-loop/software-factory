@@ -109,6 +109,12 @@ func TestContains(t *testing.T) {
 		{`{"top_p": 1}`, "top_p", true},
 		{"max_top_p", "top_p", false},
 		{"https://api.openai.com/v1/prompts", "v1/prompts", true},
+		{"us.anthropic.claude-sonnet-4-5-20250929-v1:0", "claude-sonnet-4-5-20250929", true},
+		{`"anthropic.claude-3-5-sonnet-20241022-v2:0"`, "claude-3-5-sonnet-20241022", true},
+		{"anthropic.claude-3-haiku-20240307-v1:0:48k", "claude-3-haiku-20240307", true},
+		{"anthropic.claude-sonnet-4-5-20250929-v1:0", "claude-sonnet-4-5", false},
+		{"gpt-5-v1", "gpt-5", false},
+		{"gpt-5-v1:0x", "gpt-5", false},
 	}
 	for _, c := range cases {
 		if got := contains(c.line, c.id); got != c.want {
@@ -123,6 +129,7 @@ func TestBadList(t *testing.T) {
 		"모르는 항목":     fixtureList + "excludes: [a]\n",
 		"날짜 형식":      strings.Replace(fixtureList, "2027-01-14", "2027-1-14", 1),
 		"빈 ID":       strings.Replace(fixtureList, "[gpt-4o]", `[""]`, 1),
+		"빈 공급사":      strings.Replace(fixtureList, "provider: openai", `provider: ""`, 1),
 		"읽을 수 없는 규칙": strings.Replace(fixtureList, "testdata/", "/testdata", 1),
 		"기한 일수 없음":   strings.Replace(fixtureList, "notice_days: 30", "notice_days: 0", 1),
 	} {
@@ -130,6 +137,48 @@ func TestBadList(t *testing.T) {
 		if code, out := exe("scan"); code != 2 {
 			t.Errorf("%s: code %d, 출력 %q", name, code, out)
 		}
+	}
+}
+
+// 심볼릭 링크는 따라가지 않는다. 링크가 가리키는 제외 경로의 내용이 걸리면 안 된다.
+func TestScan_SkipsSymlink(t *testing.T) {
+	repo(t, fixtureList, map[string]string{"testdata/a.json": `"gpt-4o"`, "ok.go": "package a"})
+	if err := os.Symlink("testdata/a.json", "link.json"); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := exe("scan"); code != 0 {
+		t.Errorf("code %d, 출력 %q", code, out)
+	}
+}
+
+// 지웠지만 아직 index에 있는 파일은 건너뛴다.
+func TestScan_SkipsDeleted(t *testing.T) {
+	repo(t, fixtureList, map[string]string{"gone.go": "package a", "ok.go": "package a"})
+	if out, err := exec.Command("git", "add", "gone.go").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, out)
+	}
+	if err := os.Remove("gone.go"); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := exe("scan"); code != 0 {
+		t.Errorf("code %d, 출력 %q", code, out)
+	}
+}
+
+// 저장소의 목록으로 검색하면 Claude 1.x와 Instant ID, Bedrock 접미사가 붙은 ID에서 실패한다.
+func TestScan_RepoList(t *testing.T) {
+	list := read(t, "list.yaml")
+	for _, id := range []string{
+		"claude-1.0", "claude-1.1", "claude-1.2", "claude-1.3",
+		"claude-instant-1.0", "claude-instant-1.1", "claude-instant-1.2",
+		"anthropic.claude-sonnet-4-5-20250929-v1:0",
+	} {
+		t.Run(id, func(t *testing.T) {
+			repo(t, list, map[string]string{"app.yaml": "model: " + id + "\n"})
+			if code, out := exe("scan"); code != 1 || !strings.Contains(out, "app.yaml:1: ") {
+				t.Errorf("code %d, 출력 %q", code, out)
+			}
+		})
 	}
 }
 
@@ -207,6 +256,23 @@ func TestIssues_GhFails(t *testing.T) {
 	}
 }
 
+// 이슈 생성이 실패하면 명령이 실패하고, 만들었다고 적지 않는다.
+func TestIssues_CreateFails(t *testing.T) {
+	repo(t, fixtureList, nil)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "gh"), `#!/bin/sh
+case "$1 $2" in
+"issue list") echo "[]" ;;
+*) echo 생성거부 >&2; exit 1 ;;
+esac
+`)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	code, out := exe("issues")
+	if code != 2 || !strings.Contains(out, "gh issue create") || !strings.Contains(out, "생성거부") || strings.Contains(out, "이슈 생성:") {
+		t.Errorf("code %d, 출력 %q", code, out)
+	}
+}
+
 // 저장소의 목록이 읽히고, 이슈 #22 기한 표의 이름을 그 날짜로 담고 있어야 한다.
 func TestRepoList(t *testing.T) {
 	c, err := load("list.yaml")
@@ -220,6 +286,7 @@ func TestRepoList(t *testing.T) {
 		}
 	}
 	for id, date := range map[string]string{
+		"claude-1.0": "2024-11-06", "claude-1.3": "2024-11-06", "claude-instant-1.0": "2024-11-06", "claude-instant-1.2": "2024-11-06",
 		"claude-sonnet-4-5": "2026-11-30", "v1/prompts": "2026-11-30", "v1/evals": "2026-11-30",
 		"gpt-5": "2026-12-11", "o3": "2026-12-11",
 		"temperature": "2026-10-21", "top_p": "2026-10-21", "top_k": "2026-10-21",
