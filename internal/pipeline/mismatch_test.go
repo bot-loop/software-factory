@@ -184,3 +184,22 @@ func TestResume_RecordsMismatch(t *testing.T) {
 		t.Errorf("본문 = %q", f.opened[0].Body)
 	}
 }
+
+// 줄이 없는 실행을 이어 갈 때는 실행 기록에 빈 불일치 메모를 더하지 않는다.
+func TestResume_NoMismatchLineRecordsNoNote(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t, ready("T-1"))
+	d.Agent = replying(f, []string{"ok\n"}, []string{"구현했습니다."})
+	f.openErr = errors.New("네트워크 끊김")
+	if _, err := Run(context.Background(), d, "T-1"); err == nil {
+		t.Fatal("검토 요청이 실패했는데 오류가 없음")
+	}
+
+	results, err := Resume(context.Background(), d)
+	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
+		t.Fatalf("이어 간 결과 = %+v, 오류 = %v", results, err)
+	}
+	if len(f.records) != 1 || len(f.records[0].Notes) != 0 {
+		t.Errorf("실행 기록 = %+v", f.records)
+	}
+}
