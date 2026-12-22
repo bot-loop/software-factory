@@ -120,6 +120,8 @@ type Workspace struct {
 	// 작업 브랜치와 origin/<Base>의 갈림점(merge-base). 이 일감의 변경은 여기서부터 센다.
 	// 새 일감은 origin/<Base>와 같다. 재작업이나 이어 가기는 브랜치를 만든 때의 base라서, 그 뒤 base에 들어온 남의 변경이 섞이지 않는다
 	forkPoint string
+	// Required는 대상 레포가 정한 일감 설명의 필수 절 제목이다(required_sections)
+	Required []string
 }
 
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -191,6 +193,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	w.refreshOn = cfg.RefreshSetupOn
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
 	w.RequireTests = cfg.RequireTestsFor
+	w.Required = cfg.RequiredSections
 	if cfg.ThreatModel != "" {
 		w.Protected = append(w.Protected, cfg.ThreatModel)
 		// 폴더나 심볼릭 링크도 git show가 글(목록, 링크 경로)을 내놓으므로 일반 파일인지 먼저 본다
@@ -1009,6 +1012,22 @@ func (w *Workspace) exportBase(ctx context.Context, dir string) (err error) {
 		return err
 	}
 	return os.MkdirAll(dir, 0o755) // base에 파일이 하나도 없을 때
+}
+
+// SpecTree는 base의 파일만 꺼낸 새 폴더를 만든다. 명세 검사 세션이 여기서 돈다.
+// 구현 에이전트의 Tree와 다른 폴더라 그 세션이 파일을 고쳐도 구현에 들어가지 않는다. 다 쓰면 부른 쪽이 지운다.
+func (w *Workspace) SpecTree(ctx context.Context) (string, error) {
+	dir := filepath.Join(filepath.Dir(w.Clean), "spec")
+	if err := RemoveAll(dir); err != nil {
+		return "", err
+	}
+	return dir, w.exportBase(ctx, dir)
+}
+
+// SetupStale은 올릴 내용의 의존성 선언 파일이 마지막으로 준비 명령을 돌린 때와 다른지다. Collect 뒤에 부른다.
+func (w *Workspace) SetupStale(ctx context.Context, files []string) (bool, error) {
+	_, key, err := w.declared(ctx, files)
+	return key != w.setupKey, err
 }
 
 // listSetupMade는 준비 폴더에서 에이전트의 폴더로 옮길 파일과 링크의 상대 경로다. base가 관리하는 파일과 .git은 뺀다.

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -415,5 +416,19 @@ func TestRunProject_CodexLoginCheck(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor 출력에 %q가 없음:\n%s", want, out.String())
 		}
+	}
+}
+
+func TestClaudeCommands_IncludesSpecCheck(t *testing.T) {
+	var cfg config
+	cfg.Agent.Command = []string{"codex", "exec"}
+	cfg.SpecCheck.Command = []string{"/usr/local/bin/claude", "-p"}
+	if got := claudeCommands(cfg); !slices.Equal(got, []string{"/usr/local/bin/claude"}) {
+		t.Errorf("claude 명령 = %v", got)
+	}
+	cfg.SpecCheck.Command = []string{"codex", "exec"}
+	cfg.Agent.Command = []string{"true"}
+	if got := codexCommands(cfg); !slices.Equal(got, []string{"codex"}) {
+		t.Errorf("codex 명령 = %v", got)
 	}
 }

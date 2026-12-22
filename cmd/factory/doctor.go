@@ -334,7 +334,7 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 
 	if canRun {
 		seen := map[string]bool{}
-		for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
+		for _, argv := range [][]string{cfg.Agent.Command, cfg.SpecCheck.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
 			if len(argv) == 0 || seen[argv[0]] {
 				continue
 			}

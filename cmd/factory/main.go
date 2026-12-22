@@ -113,7 +113,13 @@ type config struct {
 		// 이 날(YYYY-MM-DD, 이 컴퓨터 시간대 0시) 전에는 두 번째 리뷰의 수정 요청을 기록만 하고 막지 않는다
 		ObserveUntil string `yaml:"observe_until"`
 	} `yaml:"second_reviewer"`
-	Memory struct {
+	// 구현 전에 별도 세션이 일감과 코드를 대조해 빈칸을 질문으로 남긴다. command가 비어 있으면 검사하지 않는다
+	SpecCheck struct {
+		Command []string `yaml:"command"`
+	} `yaml:"spec_check"`
+	// 참이면 처음 올릴 때 「자동 병합했다면」 판정을 저널에 적는다. 병합은 하지 않는다
+	ShadowMerge bool `yaml:"shadow_merge"`
+	Memory      struct {
 		Dir      string `yaml:"dir"`
 		MaxBytes int    `yaml:"max_bytes"`
 	} `yaml:"memory"`
@@ -592,20 +598,27 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		}
 		d.SecondObserveUntil = t
 	}
+	if len(cfg.SpecCheck.Command) > 0 {
+		if err := codexTrustCheck("spec_check.command", cfg.SpecCheck.Command); err != nil {
+			return d, err
+		}
+		d.SpecChecker = command(cfg.SpecCheck.Command)
+	}
+	d.ShadowMerge = cfg.ShadowMerge
 	if cfg.Memory.Dir != "" {
 		d.Memory = localmd.Memory{Dir: abs(cfg.Memory.Dir, ""), MaxBytes: cfg.Memory.MaxBytes, Project: filepath.Base(root)}
 	}
 	return d, nil
 }
 
-// codexTrustCheck는 리뷰어로 적은 codex exec 명령에 --skip-git-repo-check가 있는지 본다. key는 오류에 적을 설정 키다.
-// 리뷰는 Git 저장소가 아닌 빈 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝나므로, 구현·검증을 돌리기 전에 막는다.
-// exec가 없는 codex 명령(대화형)은 리뷰어로 쓸 수 없어 다른 오류로 드러나므로 판단하지 않는다.
+// codexTrustCheck는 리뷰어나 명세 검사에 적은 codex exec 명령에 --skip-git-repo-check가 있는지 본다. key는 오류에 적을 설정 키다.
+// 이 단계들은 Git 저장소가 아닌 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝나므로, 구현·검증을 돌리기 전에 막는다.
+// exec가 없는 codex 명령(대화형)은 여기에 쓸 수 없어 다른 오류로 드러나므로 판단하지 않는다.
 func codexTrustCheck(key string, argv []string) error {
 	if filepath.Base(argv[0]) != "codex" || !slices.Contains(argv[1:], "exec") || slices.Contains(argv[1:], "--skip-git-repo-check") {
 		return nil
 	}
-	return fmt.Errorf("%s의 codex exec에 --skip-git-repo-check가 필요합니다 (리뷰는 Git 저장소가 아닌 빈 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝납니다)", key)
+	return fmt.Errorf("%s의 codex exec에 --skip-git-repo-check가 필요합니다 (이 단계는 Git 저장소가 아닌 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝납니다)", key)
 }
 
 // freeBytes는 dir가 있는 파일 시스템에서 일반 사용자가 쓸 수 있는 바이트다.
@@ -757,9 +770,22 @@ func printStats(out io.Writer, s journal.Stats, settles bool) {
 	}
 	say(out, "닫히지 않은 실행: %d\n검증 통과: %s\n리뷰 승인: %s\n첫 시도에 올라감: %s",
 		s.Unfinished, rate(s.VerifyPassed, s.VerifyTotal), rate(s.ReviewApproved, s.ReviewTotal), rate(s.FirstTry, s.Published))
+	if s.TimeoutVerifyTotal > 0 {
+		say(out, "시간 초과 뒤 검증 통과: %d/%d", s.TimeoutVerifyPassed, s.TimeoutVerifyTotal)
+	}
 	if settles {
 		say(out, "검토 요청: 병합 %d%s, 병합 없이 닫힘 %d, 검토 중 %d\n병합률: %s",
 			s.Merged, untouched(s.MergedKnown, s.MergedUntouched), s.ClosedUnmerged, s.InReview, rate(s.Merged, s.Merged+s.ClosedUnmerged))
+	}
+	if settles && len(s.Shadow) > 0 {
+		say(out, "그림자 병합\t판정\t그대로 병합\t수정 뒤 병합\t닫힘\t검토 중\t병합(head 모름)")
+		for _, g := range s.Shadow {
+			judged := "보류"
+			if g.Merge {
+				judged = "병합"
+			}
+			say(out, "%s\t%s\t%d\t%d\t%d\t%d\t%d", g.Risk, judged, g.Untouched, g.Changed, g.Closed, g.InReview, g.MergeUnknown)
+		}
 	}
 	if s.MergeKnown > 0 {
 		say(out, "병합 뒤 되돌림: %d/%d", s.Reverted, s.MergeKnown)

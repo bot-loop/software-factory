@@ -95,6 +95,9 @@ func TestInstructions_NamesFollowOptions(t *testing.T) {
 	if got := names(InstructionOptions{Review: true, SecondReview: true}); !slices.Equal(got, want) {
 		t.Errorf("리뷰 둘: %v", got)
 	}
+	if got := names(InstructionOptions{SpecCheck: true}); !slices.Equal(got, append([]string{"spec_check"}, base...)) {
+		t.Errorf("명세 검사: %v", got)
+	}
 	full := Instructions(InstructionOptions{AskQuestions: true})[0].Text
 	for _, part := range []string{"견본 문맥", "견본 사유", QuestionMarker, "고쳐도 되는 경로 밖", ".github/"} {
 		if !strings.Contains(full, part) {

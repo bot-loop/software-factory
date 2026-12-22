@@ -15,21 +15,23 @@ import (
 
 // 단계 이름.
 const (
-	StepAccept       = "accept"
-	StepSetup        = "setup"
-	StepBaseline     = "baseline" // 에이전트를 부르기 전 base 그대로 돌린 검증. ok면 통과
-	StepAgent        = "agent"
-	StepVerify       = "verify"
-	StepVerifyRerun  = "verify_rerun" // 검증이 실패해 같은 시도에서 한 번 더 돌린 것. ok면 다시 돌려 통과
-	StepReview       = "review"
-	StepReview2      = "review2"       // 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한 것
-	StepKeys         = "keys"          // 리뷰가 반려한 지적마다 근본 원인 지문을 지은 것. 리뷰 판정과 따로 부른다. ok면 지문을 하나라도 읽음
-	StepRepro        = "repro"         // 결함 일감에서 바뀐 테스트가 고치기 전 코드에서 실패하는지. ok면 실패함(재현됨)
-	StepRequireTests = "require_tests" // 테스트가 따라야 하는 경로를 바꾼 시도에 바뀐 테스트 파일이 있는지. ok면 있거나 그 경로를 바꾸지 않음
-	StepPush         = "push"          // Detail은 검토 요청 본문
-	StepOpenCR       = "open_cr"
-	StepComment      = "comment"
-	StepSetReview    = "set_review"
+	StepAccept        = "accept"
+	StepSetup         = "setup"
+	StepBaseline      = "baseline" // 에이전트를 부르기 전 base 그대로 돌린 검증. ok면 통과
+	StepAgent         = "agent"
+	StepVerify        = "verify"
+	StepVerifyRerun   = "verify_rerun" // 검증이 실패해 같은 시도에서 한 번 더 돌린 것. ok면 다시 돌려 통과
+	StepReview        = "review"
+	StepReview2       = "review2"       // 첫 리뷰어가 승인한 시도를 완료 조건 밖의 결함만 보는 지시로 다시 리뷰한 것
+	StepKeys          = "keys"          // 리뷰가 반려한 지적마다 근본 원인 지문을 지은 것. 리뷰 판정과 따로 부른다. ok면 지문을 하나라도 읽음
+	StepRepro         = "repro"         // 결함 일감에서 바뀐 테스트가 고치기 전 코드에서 실패하는지. ok면 실패함(재현됨)
+	StepRequireTests  = "require_tests" // 테스트가 따라야 하는 경로를 바꾼 시도에 바뀐 테스트 파일이 있는지. ok면 있거나 그 경로를 바꾸지 않음
+	StepPush          = "push"          // Detail은 검토 요청 본문
+	StepOpenCR        = "open_cr"
+	StepComment       = "comment"
+	StepSetReview     = "set_review"
+	StepSpecCheck     = "spec_check"     // 구현 전 명세 검사. 시도 번호 0. ok면 질문이 없고 Detail은 질문 목록
+	StepTimeoutVerify = "timeout_verify" // 시간 상한을 넘긴 실행의 작업 폴더를 검증만 한 것. ok면 통과
 )
 
 const schema = `
@@ -96,6 +98,13 @@ CREATE TABLE IF NOT EXISTS checks (
 	name       TEXT    PRIMARY KEY,
 	task_id    TEXT    NOT NULL,
 	created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shadow_merges (
+	run_id      INTEGER PRIMARY KEY REFERENCES runs(id),
+	risk        TEXT    NOT NULL,
+	would_merge INTEGER NOT NULL,
+	reason      TEXT    NOT NULL DEFAULT '',
+	created_at  INTEGER NOT NULL
 );
 `
 
@@ -315,6 +324,21 @@ func (j *Journal) CheckTask(name string) (taskID string, at time.Time, ok bool, 
 		return "", time.Time{}, false, nil
 	}
 	return taskID, time.UnixMilli(ms), err == nil, err
+}
+
+// ShadowMerge는 실행의 「자동 병합했다면」 판정을 적는다. 같은 실행에 다시 적으면 나중 값으로 바꾼다.
+func (j *Journal) ShadowMerge(run int64, risk string, merge bool, reason string, at time.Time) error {
+	_, err := j.db.Exec(`INSERT OR REPLACE INTO shadow_merges (run_id, risk, would_merge, reason, created_at) VALUES (?, ?, ?, ?, ?)`,
+		run, risk, merge, reason, at.UnixMilli())
+	return err
+}
+
+// SpecBlocks는 그 일감에서 명세 검사가 질문을 내 question으로 멈춘 실행의 수다.
+func (j *Journal) SpecBlocks(taskID string) (int, error) {
+	var n int
+	err := j.db.QueryRow(`SELECT COUNT(DISTINCT r.id) FROM runs r JOIN steps s ON s.run_id = r.id
+		WHERE r.task_id = ? AND r.cause = ? AND s.name = ? AND s.ok = 0`, taskID, core.CauseQuestion, StepSpecCheck).Scan(&n)
+	return n, err
 }
 
 // Unfinished는 닫히지 않은 실행을 오래된 순으로 돌려준다.
@@ -677,6 +701,16 @@ type Stats struct {
 
 	// 병합 중 병합 커밋을 아는 것(MergeKnown)과 그중 base에서 되돌려진 것(Reverted)
 	MergeKnown, Reverted int
+	// 시간 상한을 넘긴 실행의 뒤 검증. VerifyPassed·VerifyTotal에는 들어가지 않는다
+	TimeoutVerifyPassed, TimeoutVerifyTotal int
+	Shadow                                  []ShadowStat // 등급 순(low, medium, high), 같은 등급은 병합이 먼저
+}
+
+// ShadowStat은 등급과 판정이 같은 일감을 사람의 결말로 나눠 센 것이다.
+type ShadowStat struct {
+	Risk                                               string
+	Merge                                              bool
+	Untouched, Changed, Closed, InReview, MergeUnknown int
 }
 
 // Stats는 since나 그 뒤에 시작한 실행을 집계한다. since가 zero면 저널 전체다.
@@ -737,7 +771,44 @@ func (j *Journal) Stats(since time.Time) (Stats, error) {
 	if err := count(StepVerify, &s.VerifyPassed, &s.VerifyTotal); err != nil {
 		return s, err
 	}
+	if err := count(StepTimeoutVerify, &s.TimeoutVerifyPassed, &s.TimeoutVerifyTotal); err != nil {
+		return s, err
+	}
+	if s.Shadow, err = j.shadowStats(from); err != nil {
+		return s, err
+	}
 	return s, count(StepReview, &s.ReviewApproved, &s.ReviewTotal)
+}
+
+// shadowStats는 일감마다 처음 올린 실행(r)의 판정을 마지막으로 올린 실행(l)까지의 결말과 맞춰 센다.
+func (j *Journal) shadowStats(from int64) ([]ShadowStat, error) {
+	rows, err := j.db.Query(`SELECT s.risk, s.would_merge,
+		SUM(r.settled = ?3 AND l.id = r.id AND l.merged_head = ?5),
+		SUM(r.settled = ?3 AND (l.id != r.id OR l.merged_head = ?6)),
+		SUM(r.settled = ?4),
+		SUM(r.settled = ''),
+		SUM(r.settled = ?3 AND l.id = r.id AND l.merged_head = '')
+		FROM shadow_merges s
+		JOIN runs r ON r.id = s.run_id
+		JOIN runs l ON l.id = (SELECT MAX(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)
+		WHERE r.outcome = ?1 AND r.started_at >= ?2
+		AND r.id = (SELECT MIN(id) FROM runs WHERE task_id = r.task_id AND outcome = ?1)
+		GROUP BY s.risk, s.would_merge
+		ORDER BY CASE s.risk WHEN 'low' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, s.would_merge DESC`,
+		core.OutcomePublished, from, core.ReviewMerged, core.ReviewClosed, MergedHeadSame, MergedHeadChanged)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ShadowStat
+	for rows.Next() {
+		var s ShadowStat
+		if err := rows.Scan(&s.Risk, &s.Merge, &s.Untouched, &s.Changed, &s.Closed, &s.InReview, &s.MergeUnknown); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
 }
 
 // causes는 from(밀리초)이나 그 뒤에 시작해 원인이 적힌 채 닫힌 실행을 원인별로 센다.

@@ -50,7 +50,16 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("GitHub %s %s: HTTP %d: %s", e.Method, e.Path, e.Code, e.Body)
 }
 
+// mergeEndpointPattern은 PR 병합(PUT /pulls/{번호}/merge)과 브랜치 병합(POST /merges) 경로다.
+const mergeEndpointPattern = `^/(pulls/[^/]+/merge|merges)/?$`
+
+var mergeEndpoint = regexp.MustCompile(mergeEndpointPattern)
+
+// do는 모든 GitHub 요청이 지나는 곳이다. 병합은 사람만 하므로 병합 경로로 가는 GET 아닌 요청은 보내지 않는다.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	if route, _, _ := strings.Cut(path, "?"); method != http.MethodGet && mergeEndpoint.MatchString(route) {
+		return fmt.Errorf("GitHub %s %s: 병합은 사람만 합니다. 이 요청은 보내지 않습니다", method, path)
+	}
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)

@@ -38,12 +38,22 @@ Discord 웹훅의 알림 나누기
    - 본문에 완료 조건 절이 없거나, 항목이 없거나, 항목에 미정 표시가 있으면 `skipped`.
    - 대상 레포 base의 `.factory.yaml`에 `required_sections`가 있으면 그 절이 본문에 없는 일감도 `skipped`. 그 파일을 읽지 못하면 이 검사만 건너뜀.
    - 선행 일감 중 `done`이 아닌 것이 있으면 `waiting` (알림 없음).
+   - `spec_check.command`를 적었으면 완료 조건 절과 `required_sections`로는 여기서 거르지 않고 실행을 연 뒤 「명세 검사」(3단계 뒤)가 질문으로 멈춤. 작성자 허용 목록과 선행 일감은 그대로 실행 전에 봄.
+     - 실행을 열므로 `max_runs_per_day`에 들어감. 일감은 `in_progress`로 남고 사람이 답을 적은 뒤 `ready`로 되돌림.
 2. **접수**: 상태를 `in_progress`로 바꾸고 저널에 실행을 엶.
 3. **작업 폴더 준비** (§4): 대상 레포의 base 커밋에서 설정을 읽음.
    - 설정이 없거나 잘못되면 `escalated`.
    - 읽는 도중 사람이 멈추거나 시간 상한에 닿으면 설정 오류로 보지 않음(6).
    - 원격에 `factory/<일감 ID>` 브랜치가 이미 있으면 base가 아니라 그 브랜치 위에서 이어 감.
      - 올린 직후 죽었거나 사람이 일감을 `ready`로 되돌린 경우임.
+   - **명세 검사** (`spec_check.command`를 적었을 때만, 준비 명령 전, 단계 `spec_check`, 시도 번호 0)
+     - 별도 세션이 base의 파일만 꺼낸 새 폴더에서 일감과 코드를 대조해 빈칸을 질문으로 남김. 구현 에이전트의 폴더와 달라 이 세션이 고친 파일은 구현에 들어가지 않음. 끝나면 폴더와 그 홈을 지움.
+     - 실행 단계(네트워크, 비밀값)는 구현 에이전트와 같고 비용은 실행의 합에 들어감. 시간은 `max_minutes` 안에서 씀.
+     - 질문이 있으면 `blocked`(원인 `question`), 시도 0회. 머리(`질문`)와 안내는 구현 에이전트의 질문과 같음.
+     - 완료 조건 관문(절, 항목, 미정 표시, `required_sections`)에 걸린 일감은 그 문제를 첫 질문으로 넣음. 답이 `ready: true`여도 멈추고, 아래 횟수와 상관없이 늘 멈춤.
+     - 명령이 실패하거나 답을 읽지 못하면 `failed`(원인 `agent_error`). 다만 완료 조건 관문에 걸린 일감은 그 질문으로 `blocked`. 사용량 한도, 에이전트 상한, 시간 상한은 구현 에이전트와 같음.
+     - 재작업과 제목이 `[점검] `으로 시작하는 일감에는 세션을 부르지 않음.
+     - 저널에서 `spec_check` 단계가 `ok = 0`이고 원인이 `question`인 그 일감의 실행이 2개면 세션을 부르지 않고 구현으로 감.
 4. **준비 명령** 실행.
    - 작업 폴더가 아니라 base의 파일만 꺼낸 폴더에서 실행됨(§4).
    - 실패하면 `escalated`.
@@ -120,6 +130,11 @@ Discord 웹훅의 알림 나누기
 6. 반복이 끝나는 경우
    - 시도를 다 쓰면 `escalated`.
    - 시간 상한(`max_minutes`, 적지 않으면 60분)을 넘겨도 `escalated`.
+     - 닫기 전에 작업 폴더의 검증 명령을 한 번 돌리고 단계 `timeout_verify`로 적음. 상한은 10분임. 통과해도 커밋하거나 올리지 않음.
+     - 사유 끝에 `시간 초과 뒤 검증: 통과`나 `시간 초과 뒤 검증: 실패 (<내용>)`를 붙임.
+     - 돌리지 않는 경우와 내용: 준비 전에 시간이 다 됨(`준비 전이라 돌리지 않음`), 변경을 모으지 못함, `변경 없음`, 보호 경로·범위 밖·비밀값에 걸림(까닭과 경로나 이름).
+     - 검증은 검증 폴더에서 검증 단계로만 돌고 준비 명령을 다시 부르지 않음. 의존성 선언 파일(§4)이 마지막 준비 때와 다르면 내용 앞에 `의존성 다시 받지 않음`을 붙임. 검증이 상한을 넘으면 `검증도 시간을 넘김`.
+     - 이 사이에 사람이 멈추면 실행을 닫지 않음.
    - 사람이 멈춰서(Ctrl-C, SIGTERM, SIGHUP) 죽은 명령은 실패로 보지 않고 실행을 열어 둠(§3).
    - 멈춘 뒤에는 구현 단계가 어떤 결과를 내도 실행을 열어 둠.
 7. **올리기**
@@ -129,6 +144,7 @@ Discord 웹훅의 알림 나누기
      - 출력되지 않는 문자가 든 경로는 `strconv.Quote` 표기로 바꿈.
      - 백틱이 든 경로는 안의 가장 긴 백틱보다 하나 긴 백틱과 공백으로 감쌈.
      - 막지 않음.
+   - `shadow_merge: true`면 처음 올릴 때(재작업 제외) 「자동 병합했다면」 판정을 표 `shadow_merges`에 적음(§3). 병합하지 않고, 판정은 PR 본문, 일감 코멘트, 알림에 적지 않음.
    - 올리는 순서
      1. 3단계에서 모은 변경(검증·리뷰한 바로 그 내용)을 커밋해 `factory/<일감 ID>` 브랜치로 push
      2. 검토 요청 열기
@@ -387,8 +403,8 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
 정체와 칸
 - 재생의 정체는 `{v, config, instructions, memory}`를 `encoding/json`으로 적은 바이트의 SHA-256임.
-  - `config`: 설정 파일을 맵으로 읽고 재생에 닿지 않는 키를 지운 것. 지우는 키는 `repo`, `tracker`, `publisher`, `notifier`, `heartbeat`, `work_dir`, `record`, `memory.dir`, `limits`의 `max_runs_per_day`·`max_in_review`·`review_reminder_days`·`max_tasks_per_poll`·`max_ci_reworks`·`revert_watch_days`·`scout_merged_days`·`min_free_mb`임.
-  - `instructions`: 에이전트가 볼 수 있는 지시의 틀을 고정된 견본 일감으로 채운 것. 구현 지시, 다음 시도의 사유 글, 리뷰 지시, 지문 지시임. 지우지 않은 삭제 표시를 알리는 글은 들어가지 않음.
+  - `config`: 설정 파일을 맵으로 읽고 재생에 닿지 않는 키를 지운 것. 지우는 키는 `repo`, `tracker`, `publisher`, `notifier`, `heartbeat`, `work_dir`, `record`, `shadow_merge`, `memory.dir`, `limits`의 `max_runs_per_day`·`max_in_review`·`review_reminder_days`·`max_tasks_per_poll`·`max_ci_reworks`·`revert_watch_days`·`scout_merged_days`·`min_free_mb`임.
+  - `instructions`: 에이전트가 볼 수 있는 지시의 틀을 고정된 견본 일감으로 채운 것. 명세 검사 지시(켰을 때), 구현 지시, 다음 시도의 사유 글, 리뷰 지시, 지문 지시임. 지우지 않은 삭제 표시를 알리는 글은 들어가지 않음.
   - `memory`: `memory.dir` 바로 아래 `.md`의 이름과 SHA-256. 대조 지시면 비움.
 - 에이전트 명령이 가리키는 스크립트의 내용, 사용자 홈의 에이전트 설정, 에이전트 CLI의 판은 정체에 들어가지 않음.
 - 사례 해시는 `repo`, `base_sha`, `expect`, `holdout`, `status: ready`로 맞춘 `task.md`, `holdout/` 파일의 (상대 경로, SHA-256) 목록의 SHA-256임. `split`은 넣지 않음.
@@ -561,7 +577,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `config_invalid` | `escalated` | 대상 레포 설정이 없거나 잘못됨 |
 | `setup_failed` | `escalated` | 처음 준비 명령 실패 |
 | `blocked` | `blocked` | 멈춤 표시 |
-| `question` | `blocked` | 질문 표시 (`agent.ask_questions`) |
+| `question` | `blocked` | 질문 표시 (`agent.ask_questions`), 명세 검사의 질문 (`spec_check`) |
 | `no_change` | `no_change` | 변경 없음 |
 | `protected_path` | `escalated` | 보호 경로 |
 | `out_of_scope` | `escalated` | 일감이 정한 범위 밖 |
@@ -575,13 +591,41 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 | `secret_leak` | `escalated` | 올릴 내용의 추가 줄에 비밀값이 들어 있음 (§4 「비밀값」). 다시 시키지 않음 |
 | `budget` | `escalated` | 에이전트가 자기 상한에 닿았거나 실행의 비용 합이 `max_cost_usd`에 닿음 |
 | `refresh_exhausted` | `escalated` | 시도 소진, 마지막 시도가 의존성 선언을 바꾼 뒤 준비 명령에서 짐 |
-| `timeout` | `escalated` | 시간 상한 |
-| `agent_error` | `failed` | 구현·리뷰 에이전트 명령 실패 |
+| `timeout` | `escalated` | 시간 상한. 닫기 전에 `timeout_verify` 단계를 적음 |
+| `agent_error` | `failed` | 구현·리뷰 에이전트 명령 실패, 명세 검사의 명령 실패나 읽지 못한 답 |
 | `review_unreadable` | `failed` | 리뷰 판정을 읽지 못함 |
 | `usage_limit` | `interrupted` | 사용량 한도 |
 | `error` | `failed` | 그 밖의 오류 (git, 작업 폴더, push, 상태 바꾸기) |
 
-단계 이름: `accept`, `setup`, `baseline`, `agent`, `require_tests`, `verify`, `verify_rerun`, `review`, `review2`, `keys`, `repro`, `push`, `open_cr`, `comment`, `set_review`.
+단계 이름: `accept`, `spec_check`, `setup`, `baseline`, `agent`, `require_tests`, `verify`, `verify_rerun`, `review`, `review2`, `keys`, `repro`, `timeout_verify`, `push`, `open_cr`, `comment`, `set_review`.
+
+- `timeout_verify`는 `stats`의 검증 통과율에 넣지 않고 `시간 초과 뒤 검증 통과: x/y`로 따로 보임. 단계가 없으면 줄이 없음.
+
+### 그림자 병합 판정
+
+- 표 `shadow_merges`(`run_id`, `risk`, `would_merge`, `reason`, `created_at`)
+  - `runs.pushed_sha`를 적은 뒤, `push` 단계 전에 적음. 같은 실행에 다시 적으면 나중 값으로 바꿈. 적지 못하면 진행 로그에 알리고 올리기는 이어 감.
+  - `created_at`은 유닉스 밀리초.
+- 등급은 위에서부터 처음 맞는 것. 경계값은 근거 자료 없이 정한 값임
+
+| `risk` | 조건 | `would_merge`가 참인 조건 |
+|---|---|---|
+| `high` | 의존성 파일을 바꿈, 테스트가 약해짐(§6), `.sql` 파일이나 `migrations` 폴더 아래, 이름이 `Dockerfile`로 시작하는 파일, 바뀐 파일 20개 초과, 추가와 삭제의 합 400줄 초과 | 늘 거짓 |
+| `low` | 바뀐 파일이 모두 `.md`이거나 모두 테스트 파일. 또는 파일 3개 이하, 합 50줄 이하, 테스트 파일 하나 이상 | 첫 리뷰어 승인, 첫 시도에 통과, 검증을 다시 돌리지 않음 |
+| `medium` | 그 밖 | `low`의 조건과 두 번째 리뷰어 승인 |
+
+- `reason`의 낱말(쉼표로 나눔): `high_risk`, `no_review`, `no_second_review`, `retried`, `flaky`
+- `stats`는 기록이 있고 창구가 결말을 알 수 있으면(GitHub PR) 일감마다 처음 올린 실행의 판정을 사람의 결말로 나눠 셈. `-since`는 그 실행의 `started_at`과 견줌
+
+| 열 | 조건 |
+|---|---|
+| 그대로 병합 | 병합, 올린 실행이 하나, `merged_head = 'same'` |
+| 수정 뒤 병합 | 병합이고 올린 실행이 둘 이상이거나 `merged_head = 'changed'` |
+| 닫힘 | 병합 없이 닫힘 |
+| 검토 중 | 결말이 없음 |
+| 병합(head 모름) | 병합, 올린 실행이 하나, `merged_head`가 빈 값 |
+
+- ontology의 스키마에는 아직 이 표가 없음
 
 ### 이어 가기와 poll
 
@@ -879,6 +923,11 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
     - 없는 파일
     - 디렉터리
     - 일반 파일이 아닌 것
+- 명세 검사의 답은 끝의 `{"ready": true | false, "questions": [...]}`임. 일감 글은 태그로 감쌈.
+  - `ready`가 있는 마지막 JSON을 씀.
+  - 공백뿐인 질문은 빼고 다섯 개를 넘으면 앞의 다섯만 씀.
+  - `ready: true`인데 질문이 있으면 질문이 있는 것으로 봄.
+  - `ready: false`인데 질문이 없으면 읽지 못한 것임.
 - 리뷰어는 리뷰마다 새로 비운 폴더에서 돌고(두 번째 리뷰어와 다음 시도의 리뷰어도 앞 리뷰어가 남긴 파일을 보지 않음), 지시에 담긴 일감·diff·검증 출력·테스트 변경 집계만 봄.
   - 구현 에이전트의 설명은 받지 않음.
 - 두 번째 리뷰어는 같은 자료를 받고 첫 리뷰어의 답은 받지 않음.
@@ -904,6 +953,8 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 
 파이프라인이 하지 않고 사람에게 남기는 것
 - 병합
+  - GitHub 요청이 지나는 `Client.do`는 GET이 아닌 `/pulls/<번호>/merge`, `/merges` 요청을 보내지 않고 오류를 냄.
+  - 테스트가 `cmd/`, `internal/`의 소스에 병합을 부르는 글자가 없는지 봄.
 - 꺼낸 사례 초안의 holdout을 쓰고 `draft` 줄 지우기, `expect` 정하기(§2-5)
 - 일감을 `ready`로 올리기와 `done`으로 바꾸기
 - 보호 경로 변경
@@ -913,6 +964,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 
 ## 8. 아직 없는 것
 
+- 자동 병합. `shadow_merge`는 판정을 적기만 함.
 - Linear 어댑터. Jira 어댑터는 있으나 실제 Jira에 붙여 보지 않았음(README).
 - 저널을 객체와 링크로 조회하는 것은 따로 둔 ontology 레포가 함.
   - 저널의 표를 바꾸면 그쪽 스키마도 고침.

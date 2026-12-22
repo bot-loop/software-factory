@@ -39,6 +39,12 @@ type Deps struct {
 	SecondReviewer core.Agent
 	// 이 시각 전에는 두 번째 리뷰의 보안 지적을 기록만 하고 막지 않는다. 처음 켠 저장소에서 지적이 맞는지 사람이 먼저 보는 기간이다
 	SecondObserveUntil time.Time
+	// SpecChecker가 있으면 구현 전에 별도 세션이 일감과 코드를 대조해 빈칸을 질문으로 남긴다. nil이면 검사하지 않는다
+	SpecChecker core.Agent
+	// TimeoutVerify는 시간 상한을 넘긴 실행을 닫기 전에 도는 검증의 상한이다. 0이면 defaultTimeoutVerify
+	TimeoutVerify time.Duration
+	// ShadowMerge가 참이면 처음 올릴 때 「자동 병합했다면」 판정을 저널에 적는다. 병합은 하지 않는다
+	ShadowMerge bool
 	// Keyer가 있으면 리뷰가 반려한 지적마다 근본 원인 지문을 따로 짓게 한다. 리뷰 지시에는 지문을 적게 하지 않는다(findingkeys.go)
 	Keyer core.Agent
 	// AskQuestions가 참이면 구현 에이전트가 완료 조건만으로 정할 수 없는 선택을 질문으로 남기고 멈출 수 있다. 재작업에는 쓰지 않는다
@@ -138,8 +144,11 @@ func Run(ctx context.Context, d Deps, taskID string) (Result, error) {
 		detail := fmt.Sprintf("작성자 %q가 허용 목록에 없습니다.", task.Author)
 		return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, "", headSkipped, detail), nil
 	}
-	if problem := SpecProblem(task.Body, d.requiredSections(ctx, task)); problem != "" {
-		return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, "", headSkipped, problem), nil
+	// 명세 검사를 켜면 여기서 거르지 않고 실행을 연 뒤 implement가 같은 문제를 질문으로 남긴다.
+	if d.SpecChecker == nil {
+		if problem := SpecProblem(task.Body, d.requiredSections(ctx, task)); problem != "" {
+			return d.stop(ctx, task, 0, 0, core.OutcomeSkipped, "", headSkipped, problem), nil
+		}
 	}
 	waiting, err := d.unfinishedBlockers(ctx, task)
 	if err != nil {
@@ -235,7 +244,11 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 		detail := fmt.Sprintf("에이전트가 자기 상한(%s)에 닿아 멈췄습니다.", subtype)
 		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, core.CauseBudget, headEscalate, detail, w.notes...), nil
 	case errors.Is(workCtx.Err(), context.DeadlineExceeded):
-		detail := fmt.Sprintf("시간 상한 %s을 넘겨 멈췄습니다.", d.MaxDuration)
+		checked := d.verifyTimedOut(ctx, task, run, w)
+		if ctx.Err() != nil {
+			return Result{Attempts: w.attempts}, fmt.Errorf("멈춤 (다음 실행에서 이어 감): %w", ctx.Err())
+		}
+		detail := fmt.Sprintf("시간 상한 %s을 넘겨 멈췄습니다.\n%s", d.MaxDuration, checked)
 		return d.stop(ctx, task, run, w.attempts, core.OutcomeEscalated, core.CauseTimeout, headEscalate, detail, w.notes...), nil
 	default:
 		cause := w.cause
@@ -285,9 +298,12 @@ type work struct {
 	cause    string // 멈춘 원인 (core.Cause…). 오류로 끝날 때도 원인을 아는 자리면 채운다
 	headline string
 	detail   string
-	ws       *workspace.Workspace
-	body     string   // 검토 요청 본문
-	notes    []string // 실행 기록에 남길 메모 (runNote)
+	ws       *workspace.Workspace // 올릴 때와, 오류로 끝났으면 준비를 마친 작업 폴더
+	// refreshed는 준비 명령이 다시 써서 올릴 내용에 들어간 파일이다. 오류로 끝난 실행의 범위 검사에서 뺀다
+	refreshed []string
+	shadow    ShadowInput // 올릴 변경에서 기계로 센 값
+	body      string      // 검토 요청 본문
+	notes     []string    // 실행 기록에 남길 메모 (runNote)
 }
 
 func halted(attempts int, outcome, cause, headline, detail string) work {
@@ -295,8 +311,15 @@ func halted(attempts int, outcome, cause, headline, detail string) work {
 }
 
 func (d Deps) implement(ctx context.Context, task core.Task, run int64, human string) (w work, err error) {
-	var reviews []string // 리뷰가 고칠 점을 낸 시도마다 하나. 어느 결과로 끝나든 실행 기록에 남긴다
-	defer func() { w.notes = reviews }()
+	var reviews []string              // 리뷰가 고칠 점을 낸 시도마다 하나. 어느 결과로 끝나든 실행 기록에 남긴다
+	var prepared *workspace.Workspace // 준비 명령까지 마친 작업 폴더
+	var refreshed []string            // 준비 명령이 다시 써서 올릴 내용에 들어간 파일. 범위 검사에서 뺀다
+	defer func() {
+		w.notes = reviews
+		if err != nil {
+			w.ws, w.refreshed = prepared, refreshed // 시간 초과 뒤 검증이 읽는다
+		}
+	}()
 	ws, err := workspace.Prepare(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot, task.ID, human != "")
 	if errors.Is(err, workspace.ErrConfig) {
 		return halted(0, core.OutcomeEscalated, core.CauseConfig, headEscalate, err.Error()), nil
@@ -316,6 +339,12 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	if err := d.Journal.Versions(run, d.FactoryVersion, agentVersion); err != nil {
 		d.Logf("저널에 버전을 적지 못함: %v", err)
 	}
+	// 빈 명세에 준비와 기준선 검증 시간을 쓰지 않게 준비 전에 본다. 재작업은 사람이 이미 지적을 남긴 실행이라 묻지 않는다.
+	if d.SpecChecker != nil && human == "" {
+		if halt, err := d.specCheck(ctx, task, run, ws); err != nil || halt.outcome != "" {
+			return halt, err
+		}
+	}
 	started := d.Now()
 	ok, failed, output, err := ws.RunSetup(ctx)
 	if err != nil {
@@ -328,6 +357,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
 		return halted(0, core.OutcomeEscalated, core.CauseSetup, headEscalate, detail), nil
 	}
+	prepared = ws
 	// 점검 일감은 base 실패가 전제이고, 재작업은 처음 실행에서 이미 기준선을 지났다.
 	if ws.Baseline && human == "" && !strings.HasPrefix(task.Title, checkTitlePrefix) {
 		started := d.Now()
@@ -370,8 +400,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	allowed := AllowedPaths(task.Body)
 	// 테스트 삭제와 건너뛰기 추가의 허용은 사람이 쓴 일감 본문에서만 받는다.
 	keepTests := !AllowsTestDeletion(task.Body)
-	var refreshed []string // 준비 명령이 다시 써서 올릴 내용에 들어간 파일. 범위 검사에서 뺀다
-	var observed []string  // 관찰 기간이라 막지 않은 두 번째 리뷰의 보안 지적. 시도를 넘겨 모은다
+	var observed []string // 관찰 기간이라 막지 않은 두 번째 리뷰의 보안 지적. 시도를 넘겨 모은다
 	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
 		if d.MaxCostMicros > 0 {
 			spent, err := d.Journal.RunCost(run)
@@ -403,7 +432,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			return halted(attempt, core.OutcomeBlocked, core.CauseBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil
 		}
 		if questions := Questions(answer.Text); ask && len(questions) > 0 {
-			detail := "에이전트가 답이 필요한 질문을 남겼습니다. 일감 글에 답을 적고 ready로 되돌려 주세요.\n- " + strings.Join(questions, "\n- ")
+			detail := "에이전트가 " + questionGuide + strings.Join(questions, "\n- ")
 			return halted(attempt, core.OutcomeBlocked, core.CauseQuestion, headQuestion, detail), nil
 		}
 		// 삭제 표시는 멈춤과 질문 뒤에 본다. 멈추는 답은 파일을 바꾸지 않는다.
@@ -552,6 +581,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			}
 			testNote += "\n" + baseNote
 		}
+		secondApproved := false
 		if d.Reviewer != nil {
 			var criteria []string
 			if d.ReviewCriteria {
@@ -585,6 +615,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				}
 				joined := strings.Join(review.Issues, "\n- ")
 				d.agentStep(run, attempt, p.step, started, review.Verdict == VerdictApprove, joined, p.prompt, answer)
+				secondApproved = p.step == journal.StepReview2 && review.Verdict == VerdictApprove
 				if review.Verdict == VerdictRequestChanges {
 					keys := d.issueKeys(ctx, ws, run, attempt, task.ID, review.Issues)
 					if err := d.Journal.Findings(run, attempt, p.step, keys, review.Issues, d.Now()); err != nil {
@@ -627,7 +658,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			body += "\n\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다. " +
 				"그 테스트가 일감의 증상을 실제로 확인하는지 먼저 봐 주세요."
 		}
-		return work{attempts: attempt, ws: ws, body: body}, nil
+		shadow := ShadowInput{Files: files, Size: DiffSize(diff), Tests: tests, Attempt: attempt, Flaky: flaky != "",
+			Reviewed: d.Reviewer != nil, SecondReviewed: secondApproved}
+		return work{attempts: attempt, ws: ws, body: body, shadow: shadow}, nil
 	}
 	detail := fmt.Sprintf("%d번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n%s", d.MaxAttempts, reason)
 	return halted(d.MaxAttempts, core.OutcomeEscalated, exhausted, headEscalate, detail), nil
@@ -732,6 +765,13 @@ func (d Deps) publish(ctx context.Context, task core.Task, run int64, w work, re
 	// SHA를 push 단계보다 먼저 적는다. push 단계가 성공으로 남은 실행은 이어 갈 때 다시 올리지 않기 때문이다.
 	if err := d.Journal.Pushed(run, sha); err != nil {
 		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
+	}
+	// 판정은 처음 올릴 때 한 번만 한다. 자동 병합이 있었다면 재작업 전에 이미 병합됐을 것이다.
+	if d.ShadowMerge && !rework {
+		v := JudgeShadow(w.shadow)
+		if err := d.Journal.ShadowMerge(run, v.Risk, v.Merge, v.Reason, d.Now()); err != nil {
+			d.Logf("%s 저널에 그림자 병합 판정을 적지 못함: %v", task.ID, err)
+		}
 	}
 	if err := d.writeStep(run, w.attempts, journal.StepPush, true, w.body, started, journal.Usage{}); err != nil {
 		return Result{Attempts: w.attempts}, fmt.Errorf("저널: %w", err)
