@@ -26,6 +26,8 @@ go build -o bin/factory ./cmd/factory
 "$(go env GOROOT)/bin/gofmt" -l . && go vet ./... && golangci-lint run ./... && go test ./...
 ```
 
+- CI는 `go run ./checks/retired scan`으로 은퇴한 모델·API 이름도 찾음([docs/운영.md](docs/운영.md) 「모델·API 은퇴」)
+
 ## 쓰는 법
 
 대상 레포의 기본 브랜치에 `.factory.yaml`을 둠.
