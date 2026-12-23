@@ -218,6 +218,7 @@ pub fn add_raw(st: &mut dyn Store, root: &Path) -> R<Vec<String>> {
         }
     }
     if !new.is_empty() {
+        inside(st, root, &root.join("raw"))?;
         let mut text = String::new();
         for name in &new {
             text.push_str(&format!("{}  {name}\n", sha256(st, &root.join(name))?));
@@ -426,9 +427,22 @@ fn glob_md_in(st: &dyn Store, dir: &Path) -> Vec<String> {
     names
 }
 
+/// 저장소 안의 폴더로 적은 것이 링크를 거쳐 밖으로 나가면 오류다. 부른 사람이 직접 적은 바깥 폴더는 받는다.
+fn inside(st: &dyn Store, root: &Path, dir: &Path) -> R<()> {
+    if st.escapes(root, dir) {
+        return Err(Fatal(format!(
+            "{}: 심볼릭 링크를 거쳐 저장소 밖으로 나가는 폴더는 쓰지 않습니다",
+            dir.display()
+        )));
+    }
+    Ok(())
+}
+
 /// 새 기록을 원본으로 들여와 등록한다.
 pub fn collect_runs(st: &mut dyn Store, root: &Path, runs: &str, today: &str) -> R<Vec<String>> {
     // 링크는 저장소 밖의 파일을 원본으로 들여올 수 있다. 하나라도 있으면 아무것도 쓰기 전에 멈춘다
+    inside(st, root, &root.join("raw"))?;
+    inside(st, root, Path::new(runs))?;
     for name in glob_md_in(st, Path::new(runs)) {
         let src = Path::new(runs).join(&name);
         if st.is_link(&src) {

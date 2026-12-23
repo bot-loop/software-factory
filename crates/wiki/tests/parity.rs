@@ -382,4 +382,79 @@ fn collect_runs_does_not_follow_links() {
     symlink(&outside, root.join("raw/MANIFEST")).unwrap();
     assert_eq!(collect(&root).2, 1);
     assert_eq!(fs::read_to_string(&outside).unwrap(), "### 바깥 글\n");
+
+    // 실행 기록 폴더나 그 위 폴더가 링크여도 같다
+    let away = temp.0.join("away");
+    plant(&away, &record);
+    for (name, link, to) in [
+        ("runs", "norms/runs", "norms/runs"),
+        ("norms", "norms", "norms"),
+    ] {
+        let root = temp.0.join(name);
+        plant(&root, &BTreeMap::from([("raw/".to_string(), Vec::new())]));
+        fs::create_dir_all(root.join(link).parent().unwrap()).unwrap();
+        symlink(away.join(to), root.join(link)).unwrap();
+        let (_, err, code) = collect(&root);
+        assert!(
+            code == 1 && err.contains("저장소 밖"),
+            "{name}: {code} {err}"
+        );
+        assert_eq!(fs::read_dir(root.join("raw")).unwrap().count(), 0);
+    }
+
+    // raw가 링크면 들여오기도 등록도 바깥 폴더에 쓰지 않는다
+    let root = temp.0.join("raw-link");
+    plant(
+        &root,
+        &BTreeMap::from([(
+            "norms/runs/T-1.md".to_string(),
+            "### 기록\n".as_bytes().to_vec(),
+        )]),
+    );
+    symlink(away.join("raw"), root.join("raw")).unwrap();
+    assert_eq!(collect(&root).2, 1);
+    fs::write(away.join("raw/2026-12-08-a.md"), "원본").unwrap();
+    let add = full_args(&root, &["--add-raw".to_string()]);
+    let mut read = || Ok(Vec::new());
+    assert_eq!(
+        cli(
+            &add,
+            &mut Disk,
+            &mut Env {
+                today,
+                stdin: &mut read
+            }
+        )
+        .2,
+        1
+    );
+    assert_eq!(fs::read_dir(away.join("raw")).unwrap().count(), 1);
+
+    // 부른 사람이 직접 적은 저장소 밖의 폴더에서는 들여온다
+    let root = temp.0.join("root");
+    plant(&root, &BTreeMap::from([("raw/".to_string(), Vec::new())]));
+    for (n, runs) in [away.join("norms/runs"), root.join("../source/norms/runs")]
+        .iter()
+        .enumerate()
+    {
+        let _ = fs::remove_file(temp.0.join("source/norms/runs/T-2.md"));
+        fs::write(runs.join("T-1.md"), format!("### 기록 {n}\n")).unwrap();
+        let argv = full_args(
+            &root,
+            &[
+                "--collect-runs".to_string(),
+                runs.to_str().unwrap().to_string(),
+            ],
+        );
+        let mut read = || Ok(Vec::new());
+        let (out, err, code) = cli(
+            &argv,
+            &mut Disk,
+            &mut Env {
+                today,
+                stdin: &mut read,
+            },
+        );
+        assert!(code == 0 && out.starts_with("등록: "), "{code} {out} {err}");
+    }
 }

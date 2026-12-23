@@ -26,6 +26,8 @@ pub trait Store {
     fn exists(&self, path: &Path) -> bool;
     /// 경로 자체가 심볼릭 링크인지. 가리키는 쪽이 없어도 참이다.
     fn is_link(&self, path: &Path) -> bool;
+    /// `root` 아래로 적은 경로가 링크를 거쳐 `root` 밖으로 나가는지. 처음부터 밖을 적은 경로는 거짓이다.
+    fn escapes(&self, root: &Path, path: &Path) -> bool;
     fn size(&self, path: &Path) -> Result<u64, String>;
     /// 폴더 바로 아래의 항목. 폴더가 없으면 빈 목록이다. 순서는 정해지지 않았다.
     fn list(&self, dir: &Path) -> Vec<Entry>;
@@ -95,6 +97,9 @@ impl Store for MemStore {
         self.is_file(path) || self.is_dir(path)
     }
     fn is_link(&self, _path: &Path) -> bool {
+        false
+    }
+    fn escapes(&self, _root: &Path, _path: &Path) -> bool {
         false
     }
     fn size(&self, path: &Path) -> Result<u64, String> {

@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{absolute, Component, Path};
 
 use crate::store::{Entry, Kind, Store};
 
@@ -29,6 +29,21 @@ impl Store for Disk {
     }
     fn is_link(&self, path: &Path) -> bool {
         path.is_symlink()
+    }
+    fn escapes(&self, root: &Path, path: &Path) -> bool {
+        let (Ok(from), Ok(to)) = (absolute(root), absolute(path)) else {
+            return true;
+        };
+        match to.strip_prefix(&from) {
+            // `..`로 적은 경로는 부른 사람이 밖을 가리킨 것이다
+            Ok(rest) if !rest.components().any(|c| c == Component::ParentDir) => {}
+            _ => return false,
+        }
+        match (fs::canonicalize(root), fs::canonicalize(path)) {
+            (Ok(root), Ok(path)) => !path.starts_with(root),
+            // 없는 폴더는 읽을 것도 쓸 곳도 없다. 끊긴 링크만 막는다
+            _ => path.is_symlink(),
+        }
     }
     fn size(&self, path: &Path) -> Result<u64, String> {
         Ok(at(path, fs::metadata(path))?.len())
