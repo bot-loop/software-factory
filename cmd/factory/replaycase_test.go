@@ -2,6 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,6 +71,43 @@ func TestReplayLoadCases(t *testing.T) {
 	_, out, err = load("repo: r\nsplit: test\nmemo: x\n")
 	if err == nil || strings.Contains(err.Error()+out, "secretname") {
 		t.Errorf("test 사례: %v, %q", err, out)
+	}
+}
+
+// 해석하지 못한 case.yaml은 test인지 알 수 없다. 오류에는 폴더 이름도 원문도 없고 줄 번호만 남는다.
+func TestReplayLoadCases_ParseErrorHidesCase(t *testing.T) {
+	const failed = "사례 하나의 case.yaml을 해석하지 못했습니다"
+	for _, c := range []struct{ name, yaml, want string }{
+		{"test 사례의 값 형식", "split: test\nholdout: \"go test SECRETCMD\"\n", failed + " (줄 2)"},
+		{"split을 적지 않음", "holdout: \"go test SECRETCMD\"\n", failed + " (줄 1)"},
+		{"split이 목록", "split: [test]\nholdout: \"go test SECRETCMD\"\n", failed + " (줄 1, 2)"},
+		{"겹친 키", "split: test\ngo test SECRETCMD: 1\ngo test SECRETCMD: 2\n", failed + " (줄 3)"},
+		{"키가 목록", "split: test\n? [go test SECRETCMD]\n: 1\n", failed + " (줄 2)"},
+		{"문법 오류", "split: test\nholdout: go test: SECRETCMD\n", failed + " (줄 2)"},
+		{"줄 번호가 없는 오류", "split: test\nholdout: *SECRETCMD\n", failed},
+		{"모르는 키 안의 겹친 키", "split: test\nmemo:\n  go test SECRETCMD: 1\n  go test SECRETCMD: 2\n", failed + " (줄 4)"},
+		{"모르는 키의 값에 든 줄 번호 모양", "split: test\nmemo: !!int \"line 7: x\"\n", failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "secretname", "case.yaml"), c.yaml)
+			var out bytes.Buffer
+			_, err := replayLoadCases(dir, &out)
+			if err == nil || err.Error() != c.want || out.Len() > 0 {
+				t.Errorf("오류 %v, 알림 %q", err, out.String())
+			}
+		})
+	}
+}
+
+func TestReplayLoadCases_ReadErrorHidesName(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "secretname"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := replayLoadCases(dir, io.Discard)
+	if !errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), "secretname") {
+		t.Errorf("case.yaml 없음: %v", err)
 	}
 }
 
