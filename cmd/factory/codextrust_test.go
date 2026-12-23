@@ -16,6 +16,8 @@ func TestBuild_CodexReviewerNeedsSkipGitRepoCheck(t *testing.T) {
 		{"첫 리뷰어 옵션 없음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [codex, exec, --json, \"-\"]\n", "reviewer.command"},
 		{"첫 리뷰어 경로로 적은 codex", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [/usr/local/bin/codex, exec, \"-\"]\n", "reviewer.command"},
 		{"두 번째 리뷰어 옵션 없음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [sh]\nsecond_reviewer:\n  command: [codex, exec, --json, -s, read-only, \"-\"]\n", "second_reviewer.command"},
+		{"명세 검사 옵션 없음", "agent:\n  command: [\"true\"]\nspec_check:\n  command: [codex, exec, --json, \"-\"]\n", "spec_check.command"},
+		{"명세 검사 옵션 있음", "agent:\n  command: [\"true\"]\nspec_check:\n  command: [codex, exec, --skip-git-repo-check, \"-\"]\n", ""},
 		{"첫 리뷰어 옵션 있음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [codex, exec, --skip-git-repo-check, \"-\"]\n", ""},
 		{"두 번째 리뷰어 옵션 있음", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [sh]\nsecond_reviewer:\n  command: [/opt/bin/codex, exec, --json, --skip-git-repo-check, \"-\"]\n", ""},
 		{"codex가 아닌 리뷰어", "agent:\n  command: [\"true\"]\nreviewer:\n  command: [claude, -p, exec]\nsecond_reviewer:\n  command: [codex-wrapper, exec, \"-\"]\n", ""},
@@ -39,5 +41,30 @@ func TestBuild_CodexReviewerNeedsSkipGitRepoCheck(t *testing.T) {
 				t.Fatalf("오류에 %s와 --skip-git-repo-check가 있어야 함, 오류 = %v", c.wantKey, err)
 			}
 		})
+	}
+}
+
+// observe_until은 YYYY-MM-DD이고 두 번째 리뷰어가 있어야 한다. 그날 0시가 관찰이 끝나는 때다.
+func TestBuild_SecondReviewerObserveUntil(t *testing.T) {
+	const rest = "sandbox:\n  kind: host\nrepo:\n  url: https://example.com/repo.git\n  base: main\ntracker:\n  kind: localmd\npublisher:\n  kind: local\nnotifier:\n  kind: log\nagent:\n  command: [\"true\"]\nreviewer:\n  command: [sh]\n"
+	for _, c := range []struct{ section, wantErr string }{
+		{"second_reviewer:\n  command: [sh]\n  observe_until: \"2027-01-05\"\n", ""},
+		{"second_reviewer:\n  command: [sh]\n  observe_until: \"내일\"\n", "YYYY-MM-DD"},
+		{"second_reviewer:\n  observe_until: \"2027-01-05\"\n", "second_reviewer.command"},
+	} {
+		cfg, root, err := loadConfig(writeConfig(t, rest+c.section))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := build(cfg, root, nil, "")
+		if c.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("%q: 오류 = %v, %q가 있어야 함", c.section, err, c.wantErr)
+			}
+			continue
+		}
+		if err != nil || d.SecondObserveUntil.Format("2006-01-02 15:04") != "2027-01-05 00:00" {
+			t.Errorf("%q: SecondObserveUntil = %v, 오류 = %v", c.section, d.SecondObserveUntil, err)
+		}
 	}
 }

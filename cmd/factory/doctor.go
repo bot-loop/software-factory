@@ -277,6 +277,15 @@ func hostAccessNotice(cfg config) string {
 	return "알림\tsandbox.kind host\t에이전트와 검증 명령이 이 컴퓨터 사용자의 토큰과 로그인 정보를 읽을 수 있습니다. 믿지 못하는 일감 글이 들어오는 저장소는 docker 방식으로 돌립니다"
 }
 
+// hostOfflineNotice는 host 방식에서 verify_offline을 켜지 않았으면 검증 명령이 의존성을 받을 수 있다는 알림 글을 돌려준다.
+// 켜면 동작이 바뀌어(준비 단계에서 받지 않은 의존성은 검증에서 실패) 기본으로 켜지 않고 알리기만 한다.
+func hostOfflineNotice(cfg config) string {
+	if cfg.Sandbox.Kind != "host" || cfg.Sandbox.VerifyOffline {
+		return ""
+	}
+	return "알림\tsandbox.verify_offline\t꺼져 있어 검증 명령이 빠진 의존성이나 툴체인을 네트워크로 받아 통과할 수 있습니다. 의존성을 준비 단계에서 받는 저장소면 켭니다"
+}
+
 // doctor는 일감을 돌리기 전에 갖춰야 할 것을 하나씩 확인한다. 아무것도 바꾸지 않는다.
 // 설정 파일 자체의 오류는 여기 오기 전에 build가 잡는다.
 // API 키 알림과 host 방식 알림은 실패로 세지 않는다. 키로 돌리는 것도 정상 쓰임이고, 로그인된 구독이 있는지는 여기서 알 수 없다.
@@ -325,7 +334,7 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 
 	if canRun {
 		seen := map[string]bool{}
-		for _, argv := range [][]string{cfg.Agent.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
+		for _, argv := range [][]string{cfg.Agent.Command, cfg.SpecCheck.Command, cfg.Reviewer.Command, cfg.SecondReviewer.Command} {
 			if len(argv) == 0 || seen[argv[0]] {
 				continue
 			}
@@ -369,7 +378,7 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 		}
 	}
 
-	for _, notice := range append([]string{hostAccessNotice(cfg), hostAPIKeyNotice(cfg)}, hostOpenAIKeyNotices(cfg)...) {
+	for _, notice := range append([]string{hostAccessNotice(cfg), hostOfflineNotice(cfg), hostAPIKeyNotice(cfg)}, hostOpenAIKeyNotices(cfg)...) {
 		if notice != "" {
 			say(out, "%s", notice)
 		}

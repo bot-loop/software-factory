@@ -25,6 +25,10 @@ const (
 	PhaseVerify              // 검증. 네트워크 닫힘, 비밀값 없음
 )
 
+// OfflineEnv는 검증 단계에 넣는 환경변수다. 언어 도구가 빠진 의존성이나 툴체인을 네트워크로 받으려 하지 않고 바로 실패하게 한다.
+// 의존성은 준비 단계에서만 받는다. Docker는 검증 단계의 네트워크가 이미 닫혀 있어 실패 문구가 분명해지는 효과다.
+var OfflineEnv = []string{"GOTOOLCHAIN=local", "GOPROXY=off", "CARGO_NET_OFFLINE=true", "npm_config_offline=true", "PIP_NO_INDEX=1"}
+
 // Runner는 dir에서 명령을 실행한다. 명령이 0이 아닌 코드로 끝난 것은 오류가 아니라 exit로 알린다.
 type Runner interface {
 	Run(ctx context.Context, dir string, phase Phase, argv []string, stdin string) (output string, exit int, err error)
@@ -54,6 +58,8 @@ func run(cmd *exec.Cmd, stdin string) (string, int, error) {
 type Host struct {
 	Drop      []string // 자식 프로세스에 넘기지 않을 환경변수 이름
 	AgentKeep []string // Drop에 있어도 에이전트 단계에는 넘길 이름
+	// Offline이면 검증 단계에 OfflineEnv를 넣는다. host는 네트워크를 막지 못해, 검증 명령이 의존성을 받아 통과하는 일을 이것으로 줄인다
+	Offline bool
 }
 
 func (h Host) Run(ctx context.Context, dir string, phase Phase, argv []string, stdin string) (string, int, error) {
@@ -62,7 +68,7 @@ func (h Host) Run(ctx context.Context, dir string, phase Phase, argv []string, s
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
-	if len(h.Drop) > 0 {
+	if len(h.Drop) > 0 || (h.Offline && phase == PhaseVerify) {
 		cmd.Env = h.env(phase)
 	}
 	cmd.WaitDelay = killWait // 죽인 명령의 자식이 출력을 쥐고 있어도 기다리다 멈추지 않게 한다
@@ -73,15 +79,22 @@ func (h Host) Run(ctx context.Context, dir string, phase Phase, argv []string, s
 	return out, exit, err
 }
 
-// env는 이 프로세스의 환경변수에서 phase에 넘기지 않을 이름을 뺀 목록이다.
+// env는 이 프로세스의 환경변수에서 phase에 넘기지 않을 이름을 뺀 목록이다. Offline이면 검증 단계에 OfflineEnv를 덮어 넣는다.
 func (h Host) env(phase Phase) []string {
+	offline := h.Offline && phase == PhaseVerify
 	out := []string{} // nil이면 exec가 이 프로세스의 환경을 그대로 넘긴다
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		if slices.Contains(h.Drop, name) && (phase != PhaseAgent || !slices.Contains(h.AgentKeep, name)) {
 			continue
 		}
+		if offline && slices.ContainsFunc(OfflineEnv, func(o string) bool { return strings.HasPrefix(o, name+"=") }) {
+			continue // 사용자가 GOPROXY 등을 따로 적어 두었어도 검증 단계에서는 끈다
+		}
 		out = append(out, kv)
+	}
+	if offline {
+		out = append(out, OfflineEnv...)
 	}
 	return out
 }
@@ -219,6 +232,11 @@ func (d Docker) Args(name, dir string, phase Phase, argv []string, via *egress) 
 	if phase == PhaseAgent {
 		for _, name := range d.AgentEnv {
 			args = append(args, "-e", name)
+		}
+	}
+	if phase == PhaseVerify {
+		for _, kv := range OfflineEnv {
+			args = append(args, "-e", kv)
 		}
 	}
 	if via != nil {

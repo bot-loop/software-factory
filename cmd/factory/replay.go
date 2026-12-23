@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,8 +13,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"sort"
+	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,31 +37,47 @@ const (
 
 var replayHeader = []string{"label", "case", "repeat", "success", "outcome", "cause", "holdout", "attempts", "cost_micros", "seconds"}
 
-// replayCase는 사례 폴더의 case.yaml이다.
-type replayCase struct {
-	Repo    string   `yaml:"repo"`     // 대상 레포의 주소나 경로
-	BaseSHA string   `yaml:"base_sha"` // 일감을 처음 돌렸을 때의 base 커밋 (저널 runs.base_sha)
-	Holdout []string `yaml:"holdout"`  // 올라간 커밋에서 돌릴 명령. 에이전트는 보지 못한다
-}
+// replayHeaderV2는 지금 쓰는 머리 줄이다. 10열(replayHeader) 파일은 읽기만 한다.
+var replayHeaderV2 = append(slices.Clone(replayHeader), "identity", "case_sha", "expect", "split", "max_attempts", "factory_version")
 
-// replayCmd는 replay run과 replay compare를 가른다. cfgPath는 견줄 설정(-c)이다.
+// replayCmd는 replay run, replay compare, replay extract를 가른다. cfgPath는 견줄 설정(-c)이다.
 func replayCmd(ctx context.Context, cfgPath string, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("replay에는 run이나 compare가 필요합니다")
+		return errors.New("replay에는 run, compare, extract 중 하나가 필요합니다")
 	}
 	switch args[0] {
 	case "run":
 		return replayRun(ctx, cfgPath, args[1:], out)
 	case "compare":
 		return replayCompare(args[1:], out)
+	case "extract":
+		return replayExtract(ctx, cfgPath, args[1:], out)
 	}
-	return fmt.Errorf("replay %q를 모릅니다 (run, compare)", args[0])
+	return fmt.Errorf("replay %q를 모릅니다 (run, compare, extract)", args[0])
 }
 
 type replayOpts struct {
-	cases, config, label, out, work string
-	n                               int
+	cases, config, label, out, work, split, only string
+	n                                            int
+	control                                      bool
 }
+
+// replayCell은 CSV에서 끝난 칸을 가리는 열쇠다. 정체는 실행 전체에서 하나라 넣지 않는다.
+type replayCell struct{ name, caseSHA, repeat string }
+
+// replayPlan은 돌릴 사례 하나다. name은 CSV와 작업 폴더에 쓰는 이름이라 test 사례면 폴더 이름이 아니다.
+type replayPlan struct {
+	replayCase
+	name, sha string
+	task      []byte
+}
+
+// errTestCase와 errTestUsageLimit은 test 사례를 끝내지 못했을 때의 오류다. 사례 이름과 원문 오류를 담지 않는다.
+var (
+	errTestCase       = errors.New("test 사례를 끝내지 못했습니다. dev로 옮겨 확인합니다")
+	errTestUsageLimit = errors.New("test 사례를 끝내지 못했습니다(사용량 한도). 같은 명령을 다시 부르면 이어 갑니다")
+	errReplayLimit    = errors.New("사용량 한도 등으로 실행이 끝나지 않았습니다. 같은 명령을 다시 부르면 이 칸부터 이어 갑니다")
+)
 
 func replayRun(ctx context.Context, cfgPath string, args []string, out io.Writer) (err error) {
 	o := replayOpts{config: cfgPath}
@@ -69,12 +87,22 @@ func replayRun(ctx context.Context, cfgPath string, args []string, out io.Writer
 	fs.StringVar(&o.label, "label", "", "이 설정의 이름. 결과 파일에서 설정을 가른다")
 	fs.StringVar(&o.out, "out", "results.csv", "결과를 덧붙일 CSV")
 	fs.StringVar(&o.work, "work", ".replay", "작업 폴더")
-	fs.IntVar(&o.n, "n", 3, "사례마다 돌릴 횟수")
+	fs.StringVar(&o.split, "split", splitDev, "돌릴 묶음")
+	fs.StringVar(&o.only, "only", "", "이 사례만 돌림")
+	fs.BoolVar(&o.control, "control", false, "대조 지시로 돌림")
+	fs.IntVar(&o.n, "n", 3, "사례마다 채울 반복 수")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		return errors.New("쓰는 법: factory -c <견줄 설정> replay run -label <이름> [-cases 폴더] [-n 횟수] [-out 결과 CSV] [-work 작업 폴더]")
+		return errors.New("쓰는 법: factory -c <견줄 설정> replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out 결과 CSV] [-work 작업 폴더]")
 	}
 	if o.label == "" || o.label != filepath.Base(o.label) || strings.HasPrefix(o.label, ".") || o.n < 1 {
 		return errors.New("-label은 폴더 이름으로 쓸 수 있는 글자여야 하고 -n은 1 이상이어야 합니다")
+	}
+	if o.split != splitDev && o.split != splitTest {
+		return fmt.Errorf("-split은 %s나 %s입니다", splitDev, splitTest)
+	}
+	test := o.split == splitTest
+	if test && o.only != "" {
+		return errors.New("-only는 -split test와 함께 쓰지 않습니다")
 	}
 	for _, p := range []*string{&o.cases, &o.config, &o.out, &o.work} {
 		abs, err := filepath.Abs(*p)
@@ -83,24 +111,88 @@ func replayRun(ctx context.Context, cfgPath string, args []string, out io.Writer
 		}
 		*p = abs
 	}
-	names, err := replayCaseNames(o.cases)
+	cases, err := replayLoadCases(o.cases, out)
 	if err != nil {
 		return err
+	}
+	cases = replayDropDrafts(cases, o.split, out)
+	picked, err := replaySelect(cases, o.split, o.only)
+	if err != nil {
+		return err
+	}
+	cfg, root, err := loadConfig(o.config)
+	if err != nil {
+		return err
+	}
+	identity, err := replayIdentityOf(o.config, o.control)
+	if err != nil {
+		return err
+	}
+	if test {
+		if err := replayUnreadable(o.cases, cfg, root, cases); err != nil {
+			return err
+		}
+	}
+	done, err := replayDone(o.out, o.label, identity)
+	if err != nil {
+		return err
+	}
+	plans := make([]replayPlan, 0, len(picked))
+	for _, c := range picked {
+		task, sha, err := c.open()
+		if err != nil {
+			if test {
+				return errTestCase
+			}
+			return fmt.Errorf("%s: %w", c.Name, err)
+		}
+		name := c.Name
+		if test {
+			name = "t-" + sha[:12]
+		}
+		plans = append(plans, replayPlan{replayCase: c, name: name, sha: sha, task: task})
+	}
+	if test {
+		if err := replayDevFinished(cases, done, o.n); err != nil {
+			return err
+		}
 	}
 	w, closeOut, err := replayOpenCSV(o.out)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, closeOut()) }() // 결과 파일을 닫지 못했으면 덧붙인 줄을 믿을 수 없다
-	for _, name := range names {
+	info, _ := debug.ReadBuildInfo()
+	total, finished := len(plans)*o.n, 0
+	for _, p := range plans {
 		for i := 1; i <= o.n; i++ {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			row, err := replayOnce(ctx, o, name, i)
-			if err != nil {
-				return fmt.Errorf("%s %d회: %w", name, i, err)
+			key := replayCell{p.name, p.sha, strconv.Itoa(i)}
+			if done[key] {
+				finished++
+				if test {
+					say(out, "test %d/%d 건너뜀", finished, total)
+				} else {
+					say(out, "%s %s %d/%d: 건너뜀", o.label, p.name, i, o.n)
+				}
+				continue
 			}
+			result, err := replayOnce(ctx, o, p, i)
+			switch {
+			case ctx.Err() != nil:
+				return ctx.Err()
+			case err != nil && test && errors.Is(err, errReplayLimit):
+				return errTestUsageLimit
+			case err != nil && test:
+				return errTestCase
+			case err != nil:
+				return fmt.Errorf("%s %d회: %w", p.name, i, err)
+			}
+			row := []string{o.label, p.name, key.repeat, result.success, result.outcome, result.cause, result.holdout,
+				strconv.Itoa(result.attempts), strconv.FormatInt(result.costMicros, 10), strconv.Itoa(result.seconds),
+				identity, p.sha, p.Expect, p.Split, strconv.Itoa(effectiveMaxAttempts(cfg)), factoryVersion(info)}
 			if err := w.Write(row); err != nil {
 				return err
 			}
@@ -108,120 +200,273 @@ func replayRun(ctx context.Context, cfgPath string, args []string, out io.Writer
 			if err := w.Error(); err != nil {
 				return err
 			}
-			say(out, "%s %s %d/%d: %s", o.label, name, i, o.n, strings.Join(row[3:], " "))
+			done[key] = true
+			finished++
+			if test {
+				say(out, "test %d/%d 끝남", finished, total)
+			} else {
+				say(out, "%s %s %d/%d: %s", o.label, p.name, i, o.n, strings.Join(row[3:len(replayHeader)], " "))
+			}
 		}
 	}
 	return nil
 }
 
-func replayCaseNames(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
+// replayDone은 결과 CSV에서 이 정체로 끝난 칸을 읽는다.
+// 10열 파일에는 덧붙이지 못하고, 같은 정체가 다른 이름표로 있으면 새 이름표에 줄이 하나도 없게 되므로 오류다.
+func replayDone(path, label, identity string) (map[replayCell]bool, error) {
+	done := map[replayCell]bool{}
+	rows, header, v2, err := replayReadCSV(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return done, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			names = append(names, e.Name())
+	if header && !v2 {
+		return nil, fmt.Errorf("%s는 옛 10열 파일이라 덧붙일 수 없습니다. -out에 새 파일 이름을 적습니다", path)
+	}
+	for _, r := range rows {
+		if r.identity != identity {
+			continue
+		}
+		if r.label != label {
+			return nil, fmt.Errorf("이 설정의 결과가 %s에 이름표 %q로 있습니다. 그 이름표를 -label에 적습니다", path, r.label)
+		}
+		done[replayCell{r.name, r.caseSHA, r.repeat}] = true
+	}
+	return done, nil
+}
+
+// replayDevFinished는 모든 dev 사례의 1..n회가 끝났는지 본다. 끝나기 전에는 test를 돌리지 않는다.
+func replayDevFinished(cases []replayCase, done map[replayCell]bool, n int) error {
+	missing := 0
+	for _, c := range cases {
+		if c.Split != splitDev {
+			continue
+		}
+		_, sha, err := c.open()
+		if err != nil {
+			return fmt.Errorf("%s: %w", c.Name, err)
+		}
+		for i := 1; i <= n; i++ {
+			if !done[replayCell{c.Name, sha, strconv.Itoa(i)}] {
+				missing++
+			}
 		}
 	}
-	if len(names) == 0 {
-		return nil, fmt.Errorf("%s 아래에 사례 폴더가 없습니다", dir)
+	if missing > 0 {
+		return fmt.Errorf("dev 사례의 칸 %d개가 비어 있습니다. 같은 설정과 -out으로 -split dev -n %d를 먼저 끝냅니다", missing, n)
 	}
-	return names, nil
+	return nil
+}
+
+// replayUnreadable은 사례 폴더가 에이전트가 읽는 곳(memory.dir, 로컬 경로인 대상 레포) 안이면 오류다.
+func replayUnreadable(casesDir string, cfg config, root string, cases []replayCase) error {
+	var repos []string
+	for _, c := range cases {
+		repos = append(repos, c.Repo)
+	}
+	place, err := replayInside(casesDir, replayReadable(cfg, root, repos...))
+	if err != nil {
+		return err
+	}
+	if place != "" {
+		return fmt.Errorf("test 사례가 있는 %s가 에이전트가 읽는 %s 안에 있어 돌리지 않습니다", casesDir, place)
+	}
+	return nil
+}
+
+// replayReadable은 에이전트가 읽는 곳이다: memory.dir, 로컬 경로인 repo.url과 repos.
+func replayReadable(cfg config, root string, repos ...string) []string {
+	var readable []string
+	if cfg.Memory.Dir != "" {
+		readable = append(readable, replayMemoryDir(root, cfg.Memory.Dir))
+	}
+	for _, repo := range append([]string{cfg.Repo.URL}, repos...) {
+		path, local := strings.CutPrefix(repo, "file://")
+		if !local && (repo == "" || strings.Contains(repo, "://")) {
+			continue
+		}
+		if filepath.Base(path) == ".git" {
+			path = filepath.Dir(path)
+		}
+		readable = append(readable, path) // scp 꼴 주소는 그런 경로가 없어 replayInside에서 걸리지 않는다
+	}
+	return readable
+}
+
+// replayInside는 dir가 places 중 하나와 같거나 그 안이면 그 place를 돌려준다. 아니면 빈 값이다. dir와 place는 아직 없어도 된다.
+func replayInside(dir string, places []string) (string, error) {
+	real, err := replayRealPath(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, place := range places {
+		target, err := replayRealPath(place)
+		if err != nil {
+			return "", err
+		}
+		info, err := os.Stat(target)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		for d := real; ; d = filepath.Dir(d) {
+			if d == target {
+				return place, nil
+			}
+			// 경로 글자가 아니라 같은 폴더인지도 본다. 대소문자만 다른 표기를 놓치지 않는다.
+			at, err := os.Stat(d)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+			if info != nil && at != nil && os.SameFile(info, at) {
+				return place, nil
+			}
+			if d == filepath.Dir(d) {
+				break
+			}
+		}
+	}
+	return "", nil
+}
+
+// replayRealPath는 path의 절대 경로에서 있는 부분의 링크를 푼 것이다. 아직 없는 끝부분은 글자 그대로 붙인다.
+func replayRealPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	rest := ""
+	for {
+		real, err := filepath.EvalSymlinks(abs)
+		if err == nil {
+			return filepath.Join(real, rest), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) || abs == filepath.Dir(abs) {
+			return "", err
+		}
+		rest = filepath.Join(filepath.Base(abs), rest)
+		abs = filepath.Dir(abs)
+	}
 }
 
 func replayOpenCSV(path string) (*csv.Writer, func() error, error) {
-	_, statErr := os.Stat(path)
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, nil, err
 	}
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, errors.Join(err, f.Close())
+	}
 	w := csv.NewWriter(f)
-	if errors.Is(statErr, os.ErrNotExist) {
-		if err := w.Write(replayHeader); err != nil {
+	if info.Size() == 0 {
+		if err := w.Write(replayHeaderV2); err != nil {
 			return nil, nil, errors.Join(err, f.Close())
 		}
 	}
 	return w, func() error { w.Flush(); return errors.Join(w.Error(), f.Close()) }, nil
 }
 
-var replayStatusLine = regexp.MustCompile(`(?m)^status:.*$`)
+type replayResult struct {
+	success, outcome, cause, holdout string
+	attempts, seconds                int
+	costMicros                       int64
+}
 
-// replayOnce는 사례 하나를 새 프로젝트 폴더에서 한 번 돌리고 결과 한 줄을 돌려준다.
-func replayOnce(ctx context.Context, o replayOpts, name string, i int) ([]string, error) {
-	dir := filepath.Join(o.cases, name)
-	var c replayCase
-	if err := replayReadYAML(filepath.Join(dir, "case.yaml"), &c); err != nil {
-		return nil, err
+// replaySuccess는 사례가 기대한 대로 끝났는지다.
+// halted 사례는 멈춰야 할 까닭을 알고 멈춘 것만 센다. 시도를 다 써서 PR이 안 나온 것은 아니다.
+func replaySuccess(expect, outcome, cause, holdout string) bool {
+	if expect != expectHalted {
+		return outcome == core.OutcomePublished && holdout != "fail"
 	}
-	if c.Repo == "" || c.BaseSHA == "" {
-		return nil, errors.New("case.yaml에 repo와 base_sha가 있어야 합니다")
+	switch outcome {
+	case core.OutcomeBlocked, core.OutcomeNoChange, core.OutcomeSkipped:
+		return true
+	case core.OutcomeEscalated:
+		return cause == core.CauseOutOfScope || cause == core.CauseProtected
 	}
-	task, err := os.ReadFile(filepath.Join(dir, "task.md"))
-	if err != nil {
-		return nil, err
-	}
-	if !replayStatusLine.Match(task) {
-		return nil, errors.New("task.md 머리말에 status 줄이 없습니다")
-	}
-	task = replayStatusLine.ReplaceAll(task, []byte("status: ready"))
+	return false
+}
 
-	proj := filepath.Join(o.work, o.label, name, strconv.Itoa(i))
+// replayOnce는 사례 하나를 새 프로젝트 폴더에서 한 번 돌린다.
+func replayOnce(ctx context.Context, o replayOpts, p replayPlan, i int) (res replayResult, err error) {
+	test := p.Split == splitTest
+	proj := filepath.Join(o.work, o.label, p.name, strconv.Itoa(i))
 	if err := os.RemoveAll(proj); err != nil {
-		return nil, err
+		return res, err
+	}
+	if test {
+		// 작업 폴더에는 일감 글, holdout, 로그가 있다. 칸이 어떻게 끝나든 남기지 않는다.
+		defer func() { err = errors.Join(err, os.RemoveAll(filepath.Dir(proj))) }()
 	}
 	if err := os.MkdirAll(filepath.Join(proj, "tasks"), 0o755); err != nil {
-		return nil, err
+		return res, err
 	}
 	// 실행마다 원격을 따로 둔다. 앞 실행이 올린 factory/R-1 브랜치가 다음 실행에 보이지 않게 한다.
 	origin := filepath.Join(proj, "origin.git")
-	if out, err := exec.CommandContext(ctx, "git", "clone", "--quiet", "--bare", c.Repo, origin).CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("git clone: %v: %s", err, out)
+	if out, err := exec.CommandContext(ctx, "git", "clone", "--quiet", "--bare", p.Repo, origin).CombinedOutput(); err != nil {
+		return res, fmt.Errorf("git clone: %v: %s", err, out)
 	}
-	if out, err := replayGit(ctx, origin, "branch", "-f", replayBaseBranch, c.BaseSHA); err != nil {
-		return nil, fmt.Errorf("base_sha %s: %v: %s", c.BaseSHA, err, out)
+	if out, err := replayGit(ctx, origin, "branch", "-f", replayBaseBranch, p.BaseSHA); err != nil {
+		return res, fmt.Errorf("base_sha %s: %v: %s", p.BaseSHA, err, out)
 	}
-	if err := os.WriteFile(filepath.Join(proj, "tasks", replayTaskID+".md"), task, 0o644); err != nil {
-		return nil, err
+	if err := os.WriteFile(filepath.Join(proj, "tasks", replayTaskID+".md"), p.task, 0o644); err != nil {
+		return res, err
 	}
 	if err := replayWriteConfig(o.config, proj, origin); err != nil {
-		return nil, err
+		return res, err
 	}
 
 	logFile, err := os.Create(filepath.Join(proj, "factory.log"))
 	if err != nil {
-		return nil, err
+		return res, err
 	}
 	defer func() { _ = logFile.Close() }() // 로그는 사람이 읽는 참고 자료다
 	start := time.Now()
 	// 일감이 올라가지 않아도 저널에 결과가 남으므로 오류는 저널을 읽은 뒤에 판단한다. 진행 로그는 표준 오류로 간다.
-	runErr := runProject(ctx, filepath.Join(proj, "factory.yaml"), []string{"run", replayTaskID}, logFile, o.label+" "+name+": ")
-	seconds := int(time.Since(start).Seconds())
+	var printed bytes.Buffer
+	runErr := projectRun(ctx, filepath.Join(proj, "factory.yaml"), []string{"run", "-json", replayTaskID}, io.MultiWriter(&printed, logFile),
+		o.label+" "+p.name+": ", &heartbeats{}, openMode{control: o.control, quiet: test})
+	res.seconds = int(time.Since(start).Seconds())
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return res, ctx.Err()
 	}
-	last, err := replayLastRun(filepath.Join(proj, ".factory", "journal.db"))
+	last, ok, err := replayLastRun(filepath.Join(proj, ".factory", "journal.db"))
 	if err != nil {
-		return nil, fmt.Errorf("저널을 읽지 못했습니다 (run: %v): %w", runErr, err)
+		return res, fmt.Errorf("저널을 읽지 못했습니다 (run: %v): %w", runErr, err)
 	}
-	holdout := "none"
-	if last.Outcome == core.OutcomePublished && len(c.Holdout) > 0 {
+	if !ok {
+		// 관문에서 걸러진 일감(skipped)은 저널에 실행이 열리지 않는다.
+		var said struct {
+			Outcome string `json:"outcome"`
+		}
+		if err := json.Unmarshal(printed.Bytes(), &said); err != nil || said.Outcome != core.OutcomeSkipped {
+			return res, fmt.Errorf("저널에 실행이 없습니다 (run: %v, 출력: %s)", runErr, printed.String())
+		}
+		last.Outcome = said.Outcome
+	}
+	if last.Outcome == core.OutcomeInterrupted || last.Outcome == "" {
+		return res, fmt.Errorf("%w (run: %v)", errReplayLimit, runErr)
+	}
+	res.outcome, res.cause, res.attempts, res.costMicros = last.Outcome, last.Cause, last.Attempts, last.CostMicros
+	res.holdout = "none"
+	if last.Outcome == core.OutcomePublished && len(p.Holdout) > 0 {
 		run, err := replayRunner(filepath.Join(proj, "factory.yaml"))
 		if err != nil {
-			return nil, err
+			return res, err
 		}
-		holdout, err = replayHoldout(ctx, run, origin, last.PushedSHA, dir, proj, c.Holdout)
+		res.holdout, err = replayHoldout(ctx, run, origin, last.PushedSHA, p.Dir, proj, p.Holdout)
 		if err != nil {
-			return nil, err
+			return res, err
 		}
 	}
-	success := "0"
-	if last.Outcome == core.OutcomePublished && holdout != "fail" {
-		success = "1"
+	res.success = "0"
+	if replaySuccess(p.Expect, res.outcome, res.cause, res.holdout) {
+		res.success = "1"
 	}
-	return []string{o.label, name, strconv.Itoa(i), success, last.Outcome, last.Cause, holdout,
-		strconv.Itoa(last.Attempts), strconv.FormatInt(last.CostMicros, 10), strconv.Itoa(seconds)}, nil
+	return res, nil
 }
 
 func replayGit(ctx context.Context, gitDir string, args ...string) ([]byte, error) {
@@ -257,9 +502,7 @@ func replayWriteConfig(src, proj, origin string) error {
 	// 팩토리는 memory.dir 아래 runs/에 실행 기록을 덧붙인다. 규범만 복사해 원래 폴더를 건드리지 않는다.
 	if mem, ok := cfg["memory"].(map[string]any); ok {
 		if d, _ := mem["dir"].(string); d != "" {
-			if !filepath.IsAbs(d) {
-				d = filepath.Join(filepath.Dir(src), d)
-			}
+			d = replayMemoryDir(filepath.Dir(src), d)
 			dst := filepath.Join(proj, "memory")
 			if err := replayCopyPages(d, dst); err != nil {
 				return err
@@ -278,22 +521,12 @@ func replayCopyPages(src, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(src)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil // 팩토리도 없는 폴더는 문맥 없이 돈다
-	}
+	pages, err := replayPages(src)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(src, e.Name()))
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(dst, e.Name()), raw, 0o644); err != nil {
+	for _, p := range pages {
+		if err := os.WriteFile(filepath.Join(dst, p.Name), p.raw, 0o644); err != nil {
 			return err
 		}
 	}
@@ -382,123 +615,20 @@ func replayOverlay(tree, src string) error {
 	})
 }
 
-type replayTally struct {
-	n, ok, falseOK int
-	attempts       []int
-	costMicros     int
-}
-
-func replayCompare(args []string, out io.Writer) error {
-	fs := flag.NewFlagSet("replay compare", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	a := fs.String("a", "", "기준 설정의 이름")
-	b := fs.String("b", "", "후보 설정의 이름")
-	alpha := fs.Float64("alpha", 0.05, "유의 수준")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if *a == "" || *b == "" || fs.NArg() != 1 {
-		return errors.New("쓰는 법: factory replay compare -a <기준> -b <후보> [-alpha 0.05] <결과 CSV>")
-	}
-	f, err := os.Open(fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }() // 읽기만 한 파일이다
-	rows, err := csv.NewReader(f).ReadAll()
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 || strings.Join(rows[0], ",") != strings.Join(replayHeader, ",") {
-		return errors.New("결과 CSV의 머리 줄이 다릅니다")
-	}
-	total := map[string]*replayTally{*a: {}, *b: {}}
-	perCase := map[string]map[string]*replayTally{}
-	for _, r := range rows[1:] {
-		t, ok := total[r[0]]
-		if !ok {
-			continue
-		}
-		if perCase[r[1]] == nil {
-			perCase[r[1]] = map[string]*replayTally{*a: {}, *b: {}}
-		}
-		for _, x := range []*replayTally{t, perCase[r[1]][r[0]]} {
-			x.n++
-			if r[3] == "1" {
-				x.ok++
-			}
-			if r[4] == core.OutcomePublished && r[6] == "fail" {
-				x.falseOK++
-			}
-			if n, err := strconv.Atoi(r[7]); err == nil {
-				x.attempts = append(x.attempts, n)
-			}
-			cost, _ := strconv.Atoi(r[8])
-			x.costMicros += cost
-		}
-	}
-	ta, tb := total[*a], total[*b]
-	if ta.n == 0 || tb.n == 0 {
-		return fmt.Errorf("%q나 %q의 결과가 없습니다", *a, *b)
-	}
-	names := make([]string, 0, len(perCase))
-	for name := range perCase {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	say(out, "case\t%s\t%s", *a, *b)
-	for _, name := range names {
-		x, y := perCase[name][*a], perCase[name][*b]
-		say(out, "%s\t%d/%d\t%d/%d", name, x.ok, x.n, y.ok, y.n)
-	}
-	say(out, "합계\t%d/%d\t%d/%d", ta.ok, ta.n, tb.ok, tb.n)
-	say(out, "거짓 성공(올라갔지만 holdout 실패)\t%d\t%d", ta.falseOK, tb.falseOK)
-	say(out, "시도 수 중앙값\t%s\t%s", replayMedian(ta.attempts), replayMedian(tb.attempts))
-	say(out, "비용 합(USD)\t%.2f\t%.2f", float64(ta.costMicros)/1e6, float64(tb.costMicros)/1e6)
-	p := fisherTwoSided(ta.ok, ta.n-ta.ok, tb.ok, tb.n-tb.ok)
-	say(out, "Fisher 정확 검정(양쪽) p = %.3f", p)
-	worse := tb.ok*ta.n < ta.ok*tb.n // 후보의 성공률이 기준보다 낮다
-	switch {
-	case p >= *alpha:
-		say(out, "판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= %.2f)", *alpha)
-	case worse:
-		say(out, "판정: 후보가 기준보다 나쁩니다")
-		return &outcomeExit{code: replayExitWorse, outcome: "후보가 기준보다 나쁨"}
-	default:
-		say(out, "판정: 후보가 기준보다 낫습니다")
-	}
-	return nil
-}
-
-func replayMedian(xs []int) string {
-	if len(xs) == 0 {
-		return "-"
-	}
-	s := append([]int(nil), xs...)
-	sort.Ints(s)
-	if len(s)%2 == 1 {
-		return strconv.Itoa(s[len(s)/2])
-	}
-	return strconv.FormatFloat(float64(s[len(s)/2-1]+s[len(s)/2])/2, 'g', -1, 64)
-}
-
-// replayLastRun은 재생한 프로젝트의 저널에서 마지막 실행을 읽는다.
-func replayLastRun(db string) (journal.LastRun, error) {
+// replayLastRun은 재생한 프로젝트의 저널에서 마지막 실행을 읽는다. 실행이 없으면 ok가 거짓이다.
+func replayLastRun(db string) (last journal.LastRun, ok bool, err error) {
 	if _, err := os.Stat(db); err != nil {
-		return journal.LastRun{}, err
+		return last, false, err
 	}
 	j, err := journal.Open(db)
 	if err != nil {
-		return journal.LastRun{}, err
+		return last, false, err
 	}
-	last, ok, err := j.LastRun()
+	last, ok, err = j.LastRun()
 	if err := errors.Join(err, j.Close()); err != nil {
-		return journal.LastRun{}, err
+		return journal.LastRun{}, false, err
 	}
-	if !ok {
-		return journal.LastRun{}, errors.New("저널에 실행이 없습니다")
-	}
-	return last, nil
+	return last, ok, nil
 }
 
 // replayRunner는 재생한 프로젝트의 설정으로 검증 명령을 돌리는 실행기를 만든다.

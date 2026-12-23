@@ -76,3 +76,22 @@ func TestReadConfig_CheckDoneAndScope(t *testing.T) {
 		}
 	}
 }
+
+// 전체 점검 주기와 점검의 every, paths는 정해진 범위 안이어야 한다.
+func TestReadConfig_CheckSchedule(t *testing.T) {
+	base := "verify:\n  - \"true\"\nchecks:\n  - name: 점검\n    run: \"true\"\n"
+	for extra, wantErr := range map[string]bool{
+		"    every: 365\n    paths: [\"*.go\"]\n": false,
+		"    every: 0\nchecks_full_every: 365\n":  false,
+		"    every: -1\n":                         true,
+		"    every: 366\n":                        true,
+		"    paths: [\"a/../b\"]\n":               true,
+		"checks_full_every: -1\n":                 true,
+		"checks_full_every: 366\n":                true,
+	} {
+		_, err := readConfig(context.Background(), configRepo(t, map[string]string{ConfigPath: base + extra}), "HEAD")
+		if (err != nil) != wantErr || (err != nil && !errors.Is(err, ErrConfig)) {
+			t.Errorf("%q: 오류 = %v, 기대 오류 %v", extra, err, wantErr)
+		}
+	}
+}

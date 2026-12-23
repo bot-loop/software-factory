@@ -151,3 +151,25 @@ func TestWorkDirWritable(t *testing.T) {
 		t.Errorf("확인용 폴더를 치우지 않음: %v", entries)
 	}
 }
+
+func TestDoctor_ChecksSpecCheckCommand(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "none")
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox:\n  kind: host\nrepo:\n  url: "+missing+"\n  base: main\n"+
+		"tracker:\n  kind: localmd\npublisher:\n  kind: local\nnotifier:\n  kind: log\nagent:\n  command: [\"true\"]\n"+
+		"spec_check:\n  command: [sf-no-such-spec-checker]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.SpecChecker == nil || d.ShadowMerge {
+		t.Errorf("SpecChecker = %v, ShadowMerge = %v", d.SpecChecker, d.ShadowMerge)
+	}
+	var out bytes.Buffer
+	_ = doctor(context.Background(), &out, cfg, d, t.TempDir())
+	if !strings.Contains(out.String(), "실패\t명령 sf-no-such-spec-checker") {
+		t.Errorf("doctor 출력에 명세 검사 명령 확인이 없음:\n%s", out.String())
+	}
+}

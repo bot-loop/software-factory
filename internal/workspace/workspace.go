@@ -44,6 +44,8 @@ type repoConfig struct {
 	ProtectedPaths []string `yaml:"protected_paths"`
 	RefreshSetupOn []string `yaml:"refresh_setup_on"`
 	Checks         []Check  `yaml:"checks"`
+	// 이 날수마다 paths와 지난 결과를 보지 않고 점검을 모두 돌린다. 0이면 defaultFullEvery
+	ChecksFullEvery int `yaml:"checks_full_every"`
 	// 일감 설명에 있어야 하는 절 제목. 작업 폴더를 만들기 전에 RequiredSections로 읽는다
 	RequiredSections []string `yaml:"required_sections"`
 	// 참이면 에이전트를 부르기 전에 base 그대로 검증을 한 번 돌린다
@@ -54,7 +56,12 @@ type repoConfig struct {
 	MaxChangedFiles int `yaml:"max_changed_files"`
 	// 이 규칙에 맞는 파일을 바꾸면 테스트 파일도 함께 바꿔야 한다. 규칙은 보호 경로와 같다
 	RequireTestsFor []string `yaml:"require_tests_for"`
+	// 저장소 주인이 쓴 위협 모델 파일(저장소 안 상대 경로). 두 번째 리뷰 지시에 넣는다. 자동으로 보호 경로가 된다
+	ThreatModel string `yaml:"threat_model"`
 }
+
+// ThreatModelMax는 두 번째 리뷰 지시에 넣는 위협 모델 파일의 최대 크기다. 넘으면 설정 오류로 멈춘다(잘라 넣으면 빠진 항목을 모른다).
+const ThreatModelMax = 32 << 10
 
 // Check는 레포가 주기적으로 돌려 보라고 정한 점검이다. 실패하면 일감이 된다.
 type Check struct {
@@ -65,7 +72,16 @@ type Check struct {
 	Done []string `yaml:"done"`
 	// Scope는 그 일감이 고쳐도 되는 경로다. 일감 본문의 범위 절이 되어 밖을 고친 시도는 올라가지 않는다.
 	Scope []string `yaml:"scope"`
+	// Every는 이 점검을 돌리는 최소 간격(날수)이다. 0이면 scout마다 돌린다.
+	Every int `yaml:"every"`
+	// Paths가 있으면 지난 점검 뒤 이 규칙에 맞는 파일이 바뀌었을 때만 돌린다. 규칙은 보호 경로와 같다.
+	Paths []string `yaml:"paths"`
 }
+
+const (
+	defaultFullEvery = 7
+	maxCheckDays     = 365
+)
 
 // DefaultProtected는 에이전트가 바꾸면 자동 진행을 멈추는 경로다: CI, 에이전트 설정과 규칙, 검증 설정.
 // .gitattributes는 diff에서 파일 내용을 감출 수 있어서 넣는다.
@@ -83,6 +99,7 @@ type Workspace struct {
 	Setup     []string
 	Verify    []string
 	Checks    []Check
+	FullEvery int // 점검을 전체로 돌리는 주기(날수)
 	Protected []string
 	Runner    runner.Runner
 	Baseline  bool // 대상 레포 설정의 verify_baseline
@@ -90,6 +107,8 @@ type Workspace struct {
 	MaxFiles  int  // 대상 레포 설정의 max_changed_files. 0이면 세지 않는다
 	// 대상 레포 설정의 require_tests_for. 비어 있으면 테스트를 요구하지 않는다
 	RequireTests []string
+	// 대상 레포 설정의 threat_model 파일 내용. origin/<Base>에서 읽어 변경이 자기 리뷰 기준을 바꾸지 못한다. 없으면 빈 값
+	ThreatModel string
 
 	afterSetup string            // base의 파일을 꺼내 준비 명령을 돌린 폴더. 에이전트는 보지 못한다
 	verifyDir  string            // 검증을 돌리는 폴더. 시도마다 새로 만든다
@@ -101,6 +120,8 @@ type Workspace struct {
 	// 작업 브랜치와 origin/<Base>의 갈림점(merge-base). 이 일감의 변경은 여기서부터 센다.
 	// 새 일감은 origin/<Base>와 같다. 재작업이나 이어 가기는 브랜치를 만든 때의 base라서, 그 뒤 base에 들어온 남의 변경이 섞이지 않는다
 	forkPoint string
+	// Required는 대상 레포가 정한 일감 설명의 필수 절 제목이다(required_sections)
+	Required []string
 }
 
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -164,10 +185,34 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 		return nil, err
 	}
 	w.Setup, w.Verify, w.Checks = cfg.Setup, cfg.Verify, cfg.Checks
+	w.FullEvery = cfg.ChecksFullEvery
+	if w.FullEvery == 0 {
+		w.FullEvery = defaultFullEvery
+	}
 	w.Protected = append(append([]string{}, DefaultProtected...), cfg.ProtectedPaths...)
 	w.refreshOn = cfg.RefreshSetupOn
 	w.Baseline, w.Rerun, w.MaxFiles = cfg.VerifyBaseline, cfg.VerifyRerun, cfg.MaxChangedFiles
 	w.RequireTests = cfg.RequireTestsFor
+	w.Required = cfg.RequiredSections
+	if cfg.ThreatModel != "" {
+		w.Protected = append(w.Protected, cfg.ThreatModel)
+		// 폴더나 심볼릭 링크도 git show가 글(목록, 링크 경로)을 내놓으므로 일반 파일인지 먼저 본다
+		entry, err := gitx.Run(ctx, w.Clean, "ls-tree", "origin/"+base, "--", cfg.ThreatModel)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(entry, "100") {
+			return nil, fmt.Errorf("%w: %s의 threat_model %s가 origin/%s에 일반 파일로 없습니다", ErrConfig, ConfigPath, cfg.ThreatModel, base)
+		}
+		raw, err := gitx.Run(ctx, w.Clean, "show", "origin/"+base+":"+cfg.ThreatModel)
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) > ThreatModelMax {
+			return nil, fmt.Errorf("%w: %s의 threat_model %s가 %d바이트입니다 (%d바이트까지)", ErrConfig, ConfigPath, cfg.ThreatModel, len(raw), ThreatModelMax)
+		}
+		w.ThreatModel = raw
+	}
 
 	listed, err := gitx.Run(ctx, w.Clean, "ls-tree", "-r", "--name-only", "-z", "origin/"+base)
 	if err != nil {
@@ -218,6 +263,9 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 	if cfg.MaxChangedFiles < 0 {
 		return cfg, fmt.Errorf("%w: %s의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)", ErrConfig, ConfigPath)
 	}
+	if cfg.ChecksFullEvery < 0 || cfg.ChecksFullEvery > maxCheckDays {
+		return cfg, fmt.Errorf("%w: %s의 checks_full_every는 1에서 %d 사이여야 합니다 (0이면 %d)", ErrConfig, ConfigPath, maxCheckDays, defaultFullEvery)
+	}
 	for _, k := range []struct {
 		key   string
 		rules []string
@@ -228,9 +276,23 @@ func readConfig(ctx context.Context, clone, rev string) (repoConfig, error) {
 			}
 		}
 	}
+	// threat_model 경로는 그대로 보호 경로 규칙이 된다. git이 읽는 파일과 규칙이 맞추는 파일이 같아야 하므로
+	// glob 글자, ./.. 단계, 끝의 /, git의 rev:path 꼴을 받지 않는다. 다르면 위협 모델을 고친 변경이 멈추지 않는다.
+	if t := cfg.ThreatModel; t != "" && (strings.ContainsAny(t, "\n:*?[]\\") ||
+		strings.HasSuffix(t, "/") || CheckPathRule(t) != nil) {
+		return cfg, fmt.Errorf("%w: %s의 threat_model %q는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)", ErrConfig, ConfigPath, t)
+	}
 	for _, c := range cfg.Checks {
 		if c.Name == "" || c.Run == "" {
 			return cfg, fmt.Errorf("%w: %s의 checks 항목에는 name과 run이 있어야 합니다", ErrConfig, ConfigPath)
+		}
+		if c.Every < 0 || c.Every > maxCheckDays {
+			return cfg, fmt.Errorf("%w: %s의 점검 %q의 every는 0에서 %d 사이여야 합니다", ErrConfig, ConfigPath, c.Name, maxCheckDays)
+		}
+		for _, rule := range c.Paths {
+			if err := CheckPathRule(rule); err != nil {
+				return cfg, fmt.Errorf("%w: %s의 점검 %q의 paths 규칙 %q를 읽을 수 없습니다: %v", ErrConfig, ConfigPath, c.Name, rule, err)
+			}
 		}
 		for _, item := range c.Done {
 			if strings.TrimSpace(item) == "" || strings.Contains(item, "\n") {
@@ -448,6 +510,24 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 		return "", nil, false, err
 	}
 	return diff, files, staged != "", nil
+}
+
+var commitID = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// ChangedSince는 sha 뒤로 base에서 바뀐 파일이다. sha를 모르면 known이 거짓이다.
+func (w *Workspace) ChangedSince(ctx context.Context, sha string) (files []string, known bool, err error) {
+	// sha는 상태 파일에서 읽은 값이라 git의 선택 인자로 읽힐 모양은 받지 않는다
+	if !commitID.MatchString(sha) {
+		return nil, false, nil
+	}
+	if _, err := gitx.Run(ctx, w.Clean, "rev-parse", "--verify", "--quiet", sha+"^{commit}"); err != nil {
+		return nil, false, ctx.Err()
+	}
+	out, err := gitx.Run(ctx, w.Clean, "diff", "--name-only", "--no-renames", "-z", sha, "origin/"+w.Base)
+	if err != nil {
+		return nil, false, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), true, nil
 }
 
 // Delete는 에이전트가 삭제 표시로 알린 파일 하나를 작업 폴더(Tree)에서 지운다. Collect 전에 부른다.
@@ -932,6 +1012,22 @@ func (w *Workspace) exportBase(ctx context.Context, dir string) (err error) {
 		return err
 	}
 	return os.MkdirAll(dir, 0o755) // base에 파일이 하나도 없을 때
+}
+
+// SpecTree는 base의 파일만 꺼낸 새 폴더를 만든다. 명세 검사 세션이 여기서 돈다.
+// 구현 에이전트의 Tree와 다른 폴더라 그 세션이 파일을 고쳐도 구현에 들어가지 않는다. 다 쓰면 부른 쪽이 지운다.
+func (w *Workspace) SpecTree(ctx context.Context) (string, error) {
+	dir := filepath.Join(filepath.Dir(w.Clean), "spec")
+	if err := RemoveAll(dir); err != nil {
+		return "", err
+	}
+	return dir, w.exportBase(ctx, dir)
+}
+
+// SetupStale은 올릴 내용의 의존성 선언 파일이 마지막으로 준비 명령을 돌린 때와 다른지다. Collect 뒤에 부른다.
+func (w *Workspace) SetupStale(ctx context.Context, files []string) (bool, error) {
+	_, key, err := w.declared(ctx, files)
+	return key != w.setupKey, err
 }
 
 // listSetupMade는 준비 폴더에서 에이전트의 폴더로 옮길 파일과 링크의 상대 경로다. base가 관리하는 파일과 .git은 뺀다.

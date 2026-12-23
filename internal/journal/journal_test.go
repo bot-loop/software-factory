@@ -730,3 +730,46 @@ func TestFindings_KeysNewestFirstWithoutRepeats(t *testing.T) {
 		t.Errorf("FindingKeys(1) = %q", keys)
 	}
 }
+
+func TestJournal_ExtractableUsesFirstPublishedRun(t *testing.T) {
+	j, err := Open(filepath.Join(t.TempDir(), "journal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = j.Close() }()
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 9, 0, 0, 0, time.UTC) }
+	for _, r := range []struct {
+		task, base, outcome string
+		at                  time.Time
+	}{
+		{"T-1", "failed", core.OutcomeEscalated, day(1)},
+		{"T-1", "first", core.OutcomePublished, day(2)},
+		{"T-2", "other", core.OutcomePublished, day(5)},
+		{"T-1", "rework", core.OutcomePublished, day(6)},
+		{"T-3", "none", core.OutcomeBlocked, day(6)},
+	} {
+		run, err := j.Start(r.task, "제목 "+r.task, false, r.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := j.BaseSHA(run, r.base); err != nil {
+			t.Fatal(err)
+		}
+		if err := j.Finish(run, r.outcome, 1, "", "", r.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := ExtractRow{TaskID: "T-1", Title: "제목 T-1", BaseSHA: "first"}
+	second := ExtractRow{TaskID: "T-2", Title: "제목 T-2", BaseSHA: "other"}
+	for since, want := range map[time.Time][]ExtractRow{
+		{}:     {first, second},
+		day(2): {first, second},
+		day(3): {second}, // T-1은 처음 올린 때로 견준다
+		day(7): nil,
+	} {
+		got, err := j.Extractable(since)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("since %v: %+v, 오류 = %v", since, got, err)
+		}
+	}
+}
