@@ -1387,8 +1387,9 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 
 // reportCheck는 실패한 점검의 일감을 만들거나 이미 있는 일감을 res에 적는다.
 func (d Deps) reportCheck(ctx context.Context, c workspace.Check, output, merges string, res *CheckResult) error {
-	body := fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
-		d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + checkExtras(c) + merges
+	output = d.redact(output) // 자르기 전에 가린다. 자르는 자리가 비밀값의 중간이면 남은 조각은 찾을 수 없다
+	body := d.redact(fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
+		d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + checkExtras(c) + merges)
 	recent, at, found, err := d.Journal.CheckTask(c.Name)
 	if err != nil {
 		return fmt.Errorf("저널: %w", err)
@@ -1410,15 +1411,16 @@ func (d Deps) reportCheck(ctx context.Context, c workspace.Check, output, merges
 // maxCheckWarnings는 통과한 점검 하나에서 보이는 경고 줄의 상한이다.
 const maxCheckWarnings = 20
 
-// checkWarnings는 점검 출력에서 "경고"로 시작하는 줄이다. 상한을 넘으면 마지막에 남은 개수를 적는다.
+// checkWarnings는 비밀값을 가린 점검 출력에서 "경고"로 시작하는 줄이다. 상한을 넘으면 마지막에 남은 개수를 적는다.
+// 여러 줄인 비밀값도 찾도록 줄로 나누기 전에 가린다.
 func (d Deps) checkWarnings(output string) []string {
 	var out []string
 	more := 0
-	for _, line := range strings.Split(output, "\n") {
+	for _, line := range strings.Split(d.redact(output), "\n") {
 		switch {
 		case !strings.HasPrefix(line, "경고"):
 		case len(out) < maxCheckWarnings:
-			out = append(out, d.redact(strings.TrimRight(line, "\r")))
+			out = append(out, strings.TrimRight(line, "\r"))
 		default:
 			more++
 		}

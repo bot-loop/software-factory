@@ -453,6 +453,7 @@ app-web: 읽지 못함 (github를 쓰려면 환경변수 GITHUB_TOKEN가 필요�
 
 - 대상 레포의 `.factory.yaml`에 `checks`를 적으면 `scout`가 실패한 점검을 일감으로 만듦
 - 만든 일감은 `draft`라서 접수 레이블을 붙이기 전에는 돌지 않음
+- 일감 본문과 `scout`가 보이는 경고 줄에서 팩토리가 아는 비밀값은 `***`로 가림
 
 ```yaml
 checks:
