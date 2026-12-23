@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,67 +13,61 @@ import (
 	"software-factory/internal/runner"
 )
 
-func TestCommandNames(t *testing.T) {
-	cases := []struct {
-		script string
-		want   []string
-	}{
-		{"go test ./...", []string{"go"}},
-		{`test -z "$(gofmt -l .)"`, []string{"gofmt"}},
-		{`test -z "$("$(go env GOROOT)/bin/gofmt" -l . | tee /dev/stderr)"`, []string{"go", "tee"}},
-		{"golangci-lint run ./... 2>&1 | tee lint.log", []string{"golangci-lint", "tee"}},
-		{"CGO_ENABLED=0 go build ./...", []string{"go"}},
-		{"python3 -m unittest discover -s tests", []string{"python3"}},
-		{"grep -E 'a|b; c' x.txt", []string{"grep"}},
-		{"./gradlew --no-daemon test", nil},
-		{"if command -v npm; then npm ci; fi", []string{"npm"}},
-		{"cd web && pnpm install --frozen-lockfile", []string{"pnpm"}},
-		{"! grep -q TODO main.go", []string{"grep"}},
-		{"go vet ./... && go test ./...", []string{"go"}},
-		{"for f in a b; do shellcheck $f; done", []string{"shellcheck"}},
-		{"`which node` --version", []string{"which"}},
-		{"$GO test ./...", nil},
-		// 2026-12-18 QA에서 doctor를 잘못 실패시킨 글. 전에는 ], integration, line, #, 1 같은 낱말을 명령으로 읽었다.
-		{`[ -z "$(gofmt -l .)" ]`, []string{"gofmt"}},
-		{`[ -n "$(git status --short)" ] && exit 1`, []string{"git"}},
-		{`GOFLAGS="-tags integration" go test ./...`, []string{"go"}},
-		{`FOO="a b" go test`, []string{"go"}},
-		{"cat <<EOF\nline one\nEOF", []string{"cat"}},
-		{"python3 - <<'PY'\nimport os\nprint(1)\nPY", []string{"python3"}},
-		{"# 주석만\ngo test", []string{"go"}},
-		{"go test ./... # see https://x; docs", []string{"go"}},
-		{"echo $(( 1 + 2 ))", nil},
-		{"x=$((1+2)); mytool $x", []string{"mytool"}},
-		{"f() { go test; }; f", []string{"go"}},
-		{"function foo { go test; }; foo", []string{"go"}},
-		{"npm run \\\n  build", []string{"npm"}},
-		{`echo "a)b" && go test`, []string{"go"}},
-		{`echo a\;b && go test`, []string{"go"}},
-		{"[[ -f go.mod ]] && go build", []string{"go"}},
-		// 감싸개 뒤의 실제 도구를 본다.
-		{"env FOO=1 go test", []string{"go"}},
-		{"timeout 10 go test", []string{"go"}},
-		{"timeout -k 5 10m golangci-lint run", []string{"golangci-lint"}},
-		{"nice -n 5 go test", []string{"go"}},
-		{"time -p go test", []string{"go"}},
-		{"command -v golangci-lint >/dev/null || exit 0", nil},
-		// 2026-12-18 2차 QA. 값을 받는 옵션의 값, 셸이 바꿔 읽는 낱말을 명령으로 읽었다.
-		{"env -u FOO go test", []string{"go"}},
-		{"env -C dir go test", []string{"go"}},
-		{"exec -a name go test", []string{"go"}},
-		{`\go test`, nil},
-		{"{go,make} x", nil},
-		// bash 파서는 (( 를 산술식으로 읽어 실패한다. POSIX로 먼저 읽는다.
-		{"((cd /tmp && pwd); echo done)", nil},
-		{"go test ./... && ((cd a; make) || true)", []string{"go", "make"}},
-		// bash 문법도 이름은 뽑는다(알림은 shellNote).
-		{"[[ -f go.mod ]] && go build", []string{"go"}},
-		// 파서가 읽지 못하는 글은 판단하지 않는다.
-		{"if then fi (", nil},
+// shellRow는 testdata/shellnames의 표 한 줄이다. Rust 크레이트 shellnames의 대조 시험이 같은 표를 읽는다.
+type shellRow struct {
+	Script string   `json:"script"`
+	Names  []string `json:"names"`
+	Note   string   `json:"note"`
+	Memo   string   `json:"memo"`
+}
+
+func readShellRows(t *testing.T, name string) []shellRow {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "shellnames", name))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		if got := commandNames(c.script); !slices.Equal(got, c.want) {
-			t.Errorf("commandNames(%q) = %q, 기대 %q", c.script, got, c.want)
+	var rows []shellRow
+	if err := json.Unmarshal(b, &rows); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return rows
+}
+
+func TestCommandNames(t *testing.T) {
+	for _, name := range []string{"cases.json", "cases-more.json"} {
+		for _, c := range readShellRows(t, name) {
+			if got := commandNames(c.Script); !slices.Equal(got, c.Names) {
+				t.Errorf("commandNames(%q) = %q, 기대 %q", c.Script, got, c.Names)
+			}
+			if _, note := parseShell(c.Script); note != c.Note {
+				t.Errorf("parseShell(%q)의 갈래 = %q, 기대 %q", c.Script, note, c.Note)
+			}
+		}
+	}
+}
+
+// Rust와 결과가 다른 글이다. Go 쪽 값을 굳힌다. Rust 쪽 값과 이유는 표와 docs/러스트-이전.md에 있다.
+func TestCommandNames_DiffersFromRust(t *testing.T) {
+	type diff struct {
+		Script string   `json:"script"`
+		Go     shellRow `json:"go"`
+		Reason string   `json:"reason"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "shellnames", "differences.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diffs []diff
+	if err := json.Unmarshal(b, &diffs); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range diffs {
+		if got := commandNames(d.Script); !slices.Equal(got, d.Go.Names) {
+			t.Errorf("commandNames(%q) = %q, 기대 %q", d.Script, got, d.Go.Names)
+		}
+		if _, note := parseShell(d.Script); note != d.Go.Note {
+			t.Errorf("parseShell(%q)의 갈래 = %q, 기대 %q", d.Script, note, d.Go.Note)
 		}
 	}
 }

@@ -1,0 +1,17 @@
+[package]
+name = "shellnames"
+version = "0.1.0"
+description = "셸 명령 글에서 명령 자리에 오는 이름을 뽑는 판정 크레이트. Go doctor의 commandNames 이전. 파일과 프로세스를 모른다"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+brush-parser = "0.5"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
