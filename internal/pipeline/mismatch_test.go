@@ -142,6 +142,83 @@ func TestRun_RecordsMismatchWhenStopped(t *testing.T) {
 	}
 }
 
+// 굵은 글씨와 인용으로 적은 줄도 읽고, 옮긴 줄은 표시로 시작한다.
+func TestDocMismatches_BoldAndQuote(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"**문서 불일치:** 표시만 굵게":        "문서 불일치: 표시만 굵게",
+		"**문서 불일치**: 쌍점은 밖":         "문서 불일치: 쌍점은 밖",
+		"**문서 불일치: 줄 전체 굵게**":       "문서 불일치: 줄 전체 굵게",
+		"__문서 불일치:__ 밑줄 굵게":         "문서 불일치: 밑줄 굵게",
+		"**문서 불일치:** `src/**`가 없음":  "문서 불일치: `src/**`가 없음",
+		"- **문서 불일치:** 목록의 굵은 글씨":   "문서 불일치: 목록의 굵은 글씨",
+		"> 문서 불일치: 인용":              "문서 불일치: 인용",
+		">> 문서 불일치: 겹 인용":           "문서 불일치: 겹 인용",
+		"  > - **문서 불일치:** 인용 속 목록": "문서 불일치: 인용 속 목록",
+		"**문서 불일치:**":               "",
+		"> **문서 불일치:**":             "",
+		"**문서 불일치** 쌍점 없음":          "",
+		"> 앞말 문서 불일치: 문장 가운데":       "",
+		"**참고** 문서 불일치: 문장 가운데":     "",
+	} {
+		var wantAll []string
+		if want != "" {
+			wantAll = []string{want}
+		}
+		if got := DocMismatches(in); !slices.Equal(got, wantAll) {
+			t.Errorf("DocMismatches(%q) = %q, 기대 %q", in, got, wantAll)
+		}
+	}
+}
+
+// 오류로 끝난 시도의 답도 마지막 답이다. 그 줄을 저널과 실행 기록에 남기고 앞 시도의 줄은 실행 기록에 남기지 않는다.
+func TestRun_KeepsMismatchOfFailedAnswer(t *testing.T) {
+	t.Parallel()
+	const earlier = "문서 불일치: 첫 시도의 줄"
+	for name, c := range map[string]struct {
+		last  string
+		notes []string
+	}{
+		"오류 답에 줄이 있음": {"중간까지 했습니다.\n" + mismatchLine, []string{"문서 불일치 보고:\n  " + mismatchLine}},
+		"오류 답에 줄이 없음": {"중간까지 했습니다.", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, f := setup(t, ready("T-1"))
+			db := costJournal(t, &d)
+			ok := replying(f, []string{"no\n", "ok\n"}, []string{earlier, c.last})
+			d.Agent = core.AgentFunc(func(ctx context.Context, dir, prompt string) (string, error) {
+				second := len(f.prompts) == 1
+				out, err := ok.Run(ctx, dir, prompt)
+				if second {
+					return out, errors.New("에이전트 명령이 코드 1로 끝났습니다")
+				}
+				return out, err
+			})
+
+			res, err := Run(context.Background(), d, "T-1")
+			if err == nil || res.Outcome != core.OutcomeFailed {
+				t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+			}
+			// 첫 메모는 멈춘 사유다
+			if len(f.records) != 1 || !slices.Equal(f.records[0].Notes[1:], c.notes) {
+				t.Errorf("실행 기록 = %+v, 기대 불일치 메모 %q", f.records, c.notes)
+			}
+			var detail string
+			if err := db.QueryRow(`SELECT detail FROM steps WHERE name = 'agent' AND attempt = 2 AND ok = 0`).Scan(&detail); err != nil {
+				t.Fatal(err)
+			}
+			want := "에이전트 명령이 코드 1로 끝났습니다"
+			if c.notes != nil {
+				want += "\n" + mismatchLine
+			}
+			if detail != want {
+				t.Errorf("오류 시도의 agent 단계 = %q, 기대 %q", detail, want)
+			}
+		})
+	}
+}
+
 func TestRun_RedactsAndClipsMismatch(t *testing.T) {
 	t.Parallel()
 	d, f := setup(t, ready("T-1"))
