@@ -1353,7 +1353,7 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 			if ok, failed, output, err := ws.RunSetup(ctx); err != nil {
 				return results, err
 			} else if !ok {
-				return results, fmt.Errorf("준비 명령 `%s` 실패: %s", failed, tail(output, outputTail))
+				return results, fmt.Errorf("준비 명령 `%s` 실패: %s", d.redact(failed), d.tail(output, outputTail))
 			}
 			ready = true
 		}

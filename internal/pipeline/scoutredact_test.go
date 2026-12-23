@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -65,4 +66,21 @@ func TestScout_RedactsSecretsInWarnings(t *testing.T) {
 	if got := strings.Join(res.Warnings, "|"); !res.Passed || got != "경고 token=***|경고 key=***" {
 		t.Errorf("결과 = %+v", res)
 	}
+}
+
+// 준비 명령이 실패한 오류는 표준 오류로 나간다. 명령과 출력을 모두 가리고, 출력은 자르는 자리가 값의 중간이어도 뒷부분이 남지 않는다.
+func TestScout_RedactsSecretsInSetupError(t *testing.T) {
+	t.Parallel()
+	d, _ := baselineSetup(t, "setup:\n  - \"cat msg; : cmd="+fakeSecret+"; exit 1\"\n"+failingCheck, map[string]string{"msg": cutOutput(outputTail)})
+	d.Secrets = map[string]string{"GITHUB_TOKEN": fakeSecret}
+
+	_, err := Scout(context.Background(), d)
+	if err == nil {
+		t.Fatal("준비 명령 실패가 오류가 아님")
+	}
+	want := "준비 명령 `cat msg; : cmd=***; exit 1` 실패: ***" + strings.Repeat("x", outputTail-cutLeft)
+	if got := err.Error(); got != want {
+		t.Errorf("오류 = %q", got)
+	}
+	checkNoPart(t, "오류", err.Error())
 }
