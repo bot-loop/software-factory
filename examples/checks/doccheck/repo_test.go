@@ -21,7 +21,8 @@ func readRepo(t *testing.T, name string) []byte {
 	return raw
 }
 
-// .factory.yaml의 verify는 CI check 작업의 검사를 빠짐없이 돌린다.
+// .factory.yaml의 verify는 CI check 작업의 검사를 은퇴 검색만 빼고 빠짐없이 돌린다.
+// 은퇴 검색은 git 저장소가 있어야 도는데 factory의 검증 폴더에는 .git이 없다. verify에 넣으면 아래 개수 비교가 실패한다.
 func TestVerify_CoversCICheckJob(t *testing.T) {
 	var ci struct {
 		Jobs map[string]struct {
@@ -47,6 +48,9 @@ func TestVerify_CoversCICheckJob(t *testing.T) {
 		case "":
 		default:
 			t.Errorf("모르는 CI 단계 %q. 검사면 verify와 이 테스트에 더한다", s.Uses)
+			continue
+		}
+		if want == "go run ./checks/retired scan" {
 			continue
 		}
 		// verify의 gofmt는 PATH가 아니라 go가 고른 도구 모음의 것을 쓴다(.factory.yaml 주석)
