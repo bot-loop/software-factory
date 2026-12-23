@@ -402,6 +402,39 @@ fn collect_runs_does_not_follow_links() {
         assert_eq!(fs::read_dir(root.join("raw")).unwrap().count(), 0);
     }
 
+    // 저장소와 실행 기록 폴더를 서로 다른 별칭으로 적어도, `..`를 섞어도 같다
+    let real = temp.0.join("runs");
+    let alias = temp.0.join("alias");
+    symlink(&real, &alias).unwrap();
+    for (root, runs) in [
+        (&alias, real.join("norms/runs")),
+        (&real, alias.join("norms/runs")),
+        (&real, real.join("norms/../norms/runs")),
+        (&real, real.join("../alias/norms/runs")),
+    ] {
+        let argv = full_args(
+            root,
+            &[
+                "--collect-runs".to_string(),
+                runs.to_str().unwrap().to_string(),
+            ],
+        );
+        let mut read = || Ok(Vec::new());
+        let (_, err, code) = cli(
+            &argv,
+            &mut Disk,
+            &mut Env {
+                today,
+                stdin: &mut read,
+            },
+        );
+        assert!(
+            code == 1 && err.contains("저장소 밖"),
+            "{runs:?}: {code} {err}"
+        );
+        assert_eq!(fs::read_dir(real.join("raw")).unwrap().count(), 0);
+    }
+
     // raw가 링크면 들여오기도 등록도 바깥 폴더에 쓰지 않는다
     let root = temp.0.join("raw-link");
     plant(

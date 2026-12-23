@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::{absolute, Component, Path};
+use std::path::{absolute, Component, Path, PathBuf};
 
 use crate::store::{Entry, Kind, Store};
 
@@ -30,20 +30,27 @@ impl Store for Disk {
     fn is_link(&self, path: &Path) -> bool {
         path.is_symlink()
     }
+    /// 글자로 견주면 별칭 경로(`/tmp`와 `/private/tmp`)로 적은 저장소를 놓친다. 한 단계씩 실제 위치를 따라가서,
+    /// 저장소 안에 있다가 `..`가 아닌 이름으로 밖에 나가면 링크를 탄 것으로 본다.
     fn escapes(&self, root: &Path, path: &Path) -> bool {
-        let (Ok(from), Ok(to)) = (absolute(root), absolute(path)) else {
+        let (Ok(root), Ok(path)) = (fs::canonicalize(root), absolute(path)) else {
             return true;
         };
-        match to.strip_prefix(&from) {
-            // `..`로 적은 경로는 부른 사람이 밖을 가리킨 것이다
-            Ok(rest) if !rest.components().any(|c| c == Component::ParentDir) => {}
-            _ => return false,
+        let mut at = PathBuf::new();
+        let mut inside = false;
+        for part in path.components() {
+            at.push(part);
+            let Ok(real) = fs::canonicalize(&at) else {
+                // 없는 폴더는 읽을 것도 쓸 곳도 없다. 끊긴 링크만 막는다
+                return inside && at.is_symlink();
+            };
+            let now = real.starts_with(&root);
+            if inside && !now && part != Component::ParentDir {
+                return true;
+            }
+            inside = now;
         }
-        match (fs::canonicalize(root), fs::canonicalize(path)) {
-            (Ok(root), Ok(path)) => !path.starts_with(root),
-            // 없는 폴더는 읽을 것도 쓸 곳도 없다. 끊긴 링크만 막는다
-            _ => path.is_symlink(),
-        }
+        false
     }
     fn size(&self, path: &Path) -> Result<u64, String> {
         Ok(at(path, fs::metadata(path))?.len())
