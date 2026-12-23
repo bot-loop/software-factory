@@ -1,0 +1,32 @@
+[package]
+name = "wiki"
+version = "0.1.0"
+description = "llm-wiki 저장소의 구조 점검. 읽기와 원본 등록만 한다. llm-wiki tools/lint.py의 Rust 이전"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "wiki"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wiki"
+path = "src/main.rs"
+
+[dependencies]
+# 파이썬 unicodedata.normalize("NFC")
+unicode-normalization = "0.1"
+# 파이썬 str.isprintable과 repr이 쓰는 글자 범주
+unicode-general-category = "1"
+sha2 = "0.10"
+regex = "1"
+# 오늘 날짜(이 기계의 시간대)
+jiff = "0.2"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
