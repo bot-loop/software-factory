@@ -367,6 +367,7 @@ func changesJSON(t *testing.T, issues ...string) string {
 func TestRun_ObservedIssueIsCleanedInBody(t *testing.T) {
 	t.Parallel()
 	const urlSecret = "pw12345@db#7" // 언급과 참조를 끊은 뒤에는 글자 그대로 찾을 수 없는 값
+	const crlfSecret = "a\r\nb-crlf" // 숨은 글을 지우면 CR이 빠지는 값
 	cases := []struct{ issue, gone, want string }{
 		{"보안: @user 확인", "@user", "- 보안: @ user 확인"},
 		{"보안: Closes #1", "Closes #1", "- 보안: Closes # 1"},
@@ -377,6 +378,7 @@ func TestRun_ObservedIssueIsCleanedInBody(t *testing.T) {
 		{"보안: high-1 등급", "high- 1", "- 보안: high-1 등급"},
 		{"보안: 토큰 " + fakeSecret + " 노출", fakeSecret, "- 보안: 토큰 *** 노출"},
 		{"보안: 주소 " + urlSecret + " 노출", "pw12345", "- 보안: 주소 *** 노출"},
+		{"보안: 키 " + crlfSecret + " 노출", "b-crlf", "- 보안: 키 *** 노출"},
 		{"보안: 가른 언급 @\u200bhidden <!-- 숨김 -->끝", "\u200b", "- 보안: 가른 언급 @ hidden 끝"},
 		{"보안: 가른 값 " + fakeSecret[:5] + "\u200b" + fakeSecret[5:], fakeSecret[5:], "- 보안: 가른 값 ***"},
 		{"보안: 첫 줄\n```\n# 제목", "\n# 제목", "- 보안: 첫 줄 ``` # 제목"},
@@ -385,7 +387,7 @@ func TestRun_ObservedIssueIsCleanedInBody(t *testing.T) {
 	for _, c := range cases {
 		issues, want = append(issues, c.issue), append(want, c.want)
 	}
-	body := observedRun(t, map[string]string{"GITHUB_TOKEN": fakeSecret, "DB_URL": urlSecret}, nil, changesJSON(t, issues...))
+	body := observedRun(t, map[string]string{"GITHUB_TOKEN": fakeSecret, "DB_URL": urlSecret, "KEY": crlfSecret}, nil, changesJSON(t, issues...))
 	for _, c := range cases {
 		if strings.Contains(body, c.gone) {
 			t.Errorf("지적 %q: 본문에 %q가 남음", c.issue, c.gone)

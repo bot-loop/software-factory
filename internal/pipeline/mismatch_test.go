@@ -239,6 +239,23 @@ func TestRun_RedactsAndClipsMismatch(t *testing.T) {
 	}
 }
 
+// 줄바꿈이나 제어 문자가 든 비밀값, 숨은 글이 갈라놓은 비밀값도 문서 불일치 줄에 조각으로 남지 않는다.
+func TestDocMismatch_RedactsMultilineAndSplitSecret(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ secret, text string }{
+		"CRLF 값":    {"first-1\r\nb-crlf", "first-1\r\nb-crlf"},
+		"LF 값":      {"first-1\nb-crlf", "first-1\nb-crlf"},
+		"CRLF를 LF로": {"first-1\r\nb-crlf", "first-1\nb-crlf"},
+		"CR 값":      {"first-1\rb-crlf", "first-1\rb-crlf"},
+		"숨은 글로 가름":  {"first-1b-crlf", "first-1\u200bb-crlf"},
+	} {
+		d := Deps{Secrets: map[string]string{"KEY": c.secret}}
+		if got := d.docMismatch("문서 불일치: 키 " + c.text + " 노출"); got != "문서 불일치: 키 *** 노출" {
+			t.Errorf("%s: 줄 = %q", name, got)
+		}
+	}
+}
+
 // 올린 뒤 멈춘 실행을 이어 가도 실행 기록에 줄이 남는다.
 func TestResume_RecordsMismatch(t *testing.T) {
 	t.Parallel()

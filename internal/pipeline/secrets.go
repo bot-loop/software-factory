@@ -33,12 +33,15 @@ func leakedSecrets(diff string, secrets map[string]string) []string {
 func (d Deps) redact(s string) string { return Redact(d.Secrets, s) }
 
 // Redact는 s에 든 비밀값(이름 → 값)을 ***로 바꾼다. 한 값이 다른 값을 품을 수 있어 긴 값부터 바꾼다.
+// Sanitize를 거친 글에는 비밀값도 CR 같은 제어 문자가 빠진 꼴로 남으므로 같은 정리를 한 값도 함께 찾는다.
 // 빈 값은 건너뛴다. 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다.
 func Redact(secrets map[string]string, s string) string {
-	values := make([]string, 0, len(secrets))
-	for _, v := range secrets {
-		if v != "" {
-			values = append(values, v)
+	values := make([]string, 0, 2*len(secrets))
+	for _, secret := range secrets {
+		for _, v := range []string{secret, Sanitize(secret)} {
+			if v != "" {
+				values = append(values, v)
+			}
 		}
 	}
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
