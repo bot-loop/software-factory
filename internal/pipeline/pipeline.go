@@ -121,6 +121,9 @@ func tail(s string, n int) string {
 	return "…" + s[cut:]
 }
 
+// tail은 비밀값을 가린 뒤 끝 n바이트를 낸다. 먼저 자르면 자르는 자리에 걸린 비밀값의 남은 조각을 찾을 수 없다.
+func (d Deps) tail(s string, n int) string { return tail(d.redact(s), n) }
+
 const (
 	headSkipped  = "작업하지 않음"
 	headWaiting  = "대기"
@@ -359,7 +362,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		d.step(run, 0, journal.StepSetup, started, ok, failed)
 	}
 	if !ok {
-		detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, tail(output, outputTail))
+		detail := fmt.Sprintf("준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, d.tail(output, outputTail))
 		return halted(0, core.OutcomeEscalated, core.CauseSetup, headEscalate, detail), nil
 	}
 	prepared = ws
@@ -380,7 +383,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			d.step(run, 0, journal.StepVerifyRerun, started, ok, failed)
 		}
 		if !ok {
-			detail := fmt.Sprintf("base에서 검증 명령 `%s`이 이미 실패해 에이전트를 부르지 않았습니다.\n```\n%s\n```", failed, tail(output, outputTail))
+			detail := fmt.Sprintf("base에서 검증 명령 `%s`이 이미 실패해 에이전트를 부르지 않았습니다.\n```\n%s\n```", failed, d.tail(output, outputTail))
 			return halted(0, core.OutcomeEscalated, core.CauseBaseBroken, headEscalate, detail), nil
 		}
 	}
@@ -510,7 +513,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		} else if r.Ran {
 			d.step(run, attempt, journal.StepSetup, started, r.OK, r.Failed)
 			if !r.OK {
-				out := tail(r.Output, outputTail)
+				out := d.tail(r.Output, outputTail)
 				exhausted = core.CauseRefreshExhausted
 				reason = fmt.Sprintf("의존성 선언을 바꾼 뒤 준비 명령 `%s`이 실패했습니다.\n```\n%s\n```", r.Failed, out)
 				feedback = feedbackSetup(r.Failed, out)
@@ -546,7 +549,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			}
 		}
 		if !ok {
-			out := tail(output, outputTail)
+			out := d.tail(output, outputTail)
 			exhausted = core.CauseVerifyExhausted
 			reason = fmt.Sprintf("검증 명령 `%s`이 실패했습니다.\n```\n%s\n```", failed, out)
 			feedback = feedbackVerify(failed, out)
@@ -597,7 +600,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			if d.ReviewCriteria {
 				criteria = Criteria(task.Body)
 			}
-			verifyTail := tail(output, outputTail)
+			verifyTail := d.tail(output, outputTail)
 			observing := d.Now().Before(d.SecondObserveUntil)
 			passes := []reviewPass{{journal.StepReview, d.Reviewer, ReviewPrompt(task, diff, verifyTail, testNote, criteria), criteria}}
 			if d.SecondReviewer != nil {
@@ -1495,6 +1498,7 @@ func (d Deps) stop(ctx context.Context, task core.Task, run int64, attempts int,
 
 // notifyOnce는 폴링할 때마다 되풀이될 수 있는 사유를 일감마다 한 번만 알린다.
 func (d Deps) notifyOnce(ctx context.Context, task core.Task, reason string) {
+	reason = d.redact(reason) // 알린 사유는 파일에 남고, 알림은 끝부분만 잘라 보낸다
 	first, err := d.Reported.FirstTime(task.ID, reason)
 	if err != nil {
 		d.Logf("%s 알림 기록 실패: %v", task.ID, err)
