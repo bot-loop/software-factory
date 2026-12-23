@@ -43,6 +43,7 @@ var replayCaseKeys = []string{"repo", "base_sha", "expect", "split", "holdout", 
 
 // replayLoadCases는 dir 아래 모든 사례의 case.yaml을 읽고 검사한다. task.md와 holdout/은 열지 않는다.
 // 모르는 키는 out에 알리고 계속한다. test 사례의 알림과 오류에는 폴더 이름을 넣지 않는다.
+// case.yaml을 읽거나 해석하지 못하면 test인지 알 수 없으므로 어느 사례든 폴더 이름과 원문을 뺀다.
 func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -56,14 +57,14 @@ func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 		c := replayCase{Name: e.Name(), Dir: filepath.Join(dir, e.Name())}
 		raw, err := os.ReadFile(filepath.Join(c.Dir, "case.yaml"))
 		if err != nil {
-			return nil, err
+			return nil, replayReadError(err)
 		}
 		if err := yaml.Unmarshal(raw, &c); err != nil {
-			return nil, fmt.Errorf("%s: case.yaml: %w", c.Name, err)
+			return nil, replayParseError(err)
 		}
 		keys := map[string]any{}
 		if err := yaml.Unmarshal(raw, &keys); err != nil {
-			return nil, fmt.Errorf("%s: case.yaml: %w", c.Name, err)
+			return nil, replayParseError(err)
 		}
 		who := c.Name
 		if c.Split == splitTest {
@@ -107,6 +108,35 @@ func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 		return nil, fmt.Errorf("%s 아래에 사례 폴더가 없습니다", dir)
 	}
 	return cases, nil
+}
+
+// replayReadError는 case.yaml을 읽지 못한 오류에서 폴더 이름이 든 경로를 뺀다.
+func replayReadError(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		err = pathErr.Err
+	}
+	return fmt.Errorf("사례 하나의 case.yaml을 읽지 못했습니다: %w", err)
+}
+
+var replayYAMLLine = regexp.MustCompile(`^(?:yaml: )?line (\d+): `)
+
+// replayParseError는 yaml 오류에서 줄 번호만 남긴다. yaml 오류 문구에는 case.yaml의 값과 키가 들어 있다.
+func replayParseError(err error) error {
+	messages := []string{err.Error()}
+	if typeErr, ok := errors.AsType[*yaml.TypeError](err); ok {
+		messages = typeErr.Errors
+	}
+	var lines []string
+	for _, m := range messages {
+		if at := replayYAMLLine.FindStringSubmatch(m); at != nil {
+			lines = append(lines, at[1])
+		}
+	}
+	where := ""
+	if len(lines) > 0 {
+		where = " (줄 " + strings.Join(slices.Compact(lines), ", ") + ")"
+	}
+	return fmt.Errorf("사례 하나의 case.yaml을 해석하지 못했습니다%s", where)
 }
 
 // replayDropDrafts는 초안 사례를 뺀다. split 묶음의 초안은 out에 알린다. test 사례의 알림에는 폴더 이름을 넣지 않는다.

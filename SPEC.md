@@ -382,6 +382,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `source`: 사례를 꺼낸 PR의 주소. `draft`가 아니고 `source`가 있고 `expect`가 `published`인데 `holdout`이 비면 형식 오류임. 이미 팩토리의 검증을 통과했던 일감이라 holdout이 없으면 같은 잘못을 다시 해도 성공으로 세지기 때문임.
 - `expect`나 `split`에 다른 값이 있거나, `halted`인데 `holdout`이 있거나, `repo`나 `base_sha`가 비면 어느 사례도 돌리지 않고 1로 끝남.
 - 모르는 키는 `알림:` 줄로 이름을 보이고 계속함. `test` 사례의 알림과 오류에는 폴더 이름을 넣지 않음.
+- `case.yaml`을 읽거나 해석하지 못하면 `test`인지 알 수 없으므로 어느 사례든 오류에 폴더 이름과 원문을 넣지 않음. 해석 오류는 알 수 있으면 줄 번호만 보임.
 - `task.md`는 로컬 md 일감과 같은 모양이고 `status` 줄이 있어야 함. 첫 `status:` 줄만 `status: ready`로 바꿈.
 - `holdout/`의 파일은 holdout 명령을 돌리기 전에 올라간 커밋 위에 얹음.
 - 사례는 에이전트가 읽을 수 있는 곳(대상 레포, `memory.dir`)에 두지 않음. `-split test`만 이것을 검사함.
