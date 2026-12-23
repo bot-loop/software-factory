@@ -687,8 +687,9 @@ const mismatchNote = "에이전트가 마지막 답에 적은 문서 불일치�
 
 // docMismatch는 답의 문서 불일치 줄을 줄바꿈으로 이은 것이다. 없으면 빈 값이다.
 // 검토 요청 본문, 저널, 실행 기록에 같은 글이 남도록 비밀값을 가리고 noteMaxRunes에서 자른 뒤에 나눠 쓴다.
+// 여러 줄인 비밀값은 줄로 나누면 첫 줄만 남아 찾을 수 없어 나누기 전에 가리고, 숨은 글이 갈라놓은 비밀값은 DocMismatches가 숨은 글을 지운 뒤에 가린다.
 func (d Deps) docMismatch(answer string) string {
-	return clipNote(d.redact(strings.Join(DocMismatches(answer), "\n")))
+	return clipNote(d.redact(strings.Join(DocMismatches(d.redact(answer)), "\n")))
 }
 
 // observedNote는 관찰 기간에 막지 않은 두 번째 리뷰의 보안 지적을 검토 요청 본문에 붙일 때 앞에 둔다. %s는 관찰이 끝나는 날이다.

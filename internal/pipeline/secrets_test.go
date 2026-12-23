@@ -89,3 +89,23 @@ func TestRedact_EmptyValueAndNilMap(t *testing.T) {
 		t.Errorf("가린 글 = %q", got)
 	}
 }
+
+// Sanitize를 거친 글에는 비밀값의 제어·서식 문자도 빠져 있다. 원래 값과 정리한 값을 모두 가린다.
+func TestRedact_SanitizedForm(t *testing.T) {
+	t.Parallel()
+	for name, secret := range map[string]string{
+		"CRLF":    "a\r\nb-crlf",
+		"CR":      "a\rb-crlf",
+		"제어 문자":   "a\x00b-crlf",
+		"폭 없는 문자": "a\u200bb-crlf",
+	} {
+		for _, text := range []string{secret, Sanitize(secret)} {
+			if got := Redact(map[string]string{"KEY": secret}, "x "+text+" y"); got != "x *** y" {
+				t.Errorf("%s: %q를 가린 글 = %q", name, text, got)
+			}
+		}
+	}
+	if got := Redact(map[string]string{"KEY": "\u200b\u200b\u200b"}, "ab"); got != "ab" {
+		t.Errorf("정리하면 비는 값 = %q", got)
+	}
+}
