@@ -427,11 +427,13 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		}
 		raw, err := d.Agent.Run(ctx, ws.Tree, prompt)
 		answer := agent.Parse(raw)
+		// 오류로 끝난 답도 마지막 답이다. 실패를 알리기 전에 적은 불일치 줄을 남긴다.
+		mismatch = d.docMismatch(answer.Text)
 		if err != nil {
-			d.agentStep(run, attempt, journal.StepAgent, started, false, err.Error(), prompt, answer)
+			detail := strings.TrimSpace(err.Error() + "\n" + mismatch)
+			d.agentStep(run, attempt, journal.StepAgent, started, false, detail, prompt, answer)
 			return work{attempts: attempt, cause: core.CauseAgentError}, fmt.Errorf("구현 에이전트: %w", err)
 		}
-		mismatch = d.docMismatch(answer.Text)
 		d.agentStep(run, attempt, journal.StepAgent, started, true, mismatch, prompt, answer)
 		if reason, blocked := BlockedReason(answer.Text); blocked {
 			return halted(attempt, core.OutcomeBlocked, core.CauseBlocked, headBlocked, "에이전트가 요구사항을 충족할 수 없다고 알렸습니다: "+reason), nil

@@ -184,21 +184,44 @@ func Deletes(answer string) []string {
 // MismatchMarker는 에이전트가 문서와 코드가 다른 것을 알릴 때 쓰는 표시다. 대상 레포의 지시 파일이 이 줄을 요구한다.
 const MismatchMarker = "문서 불일치:"
 
-// DocMismatches는 에이전트 답에서 MismatchMarker로 시작하는 줄을 모두 읽는다. 앞의 공백과 목록 기호는 뺀다.
+var quotePrefix = regexp.MustCompile(`^\s*(?:>\s*)+`)
+
+// DocMismatches는 에이전트 답에서 MismatchMarker로 시작하는 줄을 모두 읽는다. 앞의 공백, 인용 표시, 목록 기호는 빼고
+// 표시를 감싼 굵은 글씨 기호도 뺀다. 돌려주는 줄은 모두 MismatchMarker로 시작한다.
 // 보이지 않는 글은 지우고(Sanitize), 표시 뒤가 빈 줄은 뺀다.
 func DocMismatches(answer string) []string {
 	var out []string
 	for _, line := range strings.Split(answer, "\n") {
-		line = Sanitize(line)
+		line = quotePrefix.ReplaceAllString(Sanitize(line), "")
 		if m := listItem.FindStringSubmatch(line); m != nil {
 			line = m[1]
 		}
-		line = strings.TrimSpace(line)
+		line = unboldMarker(strings.TrimSpace(line))
 		if rest, ok := strings.CutPrefix(line, MismatchMarker); ok && strings.TrimSpace(rest) != "" {
 			out = append(out, line)
 		}
 	}
 	return out
+}
+
+// unboldMarker는 굵은 글씨로 시작하는 불일치 줄에서 그 기호 한 쌍을 뺀다. `**표시:** 글`, `**표시**: 글`, `**표시: 글**`을 읽는다.
+// 그 밖의 줄은 그대로 돌려준다.
+func unboldMarker(line string) string {
+	name := strings.TrimSuffix(MismatchMarker, ":")
+	for _, bold := range []string{"**", "__"} {
+		inner, ok := strings.CutPrefix(line, bold)
+		if !ok {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(inner, name+bold+":"); ok {
+			return MismatchMarker + rest
+		}
+		if rest, ok := strings.CutPrefix(inner, MismatchMarker); ok {
+			// 닫는 기호는 표시 바로 뒤나 줄 끝처럼 처음 나오는 자리에 있다. 뒤의 글에 든 `**`(경로 패턴)는 남긴다.
+			return MismatchMarker + strings.Replace(rest, bold, "", 1)
+		}
+	}
+	return line
 }
 
 // ImplementPrompt는 구현 지시다. memo는 기억에서 고른 문맥, human은 사람이 검토 요청에 남긴 지적(재작업일 때),
