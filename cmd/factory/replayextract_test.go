@@ -311,6 +311,20 @@ func TestReplayExtract_ReportsFailureAndContinues(t *testing.T) {
 	}
 }
 
+// PR 번호로 초안 폴더 이름을 지으므로 1보다 작은 번호는 쓰지 않는다.
+func TestReplayExtract_RejectsZeroPRNumber(t *testing.T) {
+	f := newExtractFixture(t, "https://github.com/o/r.git")
+	f.publish("T-1", "abc", fakePR{number: 0, state: "closed"})
+	f.task("T-1", "title: 일감\n", "본문\n")
+	out, err := f.extract()
+	if err == nil || !strings.Contains(out, "PR 번호 0가 올바르지") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if got := f.drafts(); len(got) != 0 {
+		t.Errorf("초안 = %v", got)
+	}
+}
+
 func TestReplayExtract_RejectsBeforeReading(t *testing.T) {
 	f := newExtractFixture(t, "https://github.com/o/r.git")
 	// memory.dir은 아직 없어도 그 안에는 쓰지 않는다.

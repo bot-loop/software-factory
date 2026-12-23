@@ -475,11 +475,12 @@ func TestReplayRun_TestSplitNeedsFinishedDev(t *testing.T) {
 	if f.agentCalls() != 1 {
 		t.Fatalf("에이전트 %d번", f.agentCalls())
 	}
+	// dev 칸이 다 차고 test 칸이 남은 상태라 -only를 거절하지 않으면 사례가 돈다.
+	if _, err := f.run("-split", "test", "-n", "1", "-only", "b"); err == nil || !strings.Contains(err.Error(), "-only는 -split test") || f.agentCalls() != 1 {
+		t.Errorf("-only를 -split test와 함께: 에이전트 %d번, %v", f.agentCalls(), err)
+	}
 	if out, err := f.run("-split", "test", "-n", "1"); err != nil || f.agentCalls() != 2 {
 		t.Errorf("dev를 다 잰 뒤: %v\n%s", err, out)
-	}
-	if _, err := f.run("-split", "test", "-only", "b"); err == nil {
-		t.Error("-only를 -split test와 함께 받았습니다")
 	}
 }
 
