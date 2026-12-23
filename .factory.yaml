@@ -1,4 +1,7 @@
-# 이 레포 자신을 factory의 대상으로 삼을 때의 설정. verify는 CI(.github/workflows)와 같은 네 가지를 본다.
+# 이 레포 자신을 factory의 대상으로 삼을 때의 설정. verify는 CI(.github/workflows/ci.yml)의 check 작업 다섯 가지 가운데 네 가지를 본다.
+# 은퇴한 모델·API 검색(go run ./checks/retired scan)은 넣지 않는다. git ls-files로 파일을 찾는데 factory의 검증 폴더에는 .git이 없어
+# 넣으면 모든 일감의 검증이 실패한다. 그 검사는 검토 요청의 CI가 본다.
+# CI의 rust 작업(fmt, clippy, test)은 넣지 않는다. 에이전트 이미지(images/agent)에 Rust 도구가 없다. 그 검사는 검토 요청의 CI가 본다.
 # CI의 gofmt는 setup-go가 go.mod의 판을 PATH에 넣은 것이라 아래 줄과 같은 판이다.
 # gofmt는 go가 go.mod를 보고 고른 도구 모음의 것을 쓴다. PATH의 gofmt는 go와 달리 판을 바꾸지 않아 옛 판이면 손대지 않은 파일도 걸린다.
 # 걸린 파일 이름은 표준 오류로 내보내 에이전트가 검증 출력에서 보게 한다.
