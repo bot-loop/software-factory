@@ -1,0 +1,146 @@
+//! 점검이 보는 저장소. 판정 코드는 이 트레이트만 알고, 실제 파일은 `fsio`가 연다.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// 폴더 안의 항목 하나.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub name: String,
+    pub kind: Kind,
+}
+
+/// 항목의 종류. 링크는 가리키는 쪽으로 본다(`is_file`). 폴더는 링크가 아닌 진짜 폴더만 `Dir`이다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    File,
+    Dir,
+    Other,
+}
+
+/// 읽기와 쓰기 입구.
+pub trait Store {
+    fn read(&self, path: &Path) -> Result<Vec<u8>, String>;
+    fn is_file(&self, path: &Path) -> bool;
+    fn is_dir(&self, path: &Path) -> bool;
+    fn exists(&self, path: &Path) -> bool;
+    fn size(&self, path: &Path) -> Result<u64, String>;
+    /// 폴더 바로 아래의 항목. 폴더가 없으면 빈 목록이다. 순서는 정해지지 않았다.
+    fn list(&self, dir: &Path) -> Vec<Entry>;
+    /// 파일을 새로 쓴다(있으면 덮어쓴다). 위 폴더가 없으면 오류다.
+    fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
+    /// 파일 뒤에 덧붙인다. 없으면 만든다.
+    fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
+}
+
+/// 시험용 메모리 저장소. 경로는 `/`로 이은 글이다.
+#[derive(Debug, Default, Clone)]
+pub struct MemStore {
+    files: BTreeMap<String, Vec<u8>>,
+    dirs: std::collections::BTreeSet<String>,
+}
+
+fn key(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    s.trim_end_matches('/').to_string()
+}
+
+impl MemStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 파일을 두고 위 폴더들을 만든다.
+    pub fn put(&mut self, path: &str, data: &str) {
+        self.put_bytes(path, data.as_bytes());
+    }
+
+    pub fn put_bytes(&mut self, path: &str, data: &[u8]) {
+        let mut cur = String::new();
+        let parts: Vec<&str> = path.split('/').collect();
+        for p in &parts[..parts.len() - 1] {
+            if !cur.is_empty() {
+                cur.push('/');
+            }
+            cur.push_str(p);
+            self.dirs.insert(cur.clone());
+        }
+        self.files.insert(path.to_string(), data.to_vec());
+    }
+
+    pub fn text(&self, path: &str) -> Option<String> {
+        self.files
+            .get(path)
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+    }
+}
+
+impl Store for MemStore {
+    fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
+        let k = key(path);
+        self.files
+            .get(&k)
+            .cloned()
+            .ok_or_else(|| format!("{k}: 파일이 없습니다"))
+    }
+    fn is_file(&self, path: &Path) -> bool {
+        self.files.contains_key(&key(path))
+    }
+    fn is_dir(&self, path: &Path) -> bool {
+        self.dirs.contains(&key(path))
+    }
+    fn exists(&self, path: &Path) -> bool {
+        self.is_file(path) || self.is_dir(path)
+    }
+    fn size(&self, path: &Path) -> Result<u64, String> {
+        Ok(self.read(path)?.len() as u64)
+    }
+    fn list(&self, dir: &Path) -> Vec<Entry> {
+        let prefix = {
+            let k = key(dir);
+            if k.is_empty() {
+                String::new()
+            } else {
+                format!("{k}/")
+            }
+        };
+        let mut found: BTreeMap<String, Kind> = BTreeMap::new();
+        for f in self.files.keys() {
+            if let Some(rest) = f.strip_prefix(&prefix) {
+                match rest.split_once('/') {
+                    Some((d, _)) => {
+                        found.insert(d.to_string(), Kind::Dir);
+                    }
+                    None => {
+                        found.insert(rest.to_string(), Kind::File);
+                    }
+                }
+            }
+        }
+        for d in &self.dirs {
+            if let Some(rest) = d.strip_prefix(&prefix) {
+                let first = rest.split('/').next().unwrap_or(rest);
+                found.entry(first.to_string()).or_insert(Kind::Dir);
+            }
+        }
+        found
+            .into_iter()
+            .map(|(name, kind)| Entry { name, kind })
+            .collect()
+    }
+    fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        let k = key(path);
+        if let Some((parent, _)) = k.rsplit_once('/') {
+            if !self.dirs.contains(parent) {
+                return Err(format!("{k}: 위 폴더가 없습니다"));
+            }
+        }
+        self.files.insert(k, data.to_vec());
+        Ok(())
+    }
+    fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        let k = key(path);
+        self.files.entry(k).or_default().extend_from_slice(data);
+        Ok(())
+    }
+}

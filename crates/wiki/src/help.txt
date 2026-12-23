@@ -1,0 +1,46 @@
+usage: lint.py [-h] [--root ROOT] [--add-raw | --uncited | --stale-norms |
+               --collect-runs 폴더 | --repeated-findings |
+               --retire-candidates [파일] | --unused-norms 파일 | --conflicts |
+               --candidates | --compression | --similar | --orphans |
+               --cold [일] | --newer-sources | --superseded | --weak-norms |
+               --overdue | --norm-effect 파일 | --co-trigger] [--since-days 일]
+               [--max-bytes 바이트]
+
+위키 구조 검사
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --add-raw             목록에 없는 원본을 등록한다
+  --uncited             어느 페이지도 근거로 삼지 않은 원본이 있으면 적고 1로 끝난다
+  --stale-norms         근거 관찰 페이지가 승인 뒤에 고쳐진 규범이 있으면 적고 1로 끝난다
+  --collect-runs 폴더     software-factory의 실행 기록 폴더에서 새 기록을 원본으로 들여온다
+  --repeated-findings   실행 기록 원본에서 다른 실행 둘 이상에 나온 리뷰 지적 지문 중 어느 페이지도 다루지 않은 것이
+                        있으면 적고 1로 끝난다
+  --retire-candidates [파일]
+                        약한 근거, 승인 뒤에도 다시 나온 리뷰 지적 지문, (쓰인 규범 파일 이름 목록을 주면) 쓰이지
+                        않음을 묶어 폐기 후보 규범을 적고, 있으면 1로 끝난다
+  --unused-norms 파일     한 줄에 하나씩 적은 쓰인 규범 파일 이름(-는 표준 입력)에 없는 규범이 있으면 적고 1로
+                        끝난다
+  --since-days 일        --unused-norms와 --retire-candidates에서 승인한 지 이 날수가 안 된
+                        규범은 적지 않는다 (기본 90)
+  --conflicts           관찰 페이지의 「어긋나는 것」 항목을 적고, 그런 페이지를 근거로 둔 규범이 있으면 1로 끝난다
+  --candidates          관찰 페이지들의 비슷한 규범 후보를 묶어 적고, 서로 다른 원본에서 나온 묶음이 있으면 1로
+                        끝난다
+  --compression         근거 원본보다 큰 관찰 페이지가 있으면 적고 1로 끝난다. 끝에 위키 전체의 비율을 적는다
+  --similar             본문이나 제목이 거의 같은 페이지 쌍이 있으면 적고 1로 끝난다
+  --orphans             목차 말고 들어오는 링크가 없는 관찰 페이지가 있으면 적고 1로 끝난다
+  --cold [일]            updated가 이 날수(기본 180) 이상 지났고 목차 말고 가리키는 페이지도 근거로 삼은
+                        규범도 없는 관찰 페이지가 있으면 적고 1로 끝난다
+  --newer-sources       관찰 페이지보다 나중에 들어와 그 제목을 언급하는 원본이 있으면 적고 1로 끝난다
+  --superseded          대체된 페이지와 대신하는 페이지를 적고, 대체한 페이지를 본문에서 가리키지 않는 대신하는 페이지가
+                        있으면 1로 끝난다
+  --weak-norms          근거 원본이 모두 약한 방식으로 읽은 것(raw-reading.txt에 적은 초록만, 검색 발췌,
+                        2차)인 규범이 있으면 적고 1로 끝난다
+  --overdue             재확인 기한(review_after)이 지난 페이지가 있으면 적고 1로 끝난다
+  --norm-effect 파일      실행마다 문맥에 오른 페이지의 TSV(-는 표준 입력)로 규범이 들어간 실행과 빠진 실행의 결과를
+                        나란히 적는다. 읽지 못한 행이 있으면 1
+  --co-trigger          제목이 겹쳐 함께 지시에 들어가는 규범과 그 합이 --max-bytes를 넘는 묶음이 있으면 적고
+                        1로 끝난다
+  --max-bytes 바이트       --co-trigger의 문맥 예산. software-factory의
+                        memory.max_bytes (기본 8000)

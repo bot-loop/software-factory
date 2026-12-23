@@ -1,0 +1,64 @@
+//! 실제 파일로 된 저장소. 파일을 여는 곳은 여기뿐이다.
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+use crate::store::{Entry, Kind, Store};
+
+/// 이 컴퓨터의 파일 시스템.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Disk;
+
+fn at<T>(path: &Path, r: std::io::Result<T>) -> Result<T, String> {
+    r.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+impl Store for Disk {
+    fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
+        at(path, fs::read(path))
+    }
+    fn is_file(&self, path: &Path) -> bool {
+        path.is_file()
+    }
+    fn is_dir(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+    fn exists(&self, path: &Path) -> bool {
+        path.exists()
+    }
+    fn size(&self, path: &Path) -> Result<u64, String> {
+        Ok(at(path, fs::metadata(path))?.len())
+    }
+    /// 읽지 못하는 폴더는 파이썬 `glob`처럼 빈 폴더로 본다.
+    fn list(&self, dir: &Path) -> Vec<Entry> {
+        let Ok(items) = fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        items
+            .flatten()
+            .map(|item| {
+                let kind = match item.file_type() {
+                    Ok(t) if t.is_dir() => Kind::Dir,
+                    // 링크는 가리키는 쪽이 파일일 때만 파일이다
+                    _ if item.path().is_file() => Kind::File,
+                    _ => Kind::Other,
+                };
+                Entry {
+                    name: item.file_name().to_string_lossy().into_owned(),
+                    kind,
+                }
+            })
+            .collect()
+    }
+    fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        at(path, fs::write(path, data))
+    }
+    fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        let mut f = at(
+            path,
+            fs::OpenOptions::new().append(true).create(true).open(path),
+        )?;
+        at(path, f.write_all(data))
+    }
+}
