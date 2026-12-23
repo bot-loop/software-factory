@@ -665,9 +665,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			body += "\n\n" + fmt.Sprintf(flakyNote, flaky)
 		}
 		if mismatch != "" {
-			// 에이전트가 쓴 글이라 코드 블록에 넣어 이슈 닫기 낱말, 멘션, 링크로 읽히지 않게 한다.
+			// 에이전트가 쓴 글이라 코드 블록에 넣고 언급과 이슈 참조를 끊는다.
 			// 줄마다 MismatchMarker로 시작하므로 블록을 닫지 못한다.
-			body += "\n\n" + mismatchNote + "\n```\n" + mismatch + "\n```"
+			body += "\n\n" + mismatchNote + "\n```\n" + cutRefs(mismatch) + "\n```"
 		}
 		if len(observed) > 0 {
 			// 지적은 한 줄이고 `- `로 시작하므로 블록을 닫지 못한다.
@@ -689,7 +689,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 const mismatchNote = "에이전트가 마지막 답에 적은 문서 불일치입니다. 맞는지 확인해 주세요."
 
 // docMismatch는 답의 문서 불일치 줄을 줄바꿈으로 이은 것이다. 없으면 빈 값이다.
-// 검토 요청 본문, 저널, 실행 기록에 같은 글이 남도록 비밀값을 가리고 noteMaxRunes에서 자른 뒤에 나눠 쓴다.
+// 검토 요청 본문, 저널, 실행 기록에 같은 줄이 남도록 비밀값을 가리고 noteMaxRunes에서 자른 뒤에 나눠 쓴다. 본문에는 cutRefs로 끊어 넣는다.
 // 여러 줄인 비밀값은 줄로 나누면 첫 줄만 남아 찾을 수 없어 나누기 전에 가리고, 숨은 글이 갈라놓은 비밀값은 DocMismatches가 숨은 글을 지운 뒤에 가린다.
 func (d Deps) docMismatch(answer string) string {
 	return clipNote(d.redact(strings.Join(DocMismatches(d.redact(answer)), "\n")))
@@ -720,14 +720,16 @@ func (d Deps) holdSecurity(issues, keys []string) (held, rest []string) {
 // issueRef는 GitHub이 이슈나 PR 참조로 읽는 꼴이다: #1, owner/repo#1, GH-1, 이슈 주소.
 var issueRef = regexp.MustCompile(`(?i)(#|\bGH-|/(?:issues|pull)/)(\d)`)
 
-// bodyLine은 모델이 쓴 글을 검토 요청 본문에 넣을 한 줄로 만든다. 숨은 글을 지우고, 비밀값을 가리고, 언급과 이슈 참조를 빈칸으로 끊는다.
+// cutRefs는 언급과 이슈 참조를 빈칸으로 끊는다. 끊는 빈칸이 비밀값을 갈라놓을 수 있어 비밀값을 가린 글에만 쓴다.
 // 본문은 스쿼시 병합의 커밋 메시지가 될 수 있어서 코드 블록에 넣더라도 끊어 둔다. 커밋 메시지는 Markdown이 아니라 코드 블록이 막아 주지 못한다.
-// 숨은 글이 비밀값을 갈라놓을 수 있어 먼저 지우고, 끊는 빈칸이 비밀값을 갈라놓을 수 있어 가린 뒤에 끊는다.
+func cutRefs(s string) string {
+	return issueRef.ReplaceAllString(strings.ReplaceAll(s, "@", "@ "), "$1 $2")
+}
+
+// bodyLine은 모델이 쓴 글을 검토 요청 본문에 넣을 한 줄로 만든다. 숨은 글을 지우고, 비밀값을 가리고, 언급과 이슈 참조를 끊는다.
+// 숨은 글이 비밀값을 갈라놓을 수 있어 먼저 지운 뒤에 가린다.
 func (d Deps) bodyLine(s string) string {
-	s = d.redact(Sanitize(s))
-	s = strings.ReplaceAll(s, "@", "@ ")
-	s = issueRef.ReplaceAllString(s, "$1 $2")
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(cutRefs(d.redact(Sanitize(s)))), " ")
 }
 
 // reviewPass는 리뷰 한 번이다. 첫 리뷰어와 두 번째 리뷰어가 같은 길로 돈다.

@@ -14,6 +14,9 @@ import (
 
 const mismatchLine = "문서 불일치: `AGENTS.md`는 딕셔너리를 돌려주라고 하나 코드는 예외를 던집니다. Closes #5"
 
+// mismatchBodyLine은 검토 요청 본문에 실리는 mismatchLine이다. 이슈 참조가 끊겨 있다.
+const mismatchBodyLine = "문서 불일치: `AGENTS.md`는 딕셔너리를 돌려주라고 하나 코드는 예외를 던집니다. Closes # 5"
+
 // replying은 시도마다 hello.txt를 쓰고 정해 둔 마지막 답을 내는 가짜 에이전트다.
 func replying(f *fakes, contents, answers []string) core.Agent {
 	write := writer(f, contents...)
@@ -68,7 +71,7 @@ func TestRun_CarriesDocMismatchToBodyJournalAndRecord(t *testing.T) {
 	d, f := publishOnce(t, "구현했습니다.\n"+mismatchLine+"\n- "+second+"\n끝.")
 
 	lines := mismatchLine + "\n" + second
-	want := plain.opened[0].Body + "\n\n" + mismatchNote + "\n```\n" + lines + "\n```"
+	want := plain.opened[0].Body + "\n\n" + mismatchNote + "\n```\n" + mismatchBodyLine + "\n" + second + "\n```"
 	// 본문 끝의 문맥 줄 따위는 없는 설정이라 불일치 절이 맨 뒤다.
 	if got := f.opened[0].Body; got != want {
 		t.Errorf("PR 본문 = %q, 기대 %q", got, want)
@@ -239,6 +242,48 @@ func TestRun_RedactsAndClipsMismatch(t *testing.T) {
 	}
 }
 
+// 불일치 줄의 언급과 이슈 참조는 검토 요청 본문에서만 끊긴다. 저널과 실행 기록에는 끊지 않은 글이 남는다.
+// 스쿼시 병합의 커밋 메시지에 본문이 그대로 들어갈 수 있어 코드 블록에 넣는 것만으로는 부족하다.
+func TestRun_CutsMentionsAndRefsOfMismatchInBody(t *testing.T) {
+	t.Parallel()
+	const urlSecret = "pw12345@db#7" // 언급과 참조를 끊은 뒤에는 글자 그대로 찾을 수 없는 값
+	var answer, kept, cut []string
+	for _, c := range []struct{ answer, kept, cut string }{
+		{"@user 확인", "@user 확인", "@ user 확인"},
+		{"@org/team 확인", "@org/team 확인", "@ org/team 확인"},
+		{"Closes #1", "Closes #1", "Closes # 1"},
+		{"fixes a/b#12", "fixes a/b#12", "fixes a/b# 12"},
+		{"resolves gh-3", "resolves gh-3", "resolves gh- 3"},
+		{"Closes https://github.com/a/b/issues/4", "Closes https://github.com/a/b/issues/4", "Closes https://github.com/a/b/issues/ 4"},
+		{"https://github.com/a/b/pull/5", "https://github.com/a/b/pull/5", "https://github.com/a/b/pull/ 5"},
+		{"가른 글 @\u200bhidden #\u200b6", "가른 글 @hidden #6", "가른 글 @ hidden # 6"},
+		{"주소 " + urlSecret + " 노출", "주소 *** 노출", "주소 *** 노출"},
+		{"high-1 등급, `# 제목`", "high-1 등급, `# 제목`", "high-1 등급, `# 제목`"},
+	} {
+		answer = append(answer, MismatchMarker+" "+c.answer)
+		kept = append(kept, MismatchMarker+" "+c.kept)
+		cut = append(cut, MismatchMarker+" "+c.cut)
+	}
+	d, f := setup(t, ready("T-1"))
+	d.Secrets = map[string]string{"DB_URL": urlSecret}
+	d.Agent = replying(f, []string{"ok\n"}, []string{strings.Join(answer, "\n")})
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+
+	if block := "\n```\n" + strings.Join(cut, "\n") + "\n```"; !strings.HasSuffix(f.opened[0].Body, block) {
+		t.Errorf("본문에 끊은 줄의 코드 블록이 없음. 기대:%s\n본문:\n%s", block, f.opened[0].Body)
+	}
+	lines := strings.Join(kept, "\n")
+	if got := stepDetail(t, d, journal.StepAgent); got != lines {
+		t.Errorf("저널의 agent 단계 = %q, 기대 %q", got, lines)
+	}
+	wantNote := []string{runNote(noteMismatch, lines)}
+	if len(f.records) != 1 || !slices.Equal(f.records[0].Notes, wantNote) {
+		t.Errorf("실행 기록 = %+v, 기대 메모 %q", f.records, wantNote)
+	}
+}
+
 // 줄바꿈이나 제어 문자가 든 비밀값, 숨은 글이 갈라놓은 비밀값도 문서 불일치 줄에 조각으로 남지 않는다.
 func TestDocMismatch_RedactsMultilineAndSplitSecret(t *testing.T) {
 	t.Parallel()
@@ -274,7 +319,7 @@ func TestResume_RecordsMismatch(t *testing.T) {
 	if len(f.records) != 1 || !slices.Equal(f.records[0].Notes, want) {
 		t.Errorf("실행 기록 = %+v, 기대 메모 %q", f.records, want)
 	}
-	if !strings.Contains(f.opened[0].Body, mismatchLine) {
+	if !strings.Contains(f.opened[0].Body, mismatchBodyLine) {
 		t.Errorf("본문 = %q", f.opened[0].Body)
 	}
 }
