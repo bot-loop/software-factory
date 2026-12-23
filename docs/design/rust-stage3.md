@@ -572,6 +572,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | 쓰기 실패가 성공으로 보이지 않음 | `write_errors_show_up_in_status` |
 
 - 소스를 글로 찾는 테스트 셋은 지우기 쉬운 장치라 이름이 바뀌어도 걸리게 0건이면 실패하는 반대쪽 단언을 함께 둠(예: `writer.rs`에서는 1건 이상 나와야 함)
+- `only_factoryd_depends_on_journal`은 단위 2에서 의존하는 크레이트가 0개인지 보고, 단위 4가 `factoryd` 하나인지로 바꿈
 
 ## 대조
 
