@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -270,6 +271,104 @@ func TestRun_SecondReviewObservePeriod(t *testing.T) {
 			retry := feedback[len(feedback)-1]
 			if !strings.Contains(retry, "오류를 삼킴") || strings.Contains(retry, "경로 검사 빠짐") {
 				t.Errorf("다음 지시에는 막는 지적만 있어야 함:\n%s", retry)
+			}
+		}
+	}
+}
+
+// observedRun은 관찰 기간에 두 번째 리뷰어가 reviews를 차례로 답하게 돌린 뒤 검토 요청 본문을 돌려준다. 시도 수는 답의 수와 같아야 한다.
+func observedRun(t *testing.T, secrets map[string]string, keys []string, reviews ...string) string {
+	t.Helper()
+	d, f := setup(t, ready("T-1"))
+	d.Secrets = secrets
+	d.Agent = writer(f, slices.Repeat([]string{"ok\n"}, len(reviews))...)
+	d.SecondObserveUntil = d.Now().Add(time.Hour)
+	var first, second, keyed []string
+	d.Reviewer = answering(&first, approveJSON)
+	d.SecondReviewer = answering(&second, reviews...)
+	if len(keys) > 0 {
+		d.Keyer = answering(&keyed, keys...)
+	}
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != len(reviews) {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	return f.opened[0].Body
+}
+
+// changesJSON은 지적 issues를 든 request_changes 답이다.
+func changesJSON(t *testing.T, issues ...string) string {
+	t.Helper()
+	b, err := json.Marshal(Review{Verdict: VerdictRequestChanges, Issues: issues})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// 모델이 쓴 지적의 비밀값, 언급, 이슈 참조는 검토 요청 본문에 원문으로 남지 않는다.
+// 스쿼시 병합의 커밋 메시지에 본문이 그대로 들어갈 수 있어 코드 블록에 넣는 것만으로는 부족하다.
+func TestRun_ObservedIssueIsCleanedInBody(t *testing.T) {
+	t.Parallel()
+	const urlSecret = "pw12345@db#7" // 언급과 참조를 끊은 뒤에는 글자 그대로 찾을 수 없는 값
+	cases := []struct{ issue, gone, want string }{
+		{"보안: @user 확인", "@user", "- 보안: @ user 확인"},
+		{"보안: Closes #1", "Closes #1", "- 보안: Closes # 1"},
+		{"보안: fixes a/b#12", "b#12", "- 보안: fixes a/b# 12"},
+		{"보안: resolves gh-3", "gh-3", "- 보안: resolves gh- 3"},
+		{"보안: Closes https://github.com/a/b/issues/4", "issues/4", "- 보안: Closes https://github.com/a/b/issues/ 4"},
+		{"보안: https://github.com/a/b/pull/5", "pull/5", "- 보안: https://github.com/a/b/pull/ 5"},
+		{"보안: high-1 등급", "high- 1", "- 보안: high-1 등급"},
+		{"보안: 토큰 " + fakeSecret + " 노출", fakeSecret, "- 보안: 토큰 *** 노출"},
+		{"보안: 주소 " + urlSecret + " 노출", "pw12345", "- 보안: 주소 *** 노출"},
+		{"보안: 가른 언급 @\u200bhidden <!-- 숨김 -->끝", "\u200b", "- 보안: 가른 언급 @ hidden 끝"},
+		{"보안: 가른 값 " + fakeSecret[:5] + "\u200b" + fakeSecret[5:], fakeSecret[5:], "- 보안: 가른 값 ***"},
+		{"보안: 첫 줄\n```\n# 제목", "\n# 제목", "- 보안: 첫 줄 ``` # 제목"},
+	}
+	var issues, want []string
+	for _, c := range cases {
+		issues, want = append(issues, c.issue), append(want, c.want)
+	}
+	body := observedRun(t, map[string]string{"GITHUB_TOKEN": fakeSecret, "DB_URL": urlSecret}, nil, changesJSON(t, issues...))
+	for _, c := range cases {
+		if strings.Contains(body, c.gone) {
+			t.Errorf("지적 %q: 본문에 %q가 남음", c.issue, c.gone)
+		}
+	}
+	if block := "\n```\n" + strings.Join(want, "\n") + "\n```"; !strings.Contains(body, block) {
+		t.Errorf("본문에 다듬은 지적의 코드 블록이 없음. 기대:%s\n본문:\n%s", block, body)
+	}
+}
+
+// 지문도 모델이 짓는다. 지문 자리에 든 비밀값도 가린다.
+func TestRun_ObservedKeyIsRedactedInBody(t *testing.T) {
+	t.Parallel()
+	const secret = "abcd1234-ef56"
+	body := observedRun(t, map[string]string{"TOKEN": secret}, []string{`{"keys":["` + secret + `"]}`}, changesJSON(t, "보안: 경로 검사 빠짐"))
+	if strings.Contains(body, secret) || !strings.Contains(body, "- [***] 보안: 경로 검사 빠짐") {
+		t.Errorf("본문 = %s", body)
+	}
+}
+
+// 본문에는 마지막 시도의 두 번째 리뷰가 낸 지적만, 같은 글은 한 번만 남는다.
+func TestRun_ObservedIssuesOfLastAttemptOnce(t *testing.T) {
+	t.Parallel()
+	const a, b, other = "보안: 경로 검사 빠짐", "보안: 권한 확인 빠짐", "오류를 삼킴"
+	for name, c := range map[string]struct {
+		reviews []string
+		keys    []string
+		counts  map[string]int
+	}{
+		"두 시도에 같은 지적":   {[]string{changesJSON(t, a, other), changesJSON(t, a)}, nil, map[string]int{a: 1, "관찰 기간": 1}},
+		"고친 지적":         {[]string{changesJSON(t, a, other), changesJSON(t, b)}, nil, map[string]int{a: 0, b: 1}},
+		"마지막 시도는 승인":    {[]string{changesJSON(t, a, other), approveJSON}, nil, map[string]int{a: 0, "관찰 기간": 0}},
+		"한 답에 같은 지적":    {[]string{changesJSON(t, a, b, a+" ")}, nil, map[string]int{a: 1, b: 1}},
+		"같은 지적에 지문만 다름": {[]string{changesJSON(t, a, a)}, []string{`{"keys":["path-check","path-escape"]}`}, map[string]int{a: 1, "[path-check]": 1}},
+	} {
+		body := observedRun(t, nil, c.keys, c.reviews...)
+		for text, want := range c.counts {
+			if got := strings.Count(body, text); got != want {
+				t.Errorf("%s: 본문에 %q가 %d번, 기대 %d번:\n%s", name, text, got, want, body)
 			}
 		}
 	}

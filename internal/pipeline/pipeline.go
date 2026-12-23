@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -404,7 +405,6 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	allowed := AllowedPaths(task.Body)
 	// 테스트 삭제와 건너뛰기 추가의 허용은 사람이 쓴 일감 본문에서만 받는다.
 	keepTests := !AllowsTestDeletion(task.Body)
-	var observed []string // 관찰 기간이라 막지 않은 두 번째 리뷰의 보안 지적. 시도를 넘겨 모은다
 	for attempt := 1; attempt <= d.MaxAttempts; attempt++ {
 		if d.MaxCostMicros > 0 {
 			spent, err := d.Journal.RunCost(run)
@@ -587,6 +587,9 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			testNote += "\n" + baseNote
 		}
 		secondApproved := false
+		// 관찰 기간이라 막지 않은 두 번째 리뷰의 보안 지적. 올리는 변경을 본 리뷰의 것만 본문에 싣도록 시도마다 새로 모은다.
+		// 앞 시도의 지적은 저널과 실행 기록에 남는다.
+		var observed []string
 		if d.Reviewer != nil {
 			var criteria []string
 			if d.ReviewCriteria {
@@ -627,8 +630,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 						d.Logf("%s 리뷰 지적 기록 실패: %v", task.ID, err)
 					}
 					if p.step == journal.StepReview2 && observing {
-						held, rest := holdSecurity(review.Issues, keys)
-						observed = append(observed, held...)
+						held, rest := d.holdSecurity(review.Issues, keys)
+						observed = held
 						if len(rest) == 0 {
 							reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), keyedIssues(review.Issues, keys)))
 							d.Logf("%s 두 번째 리뷰의 보안 지적을 관찰 기간이라 막지 않음", task.ID)
@@ -662,7 +665,8 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 			body += "\n\n" + mismatchNote + "\n```\n" + mismatch + "\n```"
 		}
 		if len(observed) > 0 {
-			body += "\n\n" + fmt.Sprintf(observedNote, d.SecondObserveUntil.Format("2006-01-02")) + strings.Join(observed, "\n")
+			// 지적은 한 줄이고 `- `로 시작하므로 블록을 닫지 못한다.
+			body += "\n\n" + fmt.Sprintf(observedNote, d.SecondObserveUntil.Format("2006-01-02")) + "```\n" + strings.Join(observed, "\n") + "\n```"
 		}
 		if task.Bug {
 			body += "\n\n재현 확인: 바뀐 테스트 파일만 고치기 전 코드에 얹었을 때 검증 명령이 실패했습니다. " +
@@ -688,16 +692,36 @@ func (d Deps) docMismatch(answer string) string {
 // observedNote는 관찰 기간에 막지 않은 두 번째 리뷰의 보안 지적을 검토 요청 본문에 붙일 때 앞에 둔다. %s는 관찰이 끝나는 날이다.
 const observedNote = "두 번째 리뷰가 보안 지적을 냈지만 관찰 기간(%s까지)이라 막지 않았습니다. 지적이 맞는지 봐 주세요.\n"
 
-// holdSecurity는 지적을 막지 않을 보안 지적(지문을 붙인 목록 줄)과 막을 나머지로 가른다. 표시가 없는 지적은 막는다.
-func holdSecurity(issues, keys []string) (held, rest []string) {
+// holdSecurity는 지적을 막지 않을 보안 지적과 막을 나머지로 가른다. 표시가 없는 지적은 막는다.
+// held는 검토 요청 본문에 넣을 목록 줄이다. 지문을 붙이고 bodyLine으로 다듬었으며, 지문을 뺀 글이 같은 지적은 한 번만 남긴다.
+func (d Deps) holdSecurity(issues, keys []string) (held, rest []string) {
+	seen := map[string]bool{}
 	for i, issue := range issues {
-		if strings.HasPrefix(strings.TrimSpace(issue), securityMark) {
-			held = append(held, keyedIssues([]string{issue}, keys[min(i, len(keys)):]))
-		} else {
+		if !strings.HasPrefix(strings.TrimSpace(issue), securityMark) {
 			rest = append(rest, issue)
+			continue
 		}
+		text := d.bodyLine(issue)
+		if seen[text] {
+			continue
+		}
+		seen[text] = true
+		held = append(held, d.bodyLine(keyedIssues([]string{issue}, keys[min(i, len(keys)):])))
 	}
 	return held, rest
+}
+
+// issueRef는 GitHub이 이슈나 PR 참조로 읽는 꼴이다: #1, owner/repo#1, GH-1, 이슈 주소.
+var issueRef = regexp.MustCompile(`(?i)(#|\bGH-|/(?:issues|pull)/)(\d)`)
+
+// bodyLine은 모델이 쓴 글을 검토 요청 본문에 넣을 한 줄로 만든다. 숨은 글을 지우고, 비밀값을 가리고, 언급과 이슈 참조를 빈칸으로 끊는다.
+// 본문은 스쿼시 병합의 커밋 메시지가 될 수 있어서 코드 블록에 넣더라도 끊어 둔다. 커밋 메시지는 Markdown이 아니라 코드 블록이 막아 주지 못한다.
+// 숨은 글이 비밀값을 갈라놓을 수 있어 먼저 지우고, 끊는 빈칸이 비밀값을 갈라놓을 수 있어 가린 뒤에 끊는다.
+func (d Deps) bodyLine(s string) string {
+	s = d.redact(Sanitize(s))
+	s = strings.ReplaceAll(s, "@", "@ ")
+	s = issueRef.ReplaceAllString(s, "$1 $2")
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // reviewPass는 리뷰 한 번이다. 첫 리뷰어와 두 번째 리뷰어가 같은 길로 돈다.
