@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -131,5 +132,24 @@ func TestReplayCompare_AddedLines(t *testing.T) {
 	}
 	if strings.Contains(out, "반복 수가 다름\teasy") {
 		t.Errorf("반복 수가 같은 사례를 냈습니다\n%s", out)
+	}
+}
+
+// compare -split test가 판정 줄까지 낸다는 것(위의 출력 대조)을 설명하는 글에도 적는다.
+func TestReplayCompare_DocsSayTestSplitPrintsVerdict(t *testing.T) {
+	for file, sentence := range map[string]string{
+		"SPEC.md":              "- `test`는 합계",
+		"README.md":            "`compare -split test`는",
+		"docs/design/v0.12.md": "`-split test`는 합계",
+	} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(file)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, after, found := strings.Cut(string(raw), sentence)
+		after, _, _ = strings.Cut(after, "\n")
+		if !found || !strings.Contains(after, "판정") {
+			t.Errorf("%s: %q 문장에 판정이 없음", file, sentence)
+		}
 	}
 }
