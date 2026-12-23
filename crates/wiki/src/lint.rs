@@ -428,6 +428,16 @@ fn glob_md_in(st: &dyn Store, dir: &Path) -> Vec<String> {
 
 /// 새 기록을 원본으로 들여와 등록한다.
 pub fn collect_runs(st: &mut dyn Store, root: &Path, runs: &str, today: &str) -> R<Vec<String>> {
+    // 링크는 저장소 밖의 파일을 원본으로 들여올 수 있다. 하나라도 있으면 아무것도 쓰기 전에 멈춘다
+    for name in glob_md_in(st, Path::new(runs)) {
+        let src = Path::new(runs).join(&name);
+        if st.is_link(&src) {
+            return Err(Fatal(format!(
+                "{}: 심볼릭 링크인 실행 기록은 들여오지 않습니다",
+                src.display()
+            )));
+        }
+    }
     for name in glob_md_in(st, Path::new(runs)) {
         let src = Path::new(runs).join(&name);
         let s = nfc(stem(&name));

@@ -327,3 +327,59 @@ fn parity_on_a_real_repository() {
     }
     println!("{results:?}");
 }
+
+/// 링크를 따라 저장소 밖을 읽거나 쓰지 않는다. 옛 구현은 따라가므로 골든과 견주지 않는다.
+#[cfg(unix)]
+#[test]
+fn collect_runs_does_not_follow_links() {
+    use std::os::unix::fs::symlink;
+    let temp = Temp::new("links");
+    let outside = temp.0.join("outside.md");
+    fs::write(&outside, "### 바깥 글\n").unwrap();
+    let today = Date::from_iso("2026-12-20").unwrap();
+    let args = [
+        "--collect-runs".to_string(),
+        "{root}/norms/runs".to_string(),
+    ];
+    let record = BTreeMap::from([
+        ("raw/".to_string(), Vec::new()),
+        (
+            "norms/runs/T-1.md".to_string(),
+            "### 기록\n".as_bytes().to_vec(),
+        ),
+    ]);
+    let collect = |root: &Path| {
+        let mut read = || Ok(Vec::new());
+        cli(
+            &full_args(root, &args),
+            &mut Disk,
+            &mut Env {
+                today,
+                stdin: &mut read,
+            },
+        )
+    };
+
+    // 기록이 링크면 멀쩡한 기록도 쓰기 전에 멈춘다
+    let root = temp.0.join("source");
+    plant(&root, &record);
+    symlink(&outside, root.join("norms/runs/T-2.md")).unwrap();
+    let (_, err, code) = collect(&root);
+    assert!(code == 1 && err.contains("심볼릭 링크"), "{code} {err}");
+    assert_eq!(fs::read_dir(root.join("raw")).unwrap().count(), 0);
+
+    // 쓸 자리에 끊긴 링크가 있으면 가리키는 곳에 만들지 않는다
+    let root = temp.0.join("target");
+    plant(&root, &record);
+    let made = temp.0.join("made.md");
+    symlink(&made, root.join("raw/2026-12-20-실행-T-1.md")).unwrap();
+    assert_eq!(collect(&root).2, 1);
+    assert!(!made.exists());
+
+    // 원본 목록이 링크면 덧붙이지 않는다
+    let root = temp.0.join("manifest");
+    plant(&root, &record);
+    symlink(&outside, root.join("raw/MANIFEST")).unwrap();
+    assert_eq!(collect(&root).2, 1);
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "### 바깥 글\n");
+}

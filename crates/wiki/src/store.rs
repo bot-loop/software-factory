@@ -24,12 +24,14 @@ pub trait Store {
     fn is_file(&self, path: &Path) -> bool;
     fn is_dir(&self, path: &Path) -> bool;
     fn exists(&self, path: &Path) -> bool;
+    /// 경로 자체가 심볼릭 링크인지. 가리키는 쪽이 없어도 참이다.
+    fn is_link(&self, path: &Path) -> bool;
     fn size(&self, path: &Path) -> Result<u64, String>;
     /// 폴더 바로 아래의 항목. 폴더가 없으면 빈 목록이다. 순서는 정해지지 않았다.
     fn list(&self, dir: &Path) -> Vec<Entry>;
-    /// 파일을 새로 쓴다(있으면 덮어쓴다). 위 폴더가 없으면 오류다.
+    /// 파일을 새로 만들어 쓴다. 무엇이든(끊긴 링크도) 이미 있거나 위 폴더가 없으면 오류다.
     fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
-    /// 파일 뒤에 덧붙인다. 없으면 만든다.
+    /// 파일 뒤에 덧붙인다. 없으면 만들고, 링크면 오류다.
     fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
 }
 
@@ -92,6 +94,9 @@ impl Store for MemStore {
     fn exists(&self, path: &Path) -> bool {
         self.is_file(path) || self.is_dir(path)
     }
+    fn is_link(&self, _path: &Path) -> bool {
+        false
+    }
     fn size(&self, path: &Path) -> Result<u64, String> {
         Ok(self.read(path)?.len() as u64)
     }
@@ -134,6 +139,9 @@ impl Store for MemStore {
             if !self.dirs.contains(parent) {
                 return Err(format!("{k}: 위 폴더가 없습니다"));
             }
+        }
+        if self.exists(path) {
+            return Err(format!("{k}: 이미 있습니다"));
         }
         self.files.insert(k, data.to_vec());
         Ok(())

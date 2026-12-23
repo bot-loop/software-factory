@@ -27,6 +27,9 @@ impl Store for Disk {
     fn exists(&self, path: &Path) -> bool {
         path.exists()
     }
+    fn is_link(&self, path: &Path) -> bool {
+        path.is_symlink()
+    }
     fn size(&self, path: &Path) -> Result<u64, String> {
         Ok(at(path, fs::metadata(path))?.len())
     }
@@ -52,9 +55,20 @@ impl Store for Disk {
             .collect()
     }
     fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
-        at(path, fs::write(path, data))
+        // create_new는 끊긴 링크도 따라가지 않아 저장소 밖에 파일을 만들지 않는다
+        let mut f = at(
+            path,
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path),
+        )?;
+        at(path, f.write_all(data))
     }
     fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
+        if self.is_link(path) {
+            return Err(format!("{}: 심볼릭 링크라서 쓰지 않습니다", path.display()));
+        }
         let mut f = at(
             path,
             fs::OpenOptions::new().append(true).create(true).open(path),
