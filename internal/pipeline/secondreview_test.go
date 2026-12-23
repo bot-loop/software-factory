@@ -58,6 +58,62 @@ func TestRun_SecondReviewerRequestsChangesThenApproves(t *testing.T) {
 	}
 }
 
+// 대상 레포의 threat_model 파일 내용은 두 번째 리뷰 지시에만 들어간다.
+func TestRun_ThreatModelReachesSecondReviewerOnly(t *testing.T) {
+	t.Parallel()
+	const threat = "받아들인 위험: 로컬 사용자"
+	d, f := setup(t, ready("T-1"))
+	for name, body := range map[string]string{
+		".factory.yaml": "verify:\n  - test -f hello.txt\nthreat_model: threat.md\n",
+		"threat.md":     threat + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(f.origin, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(t, f.origin, "add", "-A")
+	git(t, f.origin, "commit", "--quiet", "-m", "위협 모델")
+	d.Agent = writer(f, "ok\n")
+	var first, second []string
+	d.Reviewer = answering(&first, approveJSON)
+	d.SecondReviewer = answering(&second, approveJSON)
+
+	if res, err := Run(context.Background(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if len(second) != 1 || !strings.Contains(second[0], threat) {
+		t.Errorf("두 번째 리뷰 지시에 위협 모델이 없음:\n%s", second)
+	}
+	if len(first) != 1 || strings.Contains(first[0], threat) {
+		t.Errorf("첫 리뷰 지시에 위협 모델이 들어감:\n%s", first)
+	}
+}
+
+// 관찰 기간에도 첫 리뷰어의 보안 지적은 막는다. 관찰은 두 번째 리뷰에만 해당한다.
+func TestRun_FirstReviewerSecurityIssueBlocksWhileObserving(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t, ready("T-1"))
+	d.Agent = writer(f, "ok\n", "ok\n")
+	d.SecondObserveUntil = d.Now().Add(time.Hour)
+	var first, second []string
+	d.Reviewer = answering(&first, changesJSON(t, "보안: 경로 검사 빠짐"), approveJSON)
+	d.SecondReviewer = answering(&second, approveJSON)
+
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
+		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
+	}
+	if len(second) != 1 {
+		t.Errorf("두 번째 리뷰어를 %d번 부름. 첫 리뷰어가 승인한 뒤 1번이어야 함", len(second))
+	}
+	if !strings.Contains(f.prompts[1], "보안: 경로 검사 빠짐") {
+		t.Errorf("다음 구현 지시에 첫 리뷰어의 지적이 없음:\n%s", f.prompts[1])
+	}
+	if body := f.opened[0].Body; strings.Contains(body, "관찰 기간") {
+		t.Errorf("첫 리뷰어의 지적이 관찰 항목으로 남음:\n%s", body)
+	}
+}
+
 // 첫 리뷰어가 고칠 점을 내면 두 번째 리뷰어는 부르지 않는다.
 func TestRun_SecondReviewerRunsOnlyAfterFirstApproves(t *testing.T) {
 	t.Parallel()
