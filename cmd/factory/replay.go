@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 
 	"software-factory/internal/core"
@@ -298,32 +300,30 @@ func replayReadable(cfg config, root string, repos ...string) []string {
 
 // replayInside는 dir가 places 중 하나와 같거나 그 안이면 그 place를 돌려준다. 아니면 빈 값이다. dir와 place는 아직 없어도 된다.
 func replayInside(dir string, places []string) (string, error) {
-	real, err := replayRealPath(dir)
+	real, rest, err := replayRealPath(dir)
 	if err != nil {
 		return "", err
 	}
 	for _, place := range places {
-		target, err := replayRealPath(place)
+		target, missing, err := replayRealPath(place)
 		if err != nil {
 			return "", err
 		}
 		info, err := os.Stat(target)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
 			return "", err
 		}
+		// 있는 부분은 글자가 아니라 같은 폴더인지 본다. 대소문자만 다른 표기를 놓치지 않는다.
 		for d := real; ; d = filepath.Dir(d) {
-			if d == target {
-				return place, nil
-			}
-			// 경로 글자가 아니라 같은 폴더인지도 본다. 대소문자만 다른 표기를 놓치지 않는다.
 			at, err := os.Stat(d)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err != nil {
 				return "", err
 			}
-			if info != nil && at != nil && os.SameFile(info, at) {
+			if os.SameFile(info, at) && replayUnder(rest, missing) {
 				return place, nil
 			}
-			if d == filepath.Dir(d) {
+			// place에 없는 부분이 있으면 그 안인 dir도 같은 폴더에서 끊긴다. 위로 더 볼 것이 없다.
+			if missing != "" || d == filepath.Dir(d) {
 				break
 			}
 		}
@@ -331,20 +331,30 @@ func replayInside(dir string, places []string) (string, error) {
 	return "", nil
 }
 
-// replayRealPath는 path의 절대 경로에서 있는 부분의 링크를 푼 것이다. 아직 없는 끝부분은 글자 그대로 붙인다.
-func replayRealPath(path string) (string, error) {
+// replayUnder는 아직 없는 경로 rest가 missing과 같거나 그 안인지 본다. missing이 비면 늘 참이다.
+// 없는 이름은 파일 시스템에 물을 수 없다. 대소문자나 한글 자모 풀림만 다르면 어디서나 같은 이름으로 본다.
+func replayUnder(rest, missing string) bool {
+	if missing == "" {
+		return true
+	}
+	fold := func(s string) string { return norm.NFD.String(cases.Fold().String(norm.NFD.String(s))) }
+	sep := string(filepath.Separator)
+	return strings.HasPrefix(fold(rest)+sep, fold(missing)+sep)
+}
+
+// replayRealPath는 path의 절대 경로를 있는 부분(링크를 푼 것)과 아직 없는 끝부분으로 가른다. 다 있으면 rest가 비어 있다.
+func replayRealPath(path string) (real, rest string, err error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	rest := ""
 	for {
 		real, err := filepath.EvalSymlinks(abs)
 		if err == nil {
-			return filepath.Join(real, rest), nil
+			return real, rest, nil
 		}
 		if !errors.Is(err, os.ErrNotExist) || abs == filepath.Dir(abs) {
-			return "", err
+			return "", "", err
 		}
 		rest = filepath.Join(filepath.Base(abs), rest)
 		abs = filepath.Dir(abs)

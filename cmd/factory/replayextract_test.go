@@ -320,6 +320,13 @@ func TestReplayExtract_RejectsBeforeReading(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.dir, "memory")); !os.IsNotExist(err) {
 		t.Errorf("memory.dir을 만들었습니다: %v", err)
 	}
+	// 대소문자만 다른 표기는 memory.dir이 만들어지면 그 안이 될 수 있다.
+	if _, err := f.extract("-out", filepath.Join(f.dir, "Memory", "drafts")); err == nil || !strings.Contains(err.Error(), "에이전트가 읽는") {
+		t.Errorf("대소문자만 다른 memory.dir 안: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, "Memory")); !os.IsNotExist(err) {
+		t.Errorf("Memory를 만들었습니다: %v", err)
+	}
 	target := t.TempDir()
 	local := newExtractFixture(t, target)
 	link := filepath.Join(local.dir, "link")

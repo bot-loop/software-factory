@@ -579,3 +579,62 @@ func TestReplayRun_TestCasesInsideReadablePathRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestReplayInside_MissingPlaceIgnoresCase(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	// other만 있고 나머지 경로는 아직 없다.
+	if err := os.Mkdir(filepath.Join(root, "other"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, dir, place string
+		inside           bool
+	}{
+		{"같은 글자", "memory/drafts", "memory", true},
+		{"대소문자만 다름", "Memory/drafts", "memory", true},
+		{"폴더 자신", "MEMORY", "memory", true},
+		{"여러 단계", "Wiki/PAGES/drafts", "wiki/pages", true},
+		{"길이가 달라지는 대소문자", "STRASSE/drafts", "stra\u00dfe", true},
+		{"한글 자모 풀림", "\u1100\u1175\u110b\u1165\u11a8/drafts", "\uae30\uc5b5", true},
+		{"앞부분만 같은 이름", "memory2/drafts", "memory", false},
+		{"place의 위", "Wiki", "wiki/pages", false},
+		{"다른 폴더 아래의 같은 이름", "other/memory", "memory", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			place := filepath.Join(root, c.place)
+			want := ""
+			if c.inside {
+				want = place
+			}
+			for _, base := range []string{root, link} {
+				got, err := replayInside(filepath.Join(base, c.dir), []string{place})
+				if err != nil || got != want {
+					t.Errorf("replayInside(%s) = %q, %v. 기대 %q", filepath.Join(base, c.dir), got, err, want)
+				}
+			}
+		})
+	}
+}
+
+// 있는 폴더는 파일 시스템이 답한다. 대소문자를 가리는 곳에서는 다른 폴더라 막지 않는다.
+func TestReplayInside_ExistingPlaceAsksFileSystem(t *testing.T) {
+	root := t.TempDir()
+	place := filepath.Join(root, "memory")
+	if err := os.Mkdir(place, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := ""
+	if _, err := os.Stat(filepath.Join(root, "Memory")); err == nil {
+		want = place
+	}
+	if got, err := replayInside(filepath.Join(root, "Memory", "drafts"), []string{place}); err != nil || got != want {
+		t.Errorf("대소문자만 다름 = %q, %v. 기대 %q", got, err, want)
+	}
+	if got, err := replayInside(filepath.Join(place, "a", "b"), []string{place}); err != nil || got != place {
+		t.Errorf("그 안 = %q, %v. 기대 %q", got, err, place)
+	}
+}
