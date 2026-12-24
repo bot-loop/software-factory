@@ -109,3 +109,44 @@ func TestRedact_SanitizedForm(t *testing.T) {
 		t.Errorf("정리하면 비는 값 = %q", got)
 	}
 }
+
+// 파일을 그대로 읽은 비밀값에는 끝 줄바꿈이 있고, 모델은 끝 줄바꿈을 빼거나 줄바꿈 방식을 바꿔 적는다.
+func TestRedact_TrailingSpaceAndNewlineForms(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ secret, text string }{
+		"끝 줄바꿈 없이 적음":         {"a\nb-key\n", "a\nb-key"},
+		"끝 공백 여러 개":           {"a\nb-key \t\r\n\n", "a\nb-key"},
+		"한 줄 값의 끝 줄바꿈":        {"one-line-key\n", "one-line-key"},
+		"LF 값을 CRLF로":         {"a\nb-lf", "a\r\nb-lf"},
+		"CRLF 값을 LF로":         {"a\r\nb-crlf", "a\nb-crlf"},
+		"섞인 값을 LF로":           {"a\r\nb\nc-mix", "a\nb\nc-mix"},
+		"섞인 값을 CRLF로":         {"a\r\nb\nc-mix", "a\r\nb\r\nc-mix"},
+		"CR 값을 LF로":           {"a\rb-cr", "a\nb-cr"},
+		"CR 값을 CRLF로":         {"a\rb-cr", "a\r\nb-cr"},
+		"끝 줄바꿈 없이 CRLF로":      {"a\nb-key\n", "a\r\nb-key"},
+		"숨은 글 뒤의 끝 줄바꿈":       {"a\nb-key\n\u200b", "a\nb-key"},
+		"숨은 글이 빠진 값을 CRLF로":   {"a\u200b\nb-key", "a\r\nb-key"},
+		"끝 줄바꿈까지 적으면 줄바꿈도 가림": {"a\nb-key\n", "a\nb-key\n"},
+	} {
+		if got := Redact(map[string]string{"KEY": c.secret}, "x "+c.text+" y"); got != "x *** y" {
+			t.Errorf("%s: %q를 가린 글 = %q", name, c.text, got)
+		}
+	}
+	// 끝 공백을 떼면 비는 값이 모든 글자 사이에 ***를 넣지 않는다.
+	if got := Redact(map[string]string{"KEY": " \n\n\n\n\n\n\n"}, "ab"); got != "ab" {
+		t.Errorf("공백뿐인 값 = %q", got)
+	}
+}
+
+// PEM 파일을 그대로 읽은 비밀값은 모델이 끝 줄바꿈을 빼거나 CRLF로 적어도 본문 한 줄에 남지 않는다.
+func TestBodyLine_RedactsPEMWithTrailingNewline(t *testing.T) {
+	t.Parallel()
+	const pem = "-----BEGIN FAKE KEY-----\nZmFrZS1saW5lLTE=\nZmFrZS1saW5lLTI=\n-----END FAKE KEY-----"
+	for _, eol := range []string{"\n", "\r\n"} {
+		d := Deps{Secrets: map[string]string{"KEY": pem + "\n"}}
+		text := strings.ReplaceAll(pem, "\n", eol)
+		if got := d.bodyLine("보안: 키 " + text + " 노출"); got != "보안: 키 *** 노출" {
+			t.Errorf("줄바꿈 %q: 본문 줄 = %q", eol, got)
+		}
+	}
+}

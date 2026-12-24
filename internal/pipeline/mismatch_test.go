@@ -291,6 +291,8 @@ func TestDocMismatch_RedactsMultilineAndSplitSecret(t *testing.T) {
 		"CRLF 값":    {"first-1\r\nb-crlf", "first-1\r\nb-crlf"},
 		"LF 값":      {"first-1\nb-crlf", "first-1\nb-crlf"},
 		"CRLF를 LF로": {"first-1\r\nb-crlf", "first-1\nb-crlf"},
+		"LF를 CRLF로": {"first-1\nb-lf", "first-1\r\nb-lf"},
+		"끝 줄바꿈":     {"first-1\nb-key\n", "first-1\nb-key"},
 		"CR 값":      {"first-1\rb-crlf", "first-1\rb-crlf"},
 		"숨은 글로 가름":  {"first-1b-crlf", "first-1\u200bb-crlf"},
 	} {

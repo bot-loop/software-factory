@@ -224,7 +224,7 @@ impl Masked {
 - `Tracker`, `Publisher`, `Notifier`, `Memory`가 글을 `Masked`로만 받으므로 가림을 빠뜨린 호출은 컴파일되지 않음
 - 저널은 `journal`이 `factory`의 자료형을 모르므로 `pipeline::Recorder` 하나가 `Masked`를 풀어 적음. 진행 로그는 `pipeline::Log`가 같은 일을 함
 - 가림은 값만 봄. `redact::Redactor::values_only(values)`를 단위 3이 더함. 3단계의 모양 규칙(GitHub 토큰 모양 등)은 켜지 않음. 켜면 Go와 다른 글이 저널과 PR에 남아 대조가 깨짐. 켤지는 Go 은퇴 뒤에 정함
-- `values_only`는 병합된 Go `Redact`와 같음. PR #65가 병합되면 「숨은 글을 지운 꼴」도 넣음
+- `values_only`는 병합된 Go `Redact`와 같음. 값마다 찾는 꼴도 Go `secretForms`와 같음: 숨은 글을 지운 꼴, 줄바꿈을 LF나 CRLF로 통일한 꼴, 끝 공백을 뗀 꼴
 
 ### `io::proc`과 `io::runner`
 
