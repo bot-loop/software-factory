@@ -208,6 +208,7 @@ impl Masker {
     pub fn new(secrets: &Secrets) -> Masker;
     pub fn text(&self, s: &str) -> Masked;        // Go Redact
     pub fn body_line(&self, s: &str) -> Masked;   // Go bodyLine: 숨은 글, 가림, 언급과 이슈 참조 끊기, 공백 줄이기
+    pub fn cut_refs(&self, s: &Masked) -> Masked; // Go cutRefs: 언급과 이슈 참조만 끊음. 줄바꿈과 공백은 그대로
     pub fn clip(&self, s: &str, max: usize) -> Masked;   // 가린 뒤에 자름
 }
 impl Masked {
@@ -217,6 +218,9 @@ impl Masked {
 }
 ```
 
+- 검토 요청 본문의 문서 불일치 줄은 `cut_refs`로 끊음. `body_line`을 쓰면 여러 줄이 한 줄로 합쳐짐. 저널과 실행 기록에는 끊기 전의 글을 적음(`SPEC.md` §6)
+- `cut_refs`가 `&Masked`를 받는 이유: 끊는 빈칸이 비밀값을 갈라놓으면 그 뒤의 가림이 값을 찾지 못함. 가리지 않은 글을 넘기면 컴파일되지 않음
+- `body_line`은 숨은 글 지우기, 가림, `cut_refs`, 공백 줄이기 차례임. 끊는 규칙은 `cut_refs` 한 곳에만 둠
 - `Tracker`, `Publisher`, `Notifier`, `Memory`가 글을 `Masked`로만 받으므로 가림을 빠뜨린 호출은 컴파일되지 않음
 - 저널은 `journal`이 `factory`의 자료형을 모르므로 `pipeline::Recorder` 하나가 `Masked`를 풀어 적음. 진행 로그는 `pipeline::Log`가 같은 일을 함
 - 가림은 값만 봄. `redact::Redactor::values_only(values)`를 단위 3이 더함. 3단계의 모양 규칙(GitHub 토큰 모양 등)은 켜지 않음. 켜면 Go와 다른 글이 저널과 PR에 남아 대조가 깨짐. 켤지는 Go 은퇴 뒤에 정함
@@ -428,7 +432,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 - 가짜 에이전트는 지시 글에서 일감 제목을 보고 정해진 파일과 답을 내는 셸 스크립트임. LLM도 네트워크도 쓰지 않음
 - 사례는 결과와 원인마다 하나 이상 있어야 함. `every_cause_has_a_case`가 `Cause::ALL`과 사례 목록을 견줌
 - 재생으로 만들 수 없는 원인은 `testdata/factory/replay/exempt.json`에 이유와 대신 보는 테스트 이름을 적음. 지금 정한 것은 `timeout`(가장 짧은 상한이 1분), `error`(git이나 저널의 고장), `usage_limit`(재생이 줄을 쓰지 않고 1로 끝남. 명령 층의 `run` 차례로 봄) 셋임
-- 원인 말고도 넣을 사례: 삭제 표시, 문서 불일치 보고, 한글 파일 이름, 하위 저장소를 심은 폴더, 두 번째 리뷰, 명세 검사의 질문, 지적 지문, 비밀값이 든 답, `holdout` 실패
+- 원인 말고도 넣을 사례: 삭제 표시, 문서 불일치 보고(언급과 이슈 참조가 든 두 줄 이상. 본문은 끊기고 저널과 실행 기록은 그대로인지 봄), 한글 파일 이름, 하위 저장소를 심은 폴더, 두 번째 리뷰, 명세 검사의 질문, 지적 지문, 비밀값이 든 답, `holdout` 실패
 - Docker 방식은 가짜 `docker`로 인자를 견주고, 진짜 컨테이너로는 단위 14에서 사례 둘(올림, 네트워크를 쓰는 검증)을 돌림
 
 ### 허용 차이
@@ -512,6 +516,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 |---|---|
 | 값의 가림이 Go와 같음 | `values_only_matches_go`(`crates/redact`, 3단계의 공유 사례) |
 | 본문 줄의 언급(`@이름`), 이슈 참조(`#12`, `GH-12`, 주소), 공백 처리가 Go와 같음 | `body_lines_match_go`, Go `TestBodyLine_SharedCases` |
+| 문서 불일치 줄은 언급과 이슈 참조만 끊기고 줄바꿈과 공백이 Go와 같게 남음 | `cut_refs_matches_go`, Go `TestCutRefs_SharedCases`. 여러 줄, 빈 줄, 들여쓰기, 이어진 공백, 한글에 붙은 `GH-12`가 든 사례를 넣음 |
 | 나가는 곳 모두에 비밀값이 남지 않음 | `every_sink_masks_planted_secrets`. 비밀값을 일감 제목, 에이전트 답, 검증 출력, 리뷰 지적, 오류 글에 심고 저널 파일, 일감 코멘트, PR 제목과 본문, 알림, 실행 기록, 남긴 지시 글, 진행 로그, 표준 오류를 찾음. `Sink::ALL`에 있는데 사례가 없으면 실패함 |
 | 자르기 전에 가림 | `masking_happens_before_clipping`(값이 자르는 경계에 걸침) |
 | `Masked`를 다른 곳에서 만들지 못함 | 비공개 필드라 컴파일이 막음. `masked_literal_takes_only_source_text`가 `Masked::literal`에 `&'static str`만 받는지 봄(`Box::leak`이 소스에 없음) |
@@ -633,7 +638,7 @@ CREATE INDEX IF NOT EXISTS finding_verdicts_key ON finding_verdicts(key, id);
 |---|---|---|
 | `testdata/gocompat/*.json`, `internal/localmd/sharedcases_test.go` | 1, 7 | 소문자, 기간, YAML 쓰기의 사례. 7이 로컬 일감과 문맥 고르기의 사례를 더함 |
 | `testdata/factory/judge/*.json` | 2, 3, 4, 5, 9, 10 | 판정 사례와 Go의 결과 |
-| `internal/pipeline/sharedcases_test.go` | 2, 3 | `TestJudge_SharedCases`, `TestBodyLine_SharedCases` |
+| `internal/pipeline/sharedcases_test.go` | 2, 3 | `TestJudge_SharedCases`, `TestBodyLine_SharedCases`, `TestCutRefs_SharedCases` |
 | `internal/workspace/sharedcases_test.go` | 3, 5 | `TestPathRules_SharedCases`, 대상 레포 설정의 오류 글 |
 | `internal/runner/sharedcases_test.go`, `internal/agent/sharedcases_test.go` | 2, 4 | docker 인자, 호스트 환경변수, 에이전트 출력 |
 | `internal/journal/journal.go`, `internal/journal/handover_test.go` | 6 | `HandedOver` |
@@ -767,7 +772,7 @@ cargo test --locked -p factory -p redact
 go test ./internal/pipeline ./internal/workspace -run 'SharedCases' -count=1 -v
 ```
 
-- 안전장치: `path_rules_match_go`, `values_only_matches_go`, `body_lines_match_go`, `masking_happens_before_clipping`, `masked_literal_takes_only_source_text`. diff의 비밀값 검사는 `secret_scan_matches_go`(실행까지 막는 것은 단위 9)
+- 안전장치: `path_rules_match_go`, `values_only_matches_go`, `body_lines_match_go`, `cut_refs_matches_go`, `masking_happens_before_clipping`, `masked_literal_takes_only_source_text`. diff의 비밀값 검사는 `secret_scan_matches_go`(실행까지 막는 것은 단위 9)
 
 ### 단위 4
 
