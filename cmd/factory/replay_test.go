@@ -639,3 +639,76 @@ func TestReplayInside_ExistingPlaceAsksFileSystem(t *testing.T) {
 		t.Errorf("그 안 = %q, %v. 기대 %q", got, err, place)
 	}
 }
+
+// 대상이 아직 없는 링크는 대상을 따라가 견준다. 대상이 만들어지면 링크와 대상이 같은 폴더가 된다.
+func TestReplayInside_DanglingLinkComparesTarget(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		links      [][2]string // 링크 이름과 적을 대상
+		dir, place string
+		inside     bool
+	}{
+		{"절대 경로 대상", [][2]string{{"memory", "ROOT/wiki"}}, "wiki/drafts", "memory", true},
+		{"대상 자신", [][2]string{{"memory", "ROOT/wiki"}}, "wiki", "memory", true},
+		{"상대 경로 대상", [][2]string{{"a/memory", "../wiki"}}, "wiki/drafts", "a/memory", true},
+		{"다른 링크 너머의 상대 경로 대상", [][2]string{{"a/b/memory", "../wiki"}, {"short", "a/b"}}, "a/wiki/drafts", "short/memory", true},
+		{"링크를 지나 위로 가는 대상", [][2]string{{"short", "a/b"}, {"memory", "short/../wiki"}}, "a/wiki/drafts", "memory", true},
+		{"없는 폴더를 지나 위로 가는 대상", [][2]string{{"memory", "none/../wiki"}}, "wiki/drafts", "memory", true},
+		{"링크가 가리키는 링크", [][2]string{{"memory", "next"}, {"next", "a/wiki"}}, "a/wiki/drafts", "memory", true},
+		{"링크 아래 폴더", [][2]string{{"link", "wiki"}}, "wiki/pages/drafts", "link/pages", true},
+		{"대상과 대소문자만 다름", [][2]string{{"memory", "wiki"}}, "Wiki/drafts", "memory", true},
+		{"dir 쪽이 링크", [][2]string{{"out", "memory/drafts"}}, "out", "memory", true},
+		{"둘 다 링크", [][2]string{{"out", "wiki/drafts"}, {"memory", "wiki"}}, "out/x", "memory", true},
+		{"대상과 앞부분만 같은 이름", [][2]string{{"memory", "wiki"}}, "wiki2/drafts", "memory", false},
+		{"링크 아래 폴더의 옆", [][2]string{{"link", "wiki"}}, "wiki/drafts", "link/pages", false},
+		{"다른 폴더 아래의 같은 이름", [][2]string{{"memory", "wiki"}}, "a/wiki", "memory", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "a", "b"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range c.links {
+				if err := os.Symlink(strings.Replace(l[1], "ROOT", root, 1), filepath.Join(root, l[0])); err != nil {
+					t.Fatal(err)
+				}
+			}
+			place := filepath.Join(root, c.place)
+			want := ""
+			if c.inside {
+				want = place
+			}
+			if got, err := replayInside(filepath.Join(root, c.dir), []string{place}); err != nil || got != want {
+				t.Errorf("replayInside(%s) = %q, %v. 기대 %q", c.dir, got, err, want)
+			}
+		})
+	}
+}
+
+// 끝까지 따라갈 수 없는 링크는 어디인지 알 수 없으므로 통과시키지 않는다.
+func TestReplayInside_LinkLoopIsError(t *testing.T) {
+	root := t.TempDir()
+	for _, l := range [][2]string{{"memory", "back"}, {"back", "memory"}} {
+		if err := os.Symlink(l[1], filepath.Join(root, l[0])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := replayInside(filepath.Join(root, "drafts"), []string{filepath.Join(root, "memory")}); err == nil {
+		t.Errorf("place가 순환하는 링크인데 통과했습니다: %q", got)
+	}
+	if got, err := replayInside(filepath.Join(root, "back", "drafts"), []string{filepath.Join(root, "wiki")}); err == nil {
+		t.Errorf("dir가 순환하는 링크를 지나는데 통과했습니다: %q", got)
+	}
+}
+
+// 대상을 따라가다 없는 이름이 아닌 까닭으로 막히면 통과시키지 않는다.
+func TestReplayInside_UnreadableLinkTargetIsError(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "file"), "")
+	if err := os.Symlink("file/none/../../wiki", filepath.Join(root, "memory")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := replayInside(filepath.Join(root, "drafts"), []string{filepath.Join(root, "memory")}); err == nil {
+		t.Errorf("파일을 폴더처럼 지나는 링크인데 통과했습니다: %q", got)
+	}
+}

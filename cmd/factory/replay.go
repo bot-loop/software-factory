@@ -342,22 +342,54 @@ func replayUnder(rest, missing string) bool {
 	return strings.HasPrefix(fold(rest)+sep, fold(missing)+sep)
 }
 
+// replayMaxLinks는 경로 하나에서 따라가는 링크 수의 상한이다. filepath.EvalSymlinks와 같다.
+const replayMaxLinks = 255
+
 // replayRealPath는 path의 절대 경로를 있는 부분(링크를 푼 것)과 아직 없는 끝부분으로 가른다. 다 있으면 rest가 비어 있다.
+// 대상이 아직 없는 링크도 대상을 따라간다. filepath.EvalSymlinks는 그런 링크와 없는 이름을 같은 오류로 알려 쓰지 않는다.
 func replayRealPath(path string) (real, rest string, err error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", "", err
 	}
+	sep := string(filepath.Separator)
+	real = sep
+	links := 0
+	for parts := strings.Split(abs, sep); len(parts) > 0; {
+		part := parts[0]
+		parts = parts[1:]
+		// 링크 대상의 ..는 앞의 링크를 푼 자리에서 올라간다. 그래서 대상을 filepath.Clean으로 줄이지 않는다.
+		next := filepath.Join(real, part)
+		info, err := os.Lstat(next)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", "", err
+		}
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			real = next
+			continue
+		}
+		if links++; links > replayMaxLinks {
+			return "", "", fmt.Errorf("%s: 링크가 순환하거나 너무 많이 이어집니다", path)
+		}
+		target, err := os.Readlink(next)
+		if err != nil {
+			return "", "", err
+		}
+		if filepath.IsAbs(target) {
+			real = sep
+		}
+		parts = append(strings.Split(target, sep), parts...)
+	}
 	for {
-		real, err := filepath.EvalSymlinks(abs)
+		_, err := os.Lstat(real)
 		if err == nil {
 			return real, rest, nil
 		}
-		if !errors.Is(err, os.ErrNotExist) || abs == filepath.Dir(abs) {
+		if !errors.Is(err, os.ErrNotExist) || real == filepath.Dir(real) {
 			return "", "", err
 		}
-		rest = filepath.Join(filepath.Base(abs), rest)
-		abs = filepath.Dir(abs)
+		rest = filepath.Join(filepath.Base(real), rest)
+		real = filepath.Dir(real)
 	}
 }
 
