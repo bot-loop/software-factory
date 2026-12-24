@@ -58,10 +58,10 @@ func TestReplayLoadCases(t *testing.T) {
 	}
 	for yaml, want := range map[string]string{
 		"repo: r\nbase_sha: a\nexpect: stop\n":                 "expect",
-		"repo: r\nbase_sha: a\nsplit: train\n":                 "split",
 		"repo: r\nbase_sha: a\nexpect: halted\nholdout: [x]\n": "holdout",
-		"base_sha: a\n": "repo",
-		"repo: r\n":     "base_sha",
+		"base_sha: a\n":         "repo",
+		"repo: r\n":             "base_sha",
+		"repo: r\nsplit: dev\n": "base_sha",
 	} {
 		if _, _, err := load(yaml); err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "secretname") {
 			t.Errorf("%q: %v", yaml, err)
@@ -71,6 +71,20 @@ func TestReplayLoadCases(t *testing.T) {
 	_, out, err = load("repo: r\nsplit: test\nmemo: x\n")
 	if err == nil || strings.Contains(err.Error()+out, "secretname") {
 		t.Errorf("test 사례: %v, %q", err, out)
+	}
+	// split이 dev도 test도 아니면 test를 잘못 적은 것일 수 있어 이름을 가린다.
+	for _, split := range []string{"train", "tset", "Test", "TEST", "Dev"} {
+		_, out, err := load("repo: r\nbase_sha: a\nsplit: " + split + "\nmemo: x\n")
+		if err == nil || err.Error() != "사례 하나의 case.yaml: split은 dev나 test입니다" {
+			t.Errorf("split %s의 오류: %v", split, err)
+		}
+		if out != "알림: 사례 하나의 case.yaml에 모르는 키가 있습니다: memo\n" {
+			t.Errorf("split %s의 알림: %q", split, out)
+		}
+	}
+	// split보다 먼저 걸리는 오류도 이름을 가린다.
+	if _, _, err := load("repo: r\nbase_sha: a\nexpect: stop\nsplit: tset\n"); err == nil || strings.Contains(err.Error(), "secretname") {
+		t.Errorf("expect와 split을 모두 잘못 적은 사례: %v", err)
 	}
 }
 

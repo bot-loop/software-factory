@@ -42,7 +42,8 @@ type replayCase struct {
 var replayCaseKeys = []string{"repo", "base_sha", "expect", "split", "holdout", "draft", "source"}
 
 // replayLoadCases는 dir 아래 모든 사례의 case.yaml을 읽고 검사한다. task.md와 holdout/은 열지 않는다.
-// 모르는 키는 out에 알리고 계속한다. test 사례의 알림과 오류에는 폴더 이름을 넣지 않는다.
+// 모르는 키는 out에 알리고 계속한다. 폴더 이름은 dev 사례의 알림과 오류에만 넣는다.
+// split이 dev도 test도 아니면 test를 잘못 적은 것일 수 있어 이름을 뺀다.
 // case.yaml을 읽거나 해석하지 못하면 test인지 알 수 없으므로 어느 사례든 폴더 이름과 원문을 뺀다.
 func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 	entries, err := os.ReadDir(dir)
@@ -66,8 +67,11 @@ func replayLoadCases(dir string, out io.Writer) ([]replayCase, error) {
 		if err := yaml.Unmarshal(raw, &keys); err != nil {
 			return nil, replayParseError(err)
 		}
-		who := c.Name
-		if c.Split == splitTest {
+		who := "사례 하나"
+		switch c.Split {
+		case "", splitDev:
+			who = c.Name
+		case splitTest:
 			who = "test 사례"
 		}
 		var unknown []string
