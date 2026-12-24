@@ -498,7 +498,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | 설정과 검증 명령은 base의 것 | `verify_uses_the_base_config`(에이전트가 `.factory.yaml`을 바꾼 사례) |
 | 검증 단계의 컨테이너는 네트워크가 없음 | `docker_args_match_go`(단계마다. 검증이면 `--network none`이고 비밀값 이름이 없음), `verify_container_cannot_reach_the_network`(진짜 docker. `FACTORY_DOCKER_IMAGE`가 있을 때) |
 | 호스트 검증에 비밀값과 온라인 설정이 가지 않음 | `host_env_matches_go`(단계마다 지우는 이름과 오프라인 환경변수) |
-| 비밀값이 든 변경을 올리지 않음 | `secret_in_diff_stops_like_go`(`+`로 시작하는 줄, 지운 줄, CR이 든 값) |
+| 비밀값이 든 변경을 올리지 않음 | `secret_in_diff_stops_like_go`(`+`로 시작하는 줄, 지운 줄, CR이 든 값, 여러 줄 값) |
 | 숨은 글이 관문과 에이전트에 보이지 않음 | `hidden_text_is_removed_like_go` |
 | 허용한 작성자의 일감만 받음 | `unknown_author_is_skipped` |
 | 에이전트가 심은 git 훅과 하위 저장소가 호스트에서 돌거나 올라가지 않음 | `planted_hooks_do_not_run`, `nested_repository_is_refused` |

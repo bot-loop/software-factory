@@ -11,25 +11,104 @@ import (
 // redacted는 비밀값 자리에 넣는 글이다.
 const redacted = "***"
 
-// leakedSecrets는 diff의 추가 줄에 글자 그대로 든 비밀값의 이름을 이름순으로 돌려준다.
+// minPieceBytes는 여러 줄 비밀값의 조각으로 찾는 가장 짧은 길이다. 비밀값으로 치는 가장 짧은 길이(SPEC §4)와 같다.
+// 이보다 짧은 줄은 `}`나 PEM의 마지막 줄처럼 다른 코드에도 흔해서 혼자서는 찾지 않는다.
+const minPieceBytes = 8
+
+// leakedSecrets는 diff의 추가 줄에 든 비밀값의 이름을 이름순으로 돌려준다. 아래 셋 중 하나면 든 것으로 본다.
+//   - 추가 줄 하나에 값 전체가 글자 그대로 있음
+//   - 추가 줄 하나에 값의 한 줄(secretPieces)이 있음. 들여쓰거나 일부만 옮겨 적은 값을 찾는다
+//   - 추가 줄이 낀 이어진 줄에 값의 모든 줄이 차례로 있음. 짧은 줄로만 된 값을 찾는다
 func leakedSecrets(diff string, secrets map[string]string) []string {
-	found := map[string]bool{}
-	for kind, line := range diffLines(diff) {
-		if kind != diffAdded {
-			continue
+	hunks := newSides(diff)
+	names := []string{}
+	for name, value := range secrets {
+		if value != "" && inDiff(diff, hunks, value) {
+			names = append(names, name)
 		}
-		for name, value := range secrets {
-			if value != "" && strings.Contains(line, value) {
-				found[name] = true
-			}
-		}
-	}
-	names := make([]string, 0, len(found))
-	for name := range found {
-		names = append(names, name)
 	}
 	sort.Strings(names)
 	return names
+}
+
+func inDiff(diff string, hunks []newSide, value string) bool {
+	lines := trimmedLines(value)
+	pieces := append(secretPieces(lines), value)
+	for kind, line := range diffLines(diff) {
+		if kind == diffAdded && slices.ContainsFunc(pieces, func(p string) bool { return strings.Contains(line, p) }) {
+			return true
+		}
+	}
+	whole := strings.Join(lines, "\n")
+	return len(whole) >= minPieceBytes && slices.ContainsFunc(hunks, func(h newSide) bool { return h.adds(whole) })
+}
+
+// secretPieces는 비밀값의 줄 가운데 혼자 있어도 유출로 보는 줄이다. 짧은 줄과 PEM 머리·꼬리 줄은 뺀다.
+func secretPieces(lines []string) []string {
+	var pieces []string
+	for _, line := range lines {
+		if len(line) >= minPieceBytes && !pemBoundary(line) {
+			pieces = append(pieces, line)
+		}
+	}
+	return pieces
+}
+
+// pemBoundary는 `-----BEGIN …-----`, `-----END …-----` 줄인지 본다. 키마다 같은 글이라 비밀이 아니고 키를 읽는 코드에도 나온다.
+func pemBoundary(line string) bool {
+	return (strings.HasPrefix(line, "-----BEGIN ") || strings.HasPrefix(line, "-----END ")) && strings.HasSuffix(line, "-----")
+}
+
+// trimmedLines는 s의 줄에서 앞뒤 공백을 떼고 빈 줄을 뺀 것이다. LF, CRLF, CR을 모두 줄바꿈으로 읽는다.
+func trimmedLines(s string) []string {
+	var lines []string
+	for line := range strings.SplitSeq(lfNewlines.Replace(s), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// newSide는 hunk 하나를 바꾼 뒤의 줄이다. 앞뒤 공백을 떼고 빈 줄을 뺀다.
+type newSide struct {
+	lines []string
+	added []bool // lines의 줄마다 추가 줄인지
+}
+
+// newSides는 diff의 hunk마다 문맥 줄과 추가 줄을 모은다. git은 비밀값의 가운데 줄이 전부터 있던 줄과 같으면 문맥 줄로 적는다.
+func newSides(diff string) []newSide {
+	hunks := []newSide{{}}
+	for kind, line := range diffLines(diff) {
+		switch {
+		case strings.HasPrefix(line, "@@"):
+			hunks = append(hunks, newSide{})
+		case kind == diffAdded, strings.HasPrefix(line, " "):
+			h := &hunks[len(hunks)-1]
+			for _, l := range trimmedLines(line[1:]) {
+				h.lines = append(h.lines, l)
+				h.added = append(h.added, kind == diffAdded)
+			}
+		}
+	}
+	return hunks
+}
+
+// adds는 whole이 추가 줄을 하나라도 끼고 들어 있는지 본다. 문맥 줄에만 있는 값은 이번 변경이 올리는 것이 아니다.
+func (h newSide) adds(whole string) bool {
+	text := strings.Join(h.lines, "\n")
+	span := strings.Count(whole, "\n") + 1
+	for from := 0; ; {
+		i := strings.Index(text[from:], whole)
+		if i < 0 {
+			return false
+		}
+		first := strings.Count(text[:from+i], "\n")
+		if slices.Contains(h.added[first:first+span], true) {
+			return true
+		}
+		from += i + 1
+	}
 }
 
 func (d Deps) redact(s string) string { return Redact(d.Secrets, s) }
