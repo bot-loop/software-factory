@@ -278,7 +278,7 @@ func TestRun_CutsMentionsAndRefsOfMismatchInBody(t *testing.T) {
 	if got := stepDetail(t, d, journal.StepAgent); got != lines {
 		t.Errorf("저널의 agent 단계 = %q, 기대 %q", got, lines)
 	}
-	wantNote := []string{runNote(noteMismatch, lines)}
+	wantNote := []string{d.runNote(noteMismatch, lines)}
 	if len(f.records) != 1 || !slices.Equal(f.records[0].Notes, wantNote) {
 		t.Errorf("실행 기록 = %+v, 기대 메모 %q", f.records, wantNote)
 	}

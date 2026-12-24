@@ -98,11 +98,12 @@ func TestRework_RecordsHumanFeedback(t *testing.T) {
 
 func TestRunNote_ClipsAt2000Chars(t *testing.T) {
 	t.Parallel()
-	note := runNote("사람의 수정 요청:", strings.Repeat("가", 3000))
+	var d Deps
+	note := d.runNote("사람의 수정 요청:", strings.Repeat("가", 3000))
 	if n := utf8.RuneCountInString(note); n != 2001 || !strings.HasSuffix(note, "가…") {
 		t.Errorf("메모 길이 = %d, 끝 = %q", n, note[len(note)-10:])
 	}
-	if short := runNote("시도 1 리뷰 지적:", "- 짧음"); short != "시도 1 리뷰 지적:\n  - 짧음" {
+	if short := d.runNote("시도 1 리뷰 지적:", "- 짧음"); short != "시도 1 리뷰 지적:\n  - 짧음" {
 		t.Errorf("짧은 메모 = %q", short)
 	}
 }
