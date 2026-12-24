@@ -227,7 +227,7 @@ func (d Deps) start(ctx context.Context, task core.Task, human string, accept bo
 	defer cancel()
 	w, err := d.implement(workCtx, task, run, human)
 	if human != "" {
-		w.notes = append([]string{runNote(noteHuman, human)}, w.notes...)
+		w.notes = append([]string{d.runNote(noteHuman, human)}, w.notes...)
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -322,7 +322,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 	defer func() {
 		w.notes = reviews
 		if mismatch != "" {
-			w.notes = append(w.notes, runNote(noteMismatch, mismatch))
+			w.notes = append(w.notes, d.runNote(noteMismatch, mismatch))
 		}
 		if err != nil {
 			w.ws, w.refreshed = prepared, refreshed // 시간 초과 뒤 검증이 읽는다
@@ -638,7 +638,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 						held, rest := d.holdSecurity(review.Issues, keys)
 						observed = held
 						if len(rest) == 0 {
-							reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), keyedIssues(review.Issues, keys)))
+							reviews = append(reviews, d.runNote(fmt.Sprintf(noteReview, attempt), keyedIssues(review.Issues, keys)))
 							d.Logf("%s 두 번째 리뷰의 보안 지적을 관찰 기간이라 막지 않음", task.ID)
 							continue
 						}
@@ -650,7 +650,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				}
 			}
 			if rejected {
-				reviews = append(reviews, runNote(fmt.Sprintf(noteReview, attempt), noted))
+				reviews = append(reviews, d.runNote(fmt.Sprintf(noteReview, attempt), noted))
 				exhausted = core.CauseReviewExhausted
 				reason = "리뷰에서 고칠 점이 나왔습니다.\n- " + issues
 				feedback = feedbackReview(issues)
@@ -1073,7 +1073,7 @@ func Resume(ctx context.Context, d Deps) (map[string]Result, error) {
 			}
 			var notes []string
 			if answered.Detail != "" {
-				notes = []string{runNote(noteMismatch, answered.Detail)}
+				notes = []string{d.runNote(noteMismatch, answered.Detail)}
 			}
 			res, err = d.afterPush(ctx, task, r.ID, push.Attempt, push.Detail, noteOpened, notes)
 		default:
@@ -1539,10 +1539,11 @@ const (
 // runNote는 실행 기록에 남길 메모 하나를 만든다. 머리 줄 아래에 글의 줄을 두 칸 들여 쓰고 빈 줄은 뺀다.
 // 기록 파일은 빈 줄로 메모를, `### `로 실행을 나누므로 사람이나 리뷰어가 쓴 글이 그 경계를 만들지 못하게 한다.
 // 2000자를 넘으면 2000자까지 남기고 끝에 …를 붙인다.
-func runNote(head, text string) string {
+// 비밀값은 줄로 나누기 전에 가린다. 들여 쓴 여러 줄 값과 자르는 자리에 걸린 값은 record의 가림이 찾을 수 없다.
+func (d Deps) runNote(head, text string) string {
 	var b strings.Builder
 	b.WriteString(head)
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(d.redact(text), "\n") {
 		if line = strings.TrimRight(line, " \t\r"); strings.TrimSpace(line) != "" {
 			b.WriteString("\n  " + line)
 		}
@@ -1550,7 +1551,7 @@ func runNote(head, text string) string {
 	return clipNote(b.String())
 }
 
-// clipNote는 noteMaxRunes를 넘는 글을 거기까지 남기고 끝에 …를 붙인다.
+// clipNote는 noteMaxRunes를 넘는 글을 거기까지 남기고 끝에 …를 붙인다. 비밀값을 가린 글에만 쓴다.
 func clipNote(s string) string {
 	if r := []rune(s); len(r) > noteMaxRunes {
 		return string(r[:noteMaxRunes]) + "…"
