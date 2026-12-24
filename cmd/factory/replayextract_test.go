@@ -355,3 +355,18 @@ func TestReplayExtract_RejectsBeforeReading(t *testing.T) {
 		t.Errorf("로컬 결과물 창구: %v", err)
 	}
 }
+
+// memory.dir이 아직 없는 폴더를 가리키는 링크면 그 폴더를 직접 적은 -out도 거절한다.
+func TestReplayExtract_RejectsDanglingMemoryTarget(t *testing.T) {
+	f := newExtractFixture(t, "https://github.com/o/r")
+	target := filepath.Join(f.dir, "wiki")
+	if err := os.Symlink(target, filepath.Join(f.dir, "memory")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.extract("-out", filepath.Join(target, "drafts")); err == nil || !strings.Contains(err.Error(), "에이전트가 읽는") {
+		t.Errorf("memory.dir이 가리키는 폴더 안: %v", err)
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Errorf("memory.dir이 가리키는 폴더를 만들었습니다: %v", err)
+	}
+}
