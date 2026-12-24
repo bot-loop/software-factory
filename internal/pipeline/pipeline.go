@@ -631,7 +631,7 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 				secondApproved = p.step == journal.StepReview2 && review.Verdict == VerdictApprove
 				if review.Verdict == VerdictRequestChanges {
 					keys := d.issueKeys(ctx, ws, run, attempt, task.ID, review.Issues)
-					if err := d.Journal.Findings(run, attempt, p.step, keys, review.Issues, d.Now()); err != nil {
+					if err := d.writeFindings(run, attempt, p.step, keys, review.Issues); err != nil {
 						d.Logf("%s 리뷰 지적 기록 실패: %v", task.ID, err)
 					}
 					if p.step == journal.StepReview2 && observing {
@@ -907,6 +907,18 @@ func (d Deps) writeStep(run int64, attempt int, name string, ok bool, detail str
 // finishRun은 실행을 닫는다. 실행을 닫는 길은 모두 여기를 지나며 사유의 비밀값을 가린다.
 func (d Deps) finishRun(run int64, outcome, cause string, attempts int, url, detail string) error {
 	return d.Journal.FinishCause(run, outcome, cause, attempts, url, d.redact(detail), d.Now())
+}
+
+// writeFindings는 리뷰 지적을 지문과 함께 저널에 적는다. 지적을 적는 길은 모두 여기를 지나며 지적의 비밀값을 가린다.
+// 비밀값이 든 지문은 빈 값으로 적는다. 가린 꼴은 지문의 꼴이 아니고, 서로 다른 원인이 같은 지문으로 세어진다.
+func (d Deps) writeFindings(run int64, attempt int, step string, keys, issues []string) error {
+	keys = slices.Clone(keys)
+	for i, k := range keys {
+		if d.redact(k) != k {
+			keys[i] = ""
+		}
+	}
+	return d.Journal.Findings(run, attempt, step, keys, d.redactAll(issues), d.Now())
 }
 
 // agentStep은 에이전트를 부른 단계를 그 답의 비용, 턴 수, 모델과 지시 글의 해시와 함께 적는다.
@@ -1550,13 +1562,9 @@ func (d Deps) record(ctx context.Context, task core.Task, outcome string, attemp
 	if d.Memory == nil {
 		return
 	}
-	shown := make([]string, len(notes))
-	for i, n := range notes {
-		shown[i] = d.redact(n)
-	}
 	err := d.Memory.Record(ctx, core.RunRecord{
 		TaskID: task.ID, Title: task.Title, Outcome: outcome,
-		Attempts: attempts, Notes: shown, URL: url, At: d.Now(),
+		Attempts: attempts, Notes: d.redactAll(notes), URL: url, At: d.Now(),
 	})
 	if err != nil {
 		d.Logf("%s 기억 기록 실패: %v", task.ID, err)

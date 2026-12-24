@@ -98,7 +98,8 @@ func (d Deps) issueKeys(ctx context.Context, ws *workspace.Workspace, run int64,
 		d.Logf("%s 지문을 지을 빈 폴더를 만들지 못함: %v", taskID, err)
 		return keys
 	}
-	prompt := KeysPrompt(issues, known)
+	// 지문에 비밀값이 옮겨지지 않게 지시에는 가린 지적을 넣는다. 비밀값만 다른 지적은 같은 글이 된다
+	prompt := KeysPrompt(d.redactAll(issues), known)
 	started := d.Now()
 	raw, err := d.Keyer.Run(ctx, scratch, prompt)
 	answer := agent.Parse(raw)

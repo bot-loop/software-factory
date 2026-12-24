@@ -32,6 +32,15 @@ func leakedSecrets(diff string, secrets map[string]string) []string {
 
 func (d Deps) redact(s string) string { return Redact(d.Secrets, s) }
 
+// redactAll은 글마다 비밀값을 가린 새 목록이다. 받은 목록은 바꾸지 않는다.
+func (d Deps) redactAll(texts []string) []string {
+	out := make([]string, len(texts))
+	for i, s := range texts {
+		out[i] = d.redact(s)
+	}
+	return out
+}
+
 // Redact는 s에 든 비밀값(이름 → 값)을 ***로 바꾼다. 한 값이 다른 값을 품을 수 있어 긴 값부터 바꾼다.
 // Sanitize를 거친 글에는 비밀값도 CR 같은 제어 문자가 빠진 꼴로 남으므로 같은 정리를 한 값도 함께 찾는다.
 // 빈 값은 건너뛴다. 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다.
