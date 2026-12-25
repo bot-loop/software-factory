@@ -218,6 +218,30 @@ fn is_int(s: &str) -> bool {
     body.chars().all(|c| c.is_ascii_digit())
 }
 
+/// `is_int`가 참인 글을 읽는다. `i64`를 넘으면 `None`이다.
+fn parse_int(s: &str) -> Option<i64> {
+    let body = s.strip_prefix(['+', '-']).unwrap_or(s);
+    let (digits, radix) = match body.get(..2) {
+        Some("0x" | "0X") => (&body[2..], 16),
+        Some("0o") => (&body[2..], 8),
+        Some("0b" | "0B") => (&body[2..], 2),
+        Some(two) if two.starts_with('0') => (body, 8),
+        _ => (body, 10),
+    };
+    let n = i128::from_str_radix(digits, radix).ok()?;
+    i64::try_from(if s.starts_with('-') { -n } else { n }).ok()
+}
+
+/// 실수 꼬리표가 붙은 글을 읽는다.
+fn parse_float(s: &str) -> Option<f64> {
+    match s.trim_start_matches(['+', '-']) {
+        ".inf" | ".Inf" | ".INF" if s.starts_with('-') => Some(f64::NEG_INFINITY),
+        ".inf" | ".Inf" | ".INF" => Some(f64::INFINITY),
+        ".nan" | ".NaN" | ".NAN" => Some(f64::NAN),
+        _ => s.parse().ok(),
+    }
+}
+
 fn is_float(s: &str) -> bool {
     let b = s.as_bytes();
     let mut i = 0;
@@ -440,6 +464,51 @@ impl Decoder {
                 None
             }
         }
+    }
+
+    /// 정수(Go `int`). 실수는 소수점 아래를 버린다. null은 `None`이다.
+    pub fn int(&mut self, n: &Node) -> Option<i64> {
+        self.scalar(n, "int", |tag, value| {
+            let plain = value.replace('_', "");
+            match tag {
+                "!!int" => parse_int(&plain),
+                // Go의 비교와 같이 위쪽만 본다. NaN은 거짓이다
+                "!!float" => parse_float(&plain)
+                    .filter(|v| *v <= i64::MAX as f64)
+                    .map(|v| v as i64),
+                _ => None,
+            }
+        })
+    }
+
+    /// 논리값. YAML 1.1의 `yes`, `off` 같은 글도 받는다. null은 `None`이다.
+    pub fn boolean(&mut self, n: &Node) -> Option<bool> {
+        self.scalar(n, "bool", |tag, value| match (tag, value) {
+            ("!!bool", "true" | "True" | "TRUE") => Some(true),
+            ("!!bool", "false" | "False" | "FALSE") => Some(false),
+            ("!!str", "y" | "Y" | "yes" | "Yes" | "YES" | "on" | "On" | "ON") => Some(true),
+            ("!!str", "n" | "N" | "no" | "No" | "NO" | "off" | "Off" | "OFF") => Some(false),
+            _ => None,
+        })
+    }
+
+    /// 꼬리표와 글로 값 하나를 읽는다. `read`가 읽지 못하면 형이 맞지 않는 오류다.
+    fn scalar<T>(
+        &mut self,
+        n: &Node,
+        ty: &str,
+        read: impl Fn(&str, &str) -> Option<T>,
+    ) -> Option<T> {
+        let (n, a) = self.enter(n)?;
+        let got = match &n.kind {
+            Kind::Scalar { value, .. } => read(&n.tag(), value),
+            _ => None,
+        };
+        if got.is_none() && !n.is_null() {
+            self.terror(n, ty);
+        }
+        self.leave(a);
+        got
     }
 
     /// 글자 목록. 풀리지 않은 원소와 null 원소는 빠진다. null 자체는 빈 목록(없음)이다.

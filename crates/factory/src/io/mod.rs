@@ -12,6 +12,7 @@ pub mod notify;
 pub mod proc;
 pub mod runner;
 pub mod state;
+pub mod workspace;
 
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{self, Read, Write};
