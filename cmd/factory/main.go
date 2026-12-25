@@ -177,6 +177,8 @@ const (
 	// OpenAI Codex CLI의 API 키 환경변수. 있으면 ChatGPT 로그인을 두고 API로 과금될 수 있다.
 	openaiKeyEnv = "OPENAI_API_KEY"
 	codexKeyEnv  = "CODEX_API_KEY"
+	// 데몬 factoryd(crates/factoryd)의 토큰. 팩토리는 쓰지 않고 가리고 지우기만 한다
+	factorydTokenEnv = "FACTORYD_TOKEN"
 	// agent.auth의 값. claude와 codex가 구독(Claude 구독, ChatGPT 로그인)으로만 인증하게 한다.
 	subscriptionAuth = "subscription"
 )
@@ -197,11 +199,11 @@ const minSecretBytes = 8
 // ghTokenEnvs는 gh CLI가 GITHUB_TOKEN 말고도 읽는 토큰 이름이다 (gh help environment).
 var ghTokenEnvs = []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
 
-// secretNames는 팩토리가 비밀값으로 다루는 환경변수 이름이다: 에이전트에 넘기는 값, GitHub(gh CLI 포함)·Jira 토큰, Claude 인증, 웹훅 주소, 살아 있음 신호 주소.
+// secretNames는 팩토리가 비밀값으로 다루는 환경변수 이름이다: 에이전트에 넘기는 값, GitHub(gh CLI 포함)·Jira 토큰, Claude 인증, 데몬(factoryd) 토큰, 웹훅 주소, 살아 있음 신호 주소.
 // 가림과 올릴 내용 검사(secrets), host 방식이 자식 프로세스에서 지우는 이름이 이 목록 하나를 쓴다.
 func secretNames(cfg config) []string {
 	names := append([]string{tokenEnv}, ghTokenEnvs...)
-	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv)
+	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv, factorydTokenEnv)
 	names = append(names, cfg.Sandbox.AgentEnv...)
 	for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
 		if name != "" {

@@ -1,0 +1,14 @@
+# factoryd(상시 데몬)의 설정. ~/factory-projects/factoryd.toml로 복사하고 /home/me를 자기 홈 폴더로 바꾼다.
+# 확인: factoryd check -c ~/factory-projects/factoryd.toml
+# 토큰은 여기에 적지 않는다. 환경변수 FACTORYD_TOKEN으로 준다(../systemd/factoryd.service).
+
+listen = "127.0.0.1:7410"                     # 루프백 IP와 포트만. 호스트 이름은 받지 않는다
+projects_dir = "/home/me/factory-projects"    # factory -C, ontology -C와 같은 폴더
+home = "software-factory"                     # 데몬의 메모리 표본을 적을 프로젝트. projects_dir 바로 아래의 폴더 이름
+schema = "/home/me/src/ontology/schema.yaml"
+wiki = "/home/me/src/llm-wiki"
+secret_env = []                               # 기본 이름 말고 더 가릴 환경변수. 예: ["DIGEST_WEBHOOK"]. 값이 없으면 시작하지 않는다
+
+# 사람이 쓰는 체크아웃. 프로젝트 이름 = 폴더들
+[checkouts]
+software-factory = ["/home/me/src/software-factory"]

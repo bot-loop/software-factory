@@ -1,0 +1,29 @@
+[package]
+name = "factoryd"
+version = "0.1.0"
+description = "상시 데몬. 루프백 HTTP, 저널 쓰기 큐, 자기 메모리 기록"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+clap = { version = "4", features = ["derive"] }
+# 본문 상한. axum이 이미 쓰는 판이다
+http-body-util = "0.1"
+journal = { path = "../journal" }
+memory-stats = "1.2"
+redact = { path = "../redact" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+subtle = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "1"
+
+[dev-dependencies]
+# 테스트가 Go의 표가 든 저널을 만들고 읽는다
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[lints]
+workspace = true

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"software-factory/internal/runner"
 )
 
 // clearSecretEnv는 팩토리가 늘 비밀값으로 읽는 환경변수를 테스트 동안 비운다.
@@ -63,5 +65,31 @@ func TestSecretNames_MatchRustList(t *testing.T) {
 	rust := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
 	if names := secretNames(config{}); !slices.Equal(rust, names) {
 		t.Errorf("env-names.txt = %q, secretNames = %q", rust, names)
+	}
+}
+
+// 데몬의 토큰은 저널을 읽는 도구를 부를 수 있는 값이라 에이전트에 넘기지 않고 저널과 로그에서 가린다.
+func TestSecrets_IncludesFactorydToken(t *testing.T) {
+	clearSecretEnv(t)
+	const token = "factoryd-fake-token-0123456789abcdef"
+	t.Setenv("FACTORYD_TOKEN", token)
+	if secrets(config{})["FACTORYD_TOKEN"] != token {
+		t.Error("secrets에 FACTORYD_TOKEN이 없습니다")
+	}
+	conf := "sandbox: {kind: host}\n" + validRest
+	cfg, root, err := loadConfig(writeConfig(t, conf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps, err := build(cfg, root, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, ok := deps.Runner.(runner.Host)
+	if !ok {
+		t.Fatalf("Runner = %T, 기대 runner.Host", deps.Runner)
+	}
+	if !slices.Contains(host.Drop, "FACTORYD_TOKEN") || slices.Contains(host.AgentKeep, "FACTORYD_TOKEN") {
+		t.Errorf("호스트 Runner가 FACTORYD_TOKEN을 지우지 않습니다: Drop %q, AgentKeep %q", host.Drop, host.AgentKeep)
 	}
 }
