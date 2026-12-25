@@ -1,4 +1,5 @@
 //! 크레이트 경계. Rust에서 저널에 쓰는 길이 `journal`의 `writer.rs` 하나인지 소스와 의존성으로 본다.
+#![allow(clippy::unwrap_used)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

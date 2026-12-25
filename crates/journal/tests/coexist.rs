@@ -1,4 +1,5 @@
 //! Go가 만든 저널을 함께 쓰는 규칙. 표 모양과 자료는 `testdata/journal/`에서 읽고 그 파일은 Go 테스트만 쓴다.
+#![allow(clippy::unwrap_used)]
 
 use std::fs;
 use std::io::Write;
