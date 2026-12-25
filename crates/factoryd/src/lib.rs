@@ -27,7 +27,7 @@ use redact::Redactor;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{signal, SignalKind};
 use tokio::sync::oneshot;
-use tokio::time::{interval, timeout, MissedTickBehavior};
+use tokio::time::{interval_at, timeout, Instant, MissedTickBehavior};
 
 use config::{Config, ConfigError};
 use hooks::Hooks;
@@ -249,9 +249,11 @@ impl Daemon {
             let _ = stopped.await;
         });
         let mut server = tokio::spawn(server.into_future());
+        // 아래 루프에 맡기면 신호가 먼저 왔을 때 시작 표본이 빠진다
+        self.sample();
         log.line(&format!("http://{addr} 에서 들음"));
 
-        let mut tick = interval(rss::INTERVAL);
+        let mut tick = interval_at(Instant::now() + rss::INTERVAL, rss::INTERVAL);
         tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             tokio::select! {
