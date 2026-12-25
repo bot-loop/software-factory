@@ -988,7 +988,7 @@ const LINES: &str = "planted-first-line\nplanted-second-line";
 const KEYLIKE: &str = "planted-key-value";
 
 /// 비밀값을 일감 제목, 에이전트 답, 검증 출력, 리뷰 지적, 오류 글에 심고 바깥으로 나간 글을 모두 찾는다.
-/// 새 `Sink`를 더하면 아래 `match`가 컴파일되지 않는다.
+/// 새 `Sink`를 더하면 아래 `match`가 컴파일되지 않는다. 자르는 자리에 걸친 값은 `cut_*`가 따로 본다.
 #[test]
 fn every_sink_masks_planted_secrets() {
     let lab = Lab::new(&[(
@@ -1146,6 +1146,10 @@ fn every_sink_masks_planted_secrets() {
     let asked = keyer.prompts().join("\n");
     assert!(asked.contains("지적 *** ***"), "{asked}");
     commands_mask_what_they_print(&other);
+    cut_output_is_masked_first();
+    cut_output_is_masked_first_for_reviewers();
+    cut_mismatch_is_masked_first();
+    held_security_findings_are_masked_first();
     // 저널은 표가 아니라 파일로도 본다. WAL에 남은 것까지 찾는다
     drop(requests);
     drop(d);
@@ -1159,6 +1163,161 @@ fn every_sink_masks_planted_secrets() {
             }
         }
     }
+}
+
+/// 가리지 않고 자르면 남는 `SECRET`의 끝 조각
+const CUT_PART: &str = "cret/값";
+/// 다음 지시와 사유에 남기는 출력의 바이트 수. `pipeline::run`의 `OUTPUT_TAIL`과 같다
+const CUT_TAIL: usize = 4000;
+
+/// 끝 `CUT_TAIL`바이트만 남기면 `SECRET`의 중간에서 잘리는 출력과, 그것을 먼저 가린 글이다.
+fn cut_output() -> (String, String) {
+    let rest = "x".repeat(CUT_TAIL - CUT_PART.len());
+    (format!("{SECRET}{rest}"), format!("***{rest}"))
+}
+
+/// 준비, 기준선, 의존성 다시 받기, 검증의 출력을 자르는 자리가 값의 중간이어도
+/// 사유, 저널, 코멘트, 알림, 실행 기록, 진행 로그, 다음 지시에 값의 뒷부분이 남지 않는다. Go `TestRun_RedactsSecretCutByTail`.
+fn cut_output_is_masked_first() {
+    let (output, masked) = cut_output();
+    let refresh = "setup:\n  - if grep -q b deps.txt; then cat msg; exit 1; fi\n\
+        refresh_setup_on:\n  - deps.txt\nverify:\n  - \"true\"\n";
+    // 에이전트를 두 번 부르면 두 번째 지시에 첫 실패의 출력이 들어 있다
+    for (config, cause, calls) in [
+        (
+            "setup:\n  - cat msg; exit 1\nverify:\n  - \"true\"\n",
+            "setup_failed",
+            0,
+        ),
+        (
+            "verify:\n  - cat msg; exit 1\nverify_baseline: true\n",
+            "base_broken",
+            0,
+        ),
+        (refresh, "refresh_exhausted", 2),
+        ("verify:\n  - cat msg; exit 1\n", "verify_exhausted", 2),
+    ] {
+        let lab = Lab::new(&[
+            (".factory.yaml", config),
+            ("deps.txt", "a\n"),
+            ("msg", &output),
+        ]);
+        let agent = Bot::new(|_, dir, _, _| {
+            write(dir.join("deps.txt"), "a\nb\n");
+            write(dir.join("hello.txt"), "ok\n");
+            says("완료")
+        });
+        let mut d = lab.deps(&agent, &[("KEY", SECRET)]);
+        d.max_attempts = 2;
+        d.prompts = Some(PromptDir {
+            dir: lab.state().join("prompts"),
+            max_bytes: 100_000,
+        });
+        let detail = ended(&d, Outcome::Escalated);
+        assert_eq!(lab.journal("SELECT cause FROM runs"), [cause]);
+        let prompts = agent.prompts();
+        assert_eq!(prompts.len(), calls, "{cause}");
+
+        let world = &lab.world;
+        let mut shown = vec![
+            ("사유", detail),
+            ("저널", lab.journal("SELECT detail FROM runs").join("\n")),
+            ("코멘트", world.comments.lock().unwrap().join("\n")),
+        ];
+        if calls > 0 {
+            shown.push(("다음 지시", prompts[1].clone()));
+            let kept = lab.state().join("prompts/1-2-agent.txt");
+            shown.push(("남긴 지시", read(kept)));
+        }
+        for (place, text) in &shown {
+            assert!(
+                text.contains(&masked),
+                "{cause}: {place}에 가린 출력이 없음: {text}"
+            );
+        }
+        let steps = lab.journal("SELECT detail FROM steps").join("\n");
+        shown.push(("단계", steps));
+        shown.push(("알림", world.notices.lock().unwrap().join("\n")));
+        let records = world.records.lock().unwrap();
+        assert_eq!(records.len(), 1, "{cause}");
+        shown.push(("실행 기록", format!("{records:?}")));
+        shown.push(("진행 로그", world.log.lock().unwrap().join("\n")));
+        for (place, text) in &shown {
+            assert!(
+                !text.contains(CUT_PART),
+                "{cause}: {place}에 값의 조각이 남음: {text}"
+            );
+        }
+    }
+}
+
+/// 통과한 검증 출력을 두 리뷰어의 지시에 넣을 때도 자르기 전에 가린다. Go `TestRun_RedactsSecretCutByTailInReviewPrompt`.
+fn cut_output_is_masked_first_for_reviewers() {
+    let (output, masked) = cut_output();
+    let lab = Lab::new(&[
+        (".factory.yaml", "verify:\n  - cat msg\n"),
+        ("msg", &output),
+    ]);
+    let mut d = lab.deps(&writes("ok\n"), &[("KEY", SECRET)]);
+    let (first, second) = (Bot::saying(&[APPROVE]), Bot::saying(&[APPROVE]));
+    d.reviewer = Some(Arc::clone(&first) as Arc<dyn Agent>);
+    d.second_reviewer = Some(Arc::clone(&second) as Arc<dyn Agent>);
+    ended(&d, Outcome::Published);
+    for reviewer in [first, second] {
+        let prompts = reviewer.prompts();
+        assert_eq!(prompts.len(), 1);
+        let text = &prompts[0];
+        assert!(
+            text.contains(&masked),
+            "리뷰 지시에 가린 출력이 없음: {text}"
+        );
+        assert!(
+            !text.contains(CUT_PART),
+            "리뷰 지시에 값의 조각이 남음: {text}"
+        );
+    }
+}
+
+/// 숨은 글이 갈라놓은 값은 문서 불일치 줄에서 숨은 글을 지운 뒤에야 보인다.
+/// 메모의 2000자 경계가 그 값의 중간이어도 값의 앞부분이 단계와 본문과 실행 기록에 남지 않는다.
+fn cut_mismatch_is_masked_first() {
+    let (front, back) = SECRET.split_at("planted+".len());
+    let head = "문서 불일치: ";
+    let pad = "가".repeat(2000 - head.chars().count() - front.len());
+    let said = format!("{head}{pad}{front}<!-- 숨은 글 -->{back}");
+    let lab = Lab::plain();
+    let agent = Bot::new(move |_, dir, _, _| {
+        write(dir.join("hello.txt"), "ok\n");
+        says(&said)
+    });
+    let d = lab.deps(&agent, &[("KEY", SECRET)]);
+    ended(&d, Outcome::Published);
+    let shown = [
+        lab.journal("SELECT detail FROM steps").join("\n"),
+        lab.world.opened.lock().unwrap()[0].body.as_str().into(),
+        format!("{:?}", lab.world.records.lock().unwrap()),
+    ];
+    for text in shown {
+        assert!(text.contains(&pad[..300]), "불일치 줄이 없음: {text}");
+        assert!(!text.contains(front), "값의 조각이 남음: {text}");
+    }
+}
+
+/// 언급과 이슈 참조를 끊은 뒤에는 글자 그대로 찾을 수 없는 값도 막지 않은 보안 지적에 남지 않는다. Go `TestRun_ObservedIssueIsCleanedInBody`.
+fn held_security_findings_are_masked_first() {
+    let secret = "pw12345@db#7";
+    let lab = Lab::plain();
+    let mut d = lab.deps(&writes("ok\n"), &[("KEY", secret)]);
+    let issue = format!("{SECURITY_MARK} 주소 {secret} 노출");
+    let found = json!({"verdict": "request_changes", "issues": [issue]}).to_string();
+    d.reviewer = Some(Bot::saying(&[APPROVE]));
+    d.second_reviewer = Some(Bot::saying(&[&found]));
+    d.observe_until = Some("2099-01-01T00:00[UTC]".parse().unwrap());
+    ended(&d, Outcome::Published);
+    let opened = lab.world.opened.lock().unwrap();
+    let body = opened[0].body.as_str();
+    assert!(body.contains("주소 *** 노출"), "{body}");
+    assert!(!body.contains("pw12345"), "값의 조각이 남음: {body}");
 }
 
 /// `secret`을 옵션, 설정 경로, 상태 폴더, 프로젝트 폴더의 이름에 심고 명령이 찍은 글을 본다.
