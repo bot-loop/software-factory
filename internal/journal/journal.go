@@ -156,6 +156,17 @@ func addColumn(db *sql.DB, table, column, decl string) error {
 
 func (j *Journal) Close() error { return j.db.Close() }
 
+// HandedOver는 이 저널의 실행 표를 Rust factory가 넘겨받았는지다(journal_parts의 core 줄, SPEC.md §3). 참이면 Go는 읽기만 한다.
+func (j *Journal) HandedOver() (bool, error) {
+	var parts int
+	if err := j.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'journal_parts'`).Scan(&parts); err != nil || parts == 0 {
+		return false, err
+	}
+	var core int
+	err := j.db.QueryRow(`SELECT COUNT(*) FROM journal_parts WHERE name = 'core'`).Scan(&core)
+	return core > 0, err
+}
+
 // Run은 실행 한 번이다. 끝나지 않았으면 Outcome이 비어 있다.
 type Run struct {
 	ID     int64

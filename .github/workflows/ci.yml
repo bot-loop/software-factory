@@ -30,7 +30,7 @@ jobs:
   rust:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       # rust-toolchain.toml의 판과 구성 요소를 깐다
@@ -43,9 +43,14 @@ jobs:
           go-version-file: go.mod
       - name: 저널을 함께 쓰는 대조용 Go 프로그램
         run: go build -o "$RUNNER_TEMP/journalwriter" ./internal/journal/testdata/writer
+      - name: 번갈아 돌릴 Go factory
+        run: go build -o "$RUNNER_TEMP/factory-go" ./cmd/factory
+      # Go factory와 테스트가 부르는 git commit의 작성자
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
       - run: cargo test --locked
         env:
           JOURNAL_GO_BIN: ${{ runner.temp }}/journalwriter
+          FACTORY_GO_BIN: ${{ runner.temp }}/factory-go
   retirement-issues:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
