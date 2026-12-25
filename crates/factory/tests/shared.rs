@@ -1,11 +1,21 @@
 //! Go가 기대값을 쓴 사례(`testdata/factory/judge/*.json`)와 언어를 가리지 않는 `testdata/golden.json`으로
 //! 판정이 Go와 같은지 본다.
 //!
+//! 로컬 창구와 `state.json`은 `testdata/gocompat/{localmd,state}.json`(Go 쪽은 `internal/localmd`)으로 본다.
+//! Go 바이너리와 잠금을 겨루는 테스트는 `FACTORY_GO_BIN`(`go build ./cmd/factory`)이 있을 때 돈다. CI에서는 없으면 실패한다.
+//!
 //! 기대값은 Go 테스트(`internal/pipeline`, `internal/workspace`, `internal/agent`의 `sharedcases_test.go`)가 `UPDATE_FACTORY_CASES=1`일 때만 쓴다.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use factory::core::{priority_rank, Cause, Feedback, Outcome, Status, Task};
+use factory::io::host::{lock, LockError};
+use factory::io::localmd;
+use factory::io::state::StateFile;
 use factory::judge::answer::{self, AnswerError, Review};
 use factory::judge::diff::{self, Size, TestChange};
 use factory::judge::outgoing::{self, Masked, Masker, Secrets};
@@ -14,6 +24,8 @@ use factory::judge::plan::{self, CheckCommand, CheckPlan, CiRework, LastCheck, S
 use factory::judge::plan::{News, NewsEntry, ProjectNews};
 use factory::judge::prompt::{self, Implement, InstructionOptions, ReviewInput};
 use factory::judge::spec;
+use factory::roles::{Cancel, ChangeRequest, Memory, Publisher, RoleError, RunRecord, Tracker};
+use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use regex::Regex;
 use serde_json::{json, Map, Value as Json};
@@ -929,4 +941,249 @@ publisher: {{kind: github}}       # 환경변수 GITHUB_TOKEN 필요
         assert_eq!(plan::project_config(url, "main"), format!("{github}{rest}"));
     }
     assert!(plan::project_config("https://github.com/a/b/c", "main").contains("localmd"));
+}
+
+// --- 로컬 창구 ---
+
+/// 끝나면 지우는 빈 폴더.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new() -> Dir {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("factory-shared-{}-{n}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        std::fs::create_dir(&dir).expect("임시 폴더를 만들지 못함");
+        Dir(dir)
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let path = self.0.join(name);
+        std::fs::create_dir_all(path.parent().expect("폴더 없는 이름")).expect("폴더");
+        std::fs::write(&path, text).expect("파일을 쓰지 못함");
+    }
+
+    /// 아래의 파일 전부. 이름은 이 폴더를 뗀 것이다.
+    fn files(&self) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        let mut left = vec![self.0.clone()];
+        while let Some(dir) = left.pop() {
+            for entry in std::fs::read_dir(&dir).expect("폴더를 읽지 못함") {
+                let path = entry.expect("폴더를 읽지 못함").path();
+                if path.is_dir() {
+                    left.push(path);
+                    continue;
+                }
+                let name = path.strip_prefix(&self.0).expect("밖의 파일");
+                let text = std::fs::read_to_string(&path).expect("파일을 읽지 못함");
+                out.insert(name.to_string_lossy().into_owned(), text);
+            }
+        }
+        out
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let removed = std::fs::remove_dir_all(&self.0);
+        if !std::thread::panicking() {
+            removed.expect("임시 폴더를 지우지 못함");
+        }
+    }
+}
+
+fn plain(s: &str) -> Masked {
+    Masker::new(&Secrets::default()).text(s)
+}
+
+/// Go 테스트의 `fixedNow`와 같은 때다.
+fn fixed_now() -> jiff::Zoned {
+    let at: Timestamp = "2026-12-08T09:30:00Z".parse().expect("시각");
+    at.to_zoned(TimeZone::UTC)
+}
+
+fn shown_tasks(tasks: &[Task]) -> Json {
+    let show = |t: &Task| {
+        json!({"id": t.id, "title": t.title, "body": t.body, "status": t.status.as_str(),
+            "priority": t.priority, "milestone": t.milestone, "blocked_by": t.blocked_by,
+            "url": t.url, "bug": t.bug})
+    };
+    tasks.iter().map(show).collect()
+}
+
+/// 부르기 하나의 결과다. Go `localResult`와 같은 폴더를 준다.
+fn local_result(case: &Json, call: &Json, dir: &Path) -> Result<Json, RoleError> {
+    let cx = &Cancel::new();
+    let tracker = localmd::Tracker {
+        dir: dir.to_path_buf(),
+        now: fixed_now,
+    };
+    let publisher = localmd::Publisher {
+        dir: dir.join("changes"),
+    };
+    let memory = localmd::Memory {
+        dir: dir.to_path_buf(),
+        max_bytes: usize::try_from(number(case, "max_bytes")).expect("max_bytes"),
+        project: text(case, "project").to_string(),
+        zone: TimeZone::UTC,
+    };
+    let (id, title, body) = (text(call, "id"), text(call, "title"), text(call, "text"));
+    match text(call, "do") {
+        "list_ready" => Ok(shown_tasks(&tracker.list_ready(cx)?)),
+        "list_review" => Ok(shown_tasks(&tracker.list_review(cx)?)),
+        "get" => Ok(shown_tasks(&[tracker.get(cx, id)?])),
+        "create" => {
+            let made = tracker.create(cx, &plain(title), &plain(body))?;
+            Ok(json!({"id": made.id, "created": made.created}))
+        }
+        "set_status" => {
+            let mut known = Status::ALL.iter();
+            let status = known.find(|s| s.as_str() == text(call, "status"));
+            tracker.set_status(cx, id, *status.expect("모르는 상태"))?;
+            Ok(Json::Null)
+        }
+        "comment" => tracker.comment(cx, id, &plain(body)).map(|()| Json::Null),
+        "open" => {
+            let cr = ChangeRequest {
+                task_id: id.to_string(),
+                branch: text(call, "branch").to_string(),
+                base: text(call, "base").to_string(),
+                title: plain(title),
+                body: plain(body),
+                milestone: text(call, "milestone").to_string(),
+            };
+            Ok(Json::String(publisher.open(cx, &cr)?))
+        }
+        "context" => {
+            let got = memory.context(&task(&json!({"id": id, "title": title, "body": body})))?;
+            Ok(json!({"memo": got.memo, "used": got.used, "dropped": got.dropped}))
+        }
+        "record" => {
+            let mut known = Outcome::ALL.iter();
+            let outcome = known.find(|o| o.as_str() == text(call, "outcome"));
+            memory.record(&RunRecord {
+                task_id: id.to_string(),
+                title: plain(title),
+                outcome: *outcome.expect("모르는 결과"),
+                attempts: u32::try_from(number(call, "attempts")).expect("attempts"),
+                notes: texts(call, "notes").iter().map(|n| plain(n)).collect(),
+                url: text(call, "url").to_string(),
+                at: fixed_now().timestamp(),
+            })?;
+            Ok(Json::Null)
+        }
+        what => panic!("모르는 부르기 {what}"),
+    }
+}
+
+/// 돌려준 값, 오류 글, 쓴 파일이 Go와 같다.
+#[test]
+fn local_files_match_go() {
+    let file = load("gocompat/localmd.json");
+    let cases = rows(&file, "localmd.json");
+    assert!(cases.len() >= 40);
+    for case in cases {
+        let name = text(case, "name");
+        let dir = Dir::new();
+        for (path, content) in case["files"].as_object().expect("files") {
+            dir.write(path, content.as_str().expect("파일의 글"));
+        }
+        let here = dir.0.to_string_lossy().into_owned();
+        for call in items(case, "calls") {
+            let (got, error) = match local_result(case, call, &dir.0) {
+                Ok(got) => (got.to_string().replace(&here, "<폴더>"), String::new()),
+                Err(e) => ("null".into(), e.to_string().replace(&here, "<폴더>")),
+            };
+            assert_eq!(error, text(call, "error"), "{name}: {call}");
+            assert_eq!(got, call["got"].to_string(), "{name}: {call}");
+        }
+        assert_eq!(json!(dir.files()), case["after"], "{name}");
+    }
+}
+
+#[test]
+fn state_file_matches_go() {
+    let file = load("gocompat/state.json");
+    for case in rows(&file, "state.json") {
+        let dir = Dir::new();
+        if !text(case, "before").is_empty() {
+            dir.write("sub/state.json", text(case, "before"));
+        }
+        let path = dir.0.join("sub/state.json");
+        let first = StateFile { path }.first_time(text(case, "task"), text(case, "reason"));
+        assert_eq!(json!(first.expect("오류")), case["first"], "{case}");
+        assert_eq!(
+            json!(dir.files()["sub/state.json"]),
+            case["after"],
+            "{case}"
+        );
+    }
+}
+
+/// Go와 Rust가 같은 상태 폴더의 `lock` 파일로 서로를 막는다.
+#[test]
+fn state_lock_is_shared_with_go() {
+    let Some(go) = std::env::var_os("FACTORY_GO_BIN") else {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "CI에서는 FACTORY_GO_BIN이 있어야 함"
+        );
+        eprintln!("FACTORY_GO_BIN이 없어 Go 바이너리와 잠금을 겨루지 않습니다");
+        return;
+    };
+    let dir = Dir::new();
+    let state = dir.0.join(".factory");
+    std::fs::create_dir(&state).expect("상태 폴더");
+    // Go의 run은 잠금을 쥔 채 `claude auth status`로 로그인을 확인한다. 그 자리의 대역이 놓으라고 할 때까지 기다린다
+    let claude = dir.0.join("claude");
+    dir.write(
+        "claude",
+        "#!/bin/sh\n: > \"$(dirname \"$0\")/held\"\nn=0\nwhile [ ! -e \"$(dirname \"$0\")/release\" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done\nexit 1\n",
+    );
+    let mut mode = std::fs::metadata(&claude).expect("대역").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o755);
+    std::fs::set_permissions(&claude, mode).expect("대역의 권한");
+    let config = format!(
+        "repo: {{url: https://example.com/repo.git, base: main}}\ntracker: {{kind: localmd}}\npublisher: {{kind: local}}\nnotifier: {{kind: log}}\nsandbox: {{kind: host}}\nagent: {{auth: subscription, command: [{:?}]}}\n",
+        claude
+    );
+    dir.write("factory.yaml", &config);
+    let factory = |args: &[&str]| {
+        let mut cmd = Command::new(&go);
+        cmd.arg("-c").arg(dir.0.join("factory.yaml")).args(args);
+        cmd.stdin(Stdio::null());
+        cmd
+    };
+    let clean = || {
+        let out = factory(&["clean"]).output().expect("Go factory");
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.status.success(), err)
+    };
+
+    let held = lock(&state).expect("잠그지 못함");
+    let (ok, err) = clean();
+    assert!(!ok && err.contains("다른 factory가"), "{err}");
+    // Rust끼리도 막고, 오류 글은 Go와 같다
+    let again = lock(&state).expect_err("두 번 잠금");
+    assert!(matches!(&again, LockError::Held(d) if *d == state));
+    assert!(err.contains(&again.to_string()), "Go {err}\nRust {again}");
+    drop(held);
+    let (ok, err) = clean();
+    assert!(ok, "{err}");
+
+    let mut run = factory(&["run", "T-1"])
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("Go factory");
+    let started = Instant::now();
+    while !dir.0.join("held").exists() && started.elapsed() < Duration::from_secs(15) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let refused = lock(&state);
+    dir.write("release", "");
+    run.wait().expect("Go factory");
+    assert!(dir.0.join("held").exists(), "Go가 대역을 부르지 않음");
+    assert!(matches!(refused, Err(LockError::Held(_))), "{refused:?}");
+    lock(&state).expect("Go가 끝났는데 잠그지 못함");
 }

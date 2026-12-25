@@ -1,0 +1,1593 @@
+[
+  {
+    "name": "머리말의 모든 칸",
+    "files": {
+      "T-1.md": "---\ntitle: 첫 일감\npriority: high\nmilestone: v1\nblocked_by: [T-0, 12]\nkind: bug\n---\n본문\n\n## 완료 조건\n- 된다\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [
+              "T-0",
+              "12"
+            ],
+            "body": "본문\n\n## 완료 조건\n- 된다\n",
+            "bug": true,
+            "id": "T-1",
+            "milestone": "v1",
+            "priority": 2,
+            "status": "ready",
+            "title": "첫 일감",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      },
+      {
+        "do": "list_ready",
+        "got": [
+          {
+            "blocked_by": [
+              "T-0",
+              "12"
+            ],
+            "body": "본문\n\n## 완료 조건\n- 된다\n",
+            "bug": true,
+            "id": "T-1",
+            "milestone": "v1",
+            "priority": 2,
+            "status": "ready",
+            "title": "첫 일감",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      },
+      {
+        "do": "list_review",
+        "got": []
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: 첫 일감\npriority: high\nmilestone: v1\nblocked_by: [T-0, 12]\nkind: bug\n---\n본문\n\n## 완료 조건\n- 된다\n"
+    }
+  },
+  {
+    "name": "상태마다의 목록과 순서",
+    "files": {
+      "B.md": "---\ntitle: B\nstatus: \"\"\n---\n본문\n",
+      "T-10.md": "---\ntitle: T-10\nstatus: ready\n---\n본문\n",
+      "T-2-a.md": "---\ntitle: T-2-a\nstatus: review\n---\n본문\n",
+      "T-2.md": "---\ntitle: T-2\nstatus: ready\n---\n본문\n",
+      "T-3.md": "---\ntitle: T-3\nstatus: done\n---\n본문\n",
+      "T-4.md": "---\ntitle: T-4\nstatus: draft\n---\n본문\n",
+      "T-5.md": "---\ntitle: T-5\nstatus: in_progress\n---\n본문\n",
+      "a.md": "---\ntitle: a\nstatus: review\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "list_ready",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "B",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "B",
+            "url": "<폴더>/B.md"
+          },
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-10",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "T-10",
+            "url": "<폴더>/T-10.md"
+          },
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-2",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "T-2",
+            "url": "<폴더>/T-2.md"
+          }
+        ]
+      },
+      {
+        "do": "list_review",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-2-a",
+            "milestone": "",
+            "priority": 3,
+            "status": "review",
+            "title": "T-2-a",
+            "url": "<폴더>/T-2-a.md"
+          },
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "a",
+            "milestone": "",
+            "priority": 3,
+            "status": "review",
+            "title": "a",
+            "url": "<폴더>/a.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "B.md": "---\ntitle: B\nstatus: \"\"\n---\n본문\n",
+      "T-10.md": "---\ntitle: T-10\nstatus: ready\n---\n본문\n",
+      "T-2-a.md": "---\ntitle: T-2-a\nstatus: review\n---\n본문\n",
+      "T-2.md": "---\ntitle: T-2\nstatus: ready\n---\n본문\n",
+      "T-3.md": "---\ntitle: T-3\nstatus: done\n---\n본문\n",
+      "T-4.md": "---\ntitle: T-4\nstatus: draft\n---\n본문\n",
+      "T-5.md": "---\ntitle: T-5\nstatus: in_progress\n---\n본문\n",
+      "a.md": "---\ntitle: a\nstatus: review\n---\n본문\n"
+    }
+  },
+  {
+    "name": "목록에 넣지 않는 것",
+    "files": {
+      ".숨김.md": "머리말 없음",
+      "T-1.md": "---\ntitle: x\n---\n본문\n",
+      "T-2.MD": "글",
+      "메모.txt": "글",
+      "폴더.md/안.md": "글"
+    },
+    "calls": [
+      {
+        "do": "list_ready",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "x",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      ".숨김.md": "머리말 없음",
+      "T-1.md": "---\ntitle: x\n---\n본문\n",
+      "T-2.MD": "글",
+      "메모.txt": "글",
+      "폴더.md/안.md": "글"
+    }
+  },
+  {
+    "name": "읽지 못하는 일감이 있으면 목록도 오류",
+    "files": {
+      "A.md": "---\ntitle: x\nstatus: 진행\n---\n본문\n",
+      "T-0.md": "머리말 없음\n",
+      "T-1.md": "---\ntitle: x\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "list_ready",
+        "error": "일감 A의 status \"진행\"를 모릅니다"
+      }
+    ],
+    "after": {
+      "A.md": "---\ntitle: x\nstatus: 진행\n---\n본문\n",
+      "T-0.md": "머리말 없음\n",
+      "T-1.md": "---\ntitle: x\n---\n본문\n"
+    }
+  },
+  {
+    "name": "없는 일감",
+    "files": {},
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "open <폴더>/T-1.md: no such file or directory"
+      }
+    ],
+    "after": {}
+  },
+  {
+    "name": "읽기: 머리말 없음",
+    "files": {
+      "T-1.md": "머리말 없음\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: 머리말(---)로 시작하지 않습니다"
+      }
+    ],
+    "after": {
+      "T-1.md": "머리말 없음\n"
+    }
+  },
+  {
+    "name": "읽기: 빈 파일",
+    "files": {
+      "T-1.md": ""
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: 머리말(---)로 시작하지 않습니다"
+      }
+    ],
+    "after": {
+      "T-1.md": ""
+    }
+  },
+  {
+    "name": "읽기: 닫히지 않은 머리말",
+    "files": {
+      "T-1.md": "---\ntitle: x\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: 머리말이 닫히지 않았습니다"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\n"
+    }
+  },
+  {
+    "name": "읽기: 빈 머리말",
+    "files": {
+      "T-1.md": "---\n---\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: 머리말이 닫히지 않았습니다"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\n---\n"
+    }
+  },
+  {
+    "name": "읽기: 빈 줄뿐인 머리말",
+    "files": {
+      "T-1.md": "---\n\n---\n본문"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: EOF"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\n\n---\n본문"
+    }
+  },
+  {
+    "name": "읽기: 주석뿐인 머리말",
+    "files": {
+      "T-1.md": "---\n# 주석\n---\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: EOF"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\n# 주석\n---\n"
+    }
+  },
+  {
+    "name": "읽기: null 머리말",
+    "files": {
+      "T-1.md": "---\n~\n---\n본문"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\n~\n---\n본문"
+    }
+  },
+  {
+    "name": "읽기: CRLF",
+    "files": {
+      "T-1.md": "---\r\ntitle: x\r\n---\r\n본문\r\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: 머리말(---)로 시작하지 않습니다"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\r\ntitle: x\r\n---\r\n본문\r\n"
+    }
+  },
+  {
+    "name": "읽기: 모르는 상태",
+    "files": {
+      "T-1.md": "---\ntitle: x\nstatus: 진행\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "일감 T-1의 status \"진행\"를 모릅니다"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\nstatus: 진행\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 모르는 칸",
+    "files": {
+      "T-1.md": "---\ntitel: x\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: yaml: unmarshal errors:\n  line 1: field titel not found in type localmd.frontmatter"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitel: x\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 모르는 칸 둘",
+    "files": {
+      "T-1.md": "---\ntitle: x\nowner: a\nbugs: 1\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: yaml: unmarshal errors:\n  line 2: field owner not found in type localmd.frontmatter\n  line 3: field bugs not found in type localmd.frontmatter"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\nowner: a\nbugs: 1\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 같은 칸 두 번",
+    "files": {
+      "T-1.md": "---\ntitle: a\ntitle: b\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: yaml: unmarshal errors:\n  line 2: mapping key \"title\" already defined at line 1"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: a\ntitle: b\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 형이 다른 값",
+    "files": {
+      "T-1.md": "---\ntitle: [a]\nblocked_by: T-0\nkind: {a: b}\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into string\n  line 2: cannot unmarshal !!str `T-0` into []string\n  line 3: cannot unmarshal !!map into string"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: [a]\nblocked_by: T-0\nkind: {a: b}\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 사전이 아닌 머리말",
+    "files": {
+      "T-1.md": "---\n- a\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into localmd.frontmatter"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\n- a\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 글 머리말",
+    "files": {
+      "T-1.md": "---\n그냥 글\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "error": "<폴더>/T-1.md: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `그냥 글` into localmd.frontmatter"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\n그냥 글\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 수와 논리값",
+    "files": {
+      "T-1.md": "---\ntitle: 12\nstatus: ready\npriority: 1.50\nmilestone: true\nblocked_by: [1, 0x10, ~, yes]\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [
+              "1",
+              "0x10",
+              "yes"
+            ],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "true",
+            "priority": 3,
+            "status": "ready",
+            "title": "12",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: 12\nstatus: ready\npriority: 1.50\nmilestone: true\nblocked_by: [1, 0x10, ~, yes]\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: null 칸",
+    "files": {
+      "T-1.md": "---\ntitle: ~\nstatus:\npriority: null\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: ~\nstatus:\npriority: null\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 따옴표와 여러 줄",
+    "files": {
+      "T-1.md": "---\ntitle: \"a: \\\"b\\\"\"\nmilestone: |\n  첫 줄\n  둘째 줄\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "첫 줄\n둘째 줄\n",
+            "priority": 3,
+            "status": "ready",
+            "title": "a: \"b\"",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: \"a: \\\"b\\\"\"\nmilestone: |\n  첫 줄\n  둘째 줄\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 본문에 또 나오는 줄",
+    "files": {
+      "T-1.md": "---\ntitle: x\n---\n앞\n---\n뒤\n---\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "앞\n---\n뒤\n---\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "x",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\n---\n앞\n---\n뒤\n---\n"
+    }
+  },
+  {
+    "name": "읽기: 본문이 없음",
+    "files": {
+      "T-1.md": "---\ntitle: x\n---\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "x",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\n---\n"
+    }
+  },
+  {
+    "name": "읽기: 우선순위의 대소문자",
+    "files": {
+      "T-1.md": "---\ntitle: x\npriority: ' URGENT '\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "",
+            "priority": 1,
+            "status": "ready",
+            "title": "x",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\npriority: ' URGENT '\n---\n본문\n"
+    }
+  },
+  {
+    "name": "읽기: 별칭",
+    "files": {
+      "T-1.md": "---\ntitle: &t 제목\nmilestone: *t\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "T-1",
+            "milestone": "제목",
+            "priority": 3,
+            "status": "ready",
+            "title": "제목",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: &t 제목\nmilestone: *t\n---\n본문\n"
+    }
+  },
+  {
+    "name": "올바르지 않은 ID",
+    "files": {},
+    "calls": [
+      {
+        "do": "get",
+        "error": "일감 ID \"\"가 올바르지 않습니다"
+      },
+      {
+        "do": "get",
+        "id": "../x",
+        "error": "일감 ID \"../x\"가 올바르지 않습니다"
+      },
+      {
+        "do": "get",
+        "id": "a/b",
+        "error": "일감 ID \"a/b\"가 올바르지 않습니다"
+      },
+      {
+        "do": "get",
+        "id": ".숨김",
+        "error": "일감 ID \".숨김\"가 올바르지 않습니다"
+      },
+      {
+        "do": "get",
+        "id": ".",
+        "error": "일감 ID \".\"가 올바르지 않습니다"
+      },
+      {
+        "do": "get",
+        "id": "..",
+        "error": "일감 ID \"..\"가 올바르지 않습니다"
+      },
+      {
+        "do": "get",
+        "id": "없음",
+        "error": "open <폴더>/없음.md: no such file or directory"
+      },
+      {
+        "do": "get",
+        "id": "따\"옴표",
+        "error": "open <폴더>/따\"옴표.md: no such file or directory"
+      }
+    ],
+    "after": {}
+  },
+  {
+    "name": "상태 바꾸기",
+    "files": {
+      "T-1.md": "---\ntitle: 첫 일감\npriority: high\nmilestone: v1\nblocked_by: [T-0, 12]\nkind: bug\n---\n본문\n\n## 완료 조건\n- 된다\n"
+    },
+    "calls": [
+      {
+        "do": "set_status",
+        "id": "T-1",
+        "status": "in_progress"
+      },
+      {
+        "do": "get",
+        "id": "T-1",
+        "got": [
+          {
+            "blocked_by": [
+              "T-0",
+              "12"
+            ],
+            "body": "본문\n\n## 완료 조건\n- 된다\n",
+            "bug": true,
+            "id": "T-1",
+            "milestone": "v1",
+            "priority": 2,
+            "status": "in_progress",
+            "title": "첫 일감",
+            "url": "<폴더>/T-1.md"
+          }
+        ]
+      },
+      {
+        "do": "set_status",
+        "id": "T-1",
+        "status": "review"
+      },
+      {
+        "do": "set_status",
+        "id": "없음",
+        "status": "done",
+        "error": "open <폴더>/없음.md: no such file or directory"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: 첫 일감\nstatus: review\npriority: high\nmilestone: v1\nblocked_by:\n    - T-0\n    - \"12\"\nkind: bug\n---\n본문\n\n## 완료 조건\n- 된다\n"
+    }
+  },
+  {
+    "name": "상태를 바꾸면 머리말을 다시 씀",
+    "files": {
+      "T-1.md": "---\n# 주석\nkind: ''\npriority: \"high\"\ntitle: 'yes'\nblocked_by: []\nmilestone: '1.0'\n---\n\n\n본문 끝에 줄바꿈 없음"
+    },
+    "calls": [
+      {
+        "do": "set_status",
+        "id": "T-1",
+        "status": "done"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: \"yes\"\nstatus: done\npriority: high\nmilestone: \"1.0\"\n---\n\n\n본문 끝에 줄바꿈 없음"
+    }
+  },
+  {
+    "name": "코멘트",
+    "files": {
+      "T-1.md": "---\ntitle: x\n---\n본문\n\n\n",
+      "T-2.md": "---\ntitle: x\nstatus: review\n---\n",
+      "T-3.md": "---\ntitle: x\n---\n끝에 줄바꿈 없음"
+    },
+    "calls": [
+      {
+        "do": "comment",
+        "id": "T-1",
+        "text": "  앞뒤 공백\n둘째 줄\n\n"
+      },
+      {
+        "do": "comment",
+        "id": "T-1",
+        "text": "두 번째"
+      },
+      {
+        "do": "comment",
+        "id": "T-2"
+      },
+      {
+        "do": "comment",
+        "id": "T-3",
+        "text": "a"
+      },
+      {
+        "do": "comment",
+        "id": "없음",
+        "text": "a",
+        "error": "open <폴더>/없음.md: no such file or directory"
+      }
+    ],
+    "after": {
+      "T-1.md": "---\ntitle: x\nstatus: \"\"\n---\n본문\n\n## 코멘트 2026-12-08 09:30\n\n앞뒤 공백\n둘째 줄\n\n## 코멘트 2026-12-08 09:30\n\n두 번째\n",
+      "T-2.md": "---\ntitle: x\nstatus: review\n---\n\n\n## 코멘트 2026-12-08 09:30\n\n\n",
+      "T-3.md": "---\ntitle: x\nstatus: \"\"\n---\n끝에 줄바꿈 없음\n\n## 코멘트 2026-12-08 09:30\n\na\n"
+    }
+  },
+  {
+    "name": "점검 일감 만들기",
+    "files": {
+      "CHK-3.md": "---\ntitle: 끝난 점검\nstatus: done\n---\n본문\n",
+      "CHK-x.md": "---\ntitle: 번호 아님\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "create",
+        "title": "[점검] 의존성",
+        "text": "  본문\n\n## 완료 조건\n- 된다",
+        "got": {
+          "created": true,
+          "id": "CHK-4"
+        }
+      },
+      {
+        "do": "create",
+        "title": "[점검] 의존성",
+        "text": "다른 본문",
+        "got": {
+          "created": false,
+          "id": "CHK-4"
+        }
+      },
+      {
+        "do": "create",
+        "title": "끝난 점검",
+        "got": {
+          "created": true,
+          "id": "CHK-5"
+        }
+      },
+      {
+        "do": "create",
+        "title": "번호 아님",
+        "text": "x",
+        "got": {
+          "created": false,
+          "id": "CHK-x"
+        }
+      },
+      {
+        "do": "list_ready",
+        "got": [
+          {
+            "blocked_by": [],
+            "body": "본문\n",
+            "bug": false,
+            "id": "CHK-x",
+            "milestone": "",
+            "priority": 3,
+            "status": "ready",
+            "title": "번호 아님",
+            "url": "<폴더>/CHK-x.md"
+          }
+        ]
+      }
+    ],
+    "after": {
+      "CHK-3.md": "---\ntitle: 끝난 점검\nstatus: done\n---\n본문\n",
+      "CHK-4.md": "---\ntitle: '[점검] 의존성'\nstatus: draft\n---\n본문\n\n## 완료 조건\n- 된다\n",
+      "CHK-5.md": "---\ntitle: 끝난 점검\nstatus: draft\n---\n\n",
+      "CHK-x.md": "---\ntitle: 번호 아님\n---\n본문\n"
+    }
+  },
+  {
+    "name": "번호뿐인 ID도 셈",
+    "files": {
+      "7.md": "---\ntitle: a\n---\n본문\n",
+      "CHK-+8.md": "---\ntitle: d\n---\n본문\n",
+      "CHK--9.md": "---\ntitle: c\n---\n본문\n",
+      "CHK-2.md": "---\ntitle: b\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "create",
+        "title": "새 점검",
+        "text": "x",
+        "got": {
+          "created": true,
+          "id": "CHK-9"
+        }
+      }
+    ],
+    "after": {
+      "7.md": "---\ntitle: a\n---\n본문\n",
+      "CHK-+8.md": "---\ntitle: d\n---\n본문\n",
+      "CHK--9.md": "---\ntitle: c\n---\n본문\n",
+      "CHK-2.md": "---\ntitle: b\n---\n본문\n",
+      "CHK-9.md": "---\ntitle: 새 점검\nstatus: draft\n---\nx\n"
+    }
+  },
+  {
+    "name": "첫 점검 일감",
+    "files": {
+      "메모.txt": ""
+    },
+    "calls": [
+      {
+        "do": "create",
+        "title": "a: b #c",
+        "text": "x",
+        "got": {
+          "created": true,
+          "id": "CHK-1"
+        }
+      }
+    ],
+    "after": {
+      "CHK-1.md": "---\ntitle: 'a: b #c'\nstatus: draft\n---\nx\n",
+      "메모.txt": ""
+    }
+  },
+  {
+    "name": "검토 요청 기록",
+    "files": {
+      "tasks": "x"
+    },
+    "calls": [
+      {
+        "do": "open",
+        "id": "T-1",
+        "title": "제목",
+        "text": "본문\n",
+        "branch": "factory/T-1",
+        "base": "main",
+        "got": "<폴더>/changes/T-1.md"
+      },
+      {
+        "do": "open",
+        "id": "T-1",
+        "title": "덮어씀",
+        "text": "본문\n",
+        "branch": "factory/T-1",
+        "base": "main",
+        "milestone": "v1",
+        "got": "<폴더>/changes/T-1.md"
+      },
+      {
+        "do": "open",
+        "title": "제목",
+        "text": "본문\n",
+        "branch": "factory/T-1",
+        "base": "main",
+        "error": "일감 ID \"\"가 올바르지 않습니다"
+      },
+      {
+        "do": "open",
+        "id": "a/b",
+        "title": "제목",
+        "text": "본문\n",
+        "branch": "factory/T-1",
+        "base": "main",
+        "error": "일감 ID \"a/b\"가 올바르지 않습니다"
+      },
+      {
+        "do": "open",
+        "id": "..",
+        "title": "제목",
+        "text": "본문\n",
+        "branch": "factory/T-1",
+        "base": "main",
+        "got": "<폴더>/changes/...md"
+      }
+    ],
+    "after": {
+      "changes/...md": "# 제목\n\n- 일감: ..\n- 브랜치: factory/T-1 → main\n\n본문\n\n",
+      "changes/T-1.md": "# 덮어씀\n\n- 일감: T-1\n- 브랜치: factory/T-1 → main\n- 마일스톤: v1\n\n본문\n\n",
+      "tasks": "x"
+    }
+  },
+  {
+    "name": "검토 요청 폴더 자리에 파일",
+    "files": {
+      "changes": "파일"
+    },
+    "calls": [
+      {
+        "do": "open",
+        "id": "T-1",
+        "title": "제목",
+        "text": "본문\n",
+        "branch": "factory/T-1",
+        "base": "main",
+        "error": "mkdir <폴더>/changes: not a directory"
+      }
+    ],
+    "after": {
+      "changes": "파일"
+    }
+  },
+  {
+    "name": "문맥: 제목으로 고르기",
+    "files": {
+      "Kafka.md": "토픽 이름은 raw.<stream>.v1\n\n",
+      "Trino.md": "뷰",
+      "가.md": "한 글자",
+      "메모.txt": "x",
+      "수신 API.md": "\n본문에서 찾음\n",
+      "토픽 추가": "확장자 없음"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "kafka 토픽 추가",
+        "text": "가 수신 api에 종류를 더한다",
+        "got": {
+          "dropped": [],
+          "memo": "## Kafka.md\n\n토픽 이름은 raw.<stream>.v1\n\n## 수신 API.md\n\n본문에서 찾음",
+          "used": [
+            "Kafka.md",
+            "수신 API.md"
+          ]
+        }
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "관련 없음",
+        "got": {
+          "dropped": [],
+          "memo": "",
+          "used": []
+        }
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "got": {
+          "dropped": [],
+          "memo": "",
+          "used": []
+        }
+      }
+    ],
+    "after": {
+      "Kafka.md": "토픽 이름은 raw.<stream>.v1\n\n",
+      "Trino.md": "뷰",
+      "가.md": "한 글자",
+      "메모.txt": "x",
+      "수신 API.md": "\n본문에서 찾음\n",
+      "토픽 추가": "확장자 없음"
+    }
+  },
+  {
+    "name": "문맥: 제목과 본문에 걸친 이름은 맞지 않음",
+    "files": {
+      "ab.md": "x"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "a",
+        "text": "b",
+        "got": {
+          "dropped": [],
+          "memo": "",
+          "used": []
+        }
+      }
+    ],
+    "after": {
+      "ab.md": "x"
+    }
+  },
+  {
+    "name": "문맥: 이름순",
+    "files": {
+      "B page.md": "B",
+      "a page.md": "a",
+      "가 문서.md": "가",
+      "나 문서.md": "나"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "a page, B page, 가 문서, 나 문서",
+        "got": {
+          "dropped": [],
+          "memo": "## B page.md\n\nB\n\n## a page.md\n\na\n\n## 가 문서.md\n\n가\n\n## 나 문서.md\n\n나",
+          "used": [
+            "B page.md",
+            "a page.md",
+            "가 문서.md",
+            "나 문서.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "B page.md": "B",
+      "a page.md": "a",
+      "가 문서.md": "가",
+      "나 문서.md": "나"
+    }
+  },
+  {
+    "name": "문맥: 풀린 자모의 일감 글",
+    "files": {
+      "롤백 절차.md": "이전 태그로"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "롤백 절차 고치기",
+        "got": {
+          "dropped": [],
+          "memo": "## 롤백 절차.md\n\n이전 태그로",
+          "used": [
+            "롤백 절차.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "롤백 절차.md": "이전 태그로"
+    }
+  },
+  {
+    "name": "문맥: 대체된 페이지",
+    "files": {
+      "빈 배포.md": "---\nsuperseded_by:\n---\n빈 값\n",
+      "새 배포.md": "---\ntitle: 새 배포\nsuperseded_by: ''\ntags: [a, b]\nn: 1\n---\n지금\n",
+      "수 배포.md": "---\nsuperseded_by: 3\n---\n수\n",
+      "옛 배포.md": "---\ntitle: 옛 배포\nsuperseded_by: 새 배포\n---\n낡음\n",
+      "주석 배포.md": "---\n# 주석\n---\n주석\n"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "옛 배포, 새 배포, 빈 배포, 수 배포, 주석 배포",
+        "got": {
+          "dropped": [],
+          "memo": "## 빈 배포.md\n\n---\nsuperseded_by:\n---\n빈 값\n\n## 새 배포.md\n\n---\ntitle: 새 배포\nsuperseded_by: ''\ntags: [a, b]\nn: 1\n---\n지금\n\n## 주석 배포.md\n\n---\n# 주석\n---\n주석",
+          "used": [
+            "빈 배포.md",
+            "새 배포.md",
+            "주석 배포.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "빈 배포.md": "---\nsuperseded_by:\n---\n빈 값\n",
+      "새 배포.md": "---\ntitle: 새 배포\nsuperseded_by: ''\ntags: [a, b]\nn: 1\n---\n지금\n",
+      "수 배포.md": "---\nsuperseded_by: 3\n---\n수\n",
+      "옛 배포.md": "---\ntitle: 옛 배포\nsuperseded_by: 새 배포\n---\n낡음\n",
+      "주석 배포.md": "---\n# 주석\n---\n주석\n"
+    }
+  },
+  {
+    "name": "문맥: 읽지 못하는 머리말, 목록 값",
+    "files": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\nsuperseded_by: [a]\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "옛 배포",
+        "error": "옛 배포.md의 머리말을 읽지 못했습니다: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into string"
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "딴 글",
+        "got": {
+          "dropped": [],
+          "memo": "## 딴 글.md\n\nx",
+          "used": [
+            "딴 글.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\nsuperseded_by: [a]\n---\n본문\n"
+    }
+  },
+  {
+    "name": "문맥: 읽지 못하는 머리말, 같은 칸 두 번",
+    "files": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\na: 1\na: 2\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "옛 배포",
+        "error": "옛 배포.md의 머리말을 읽지 못했습니다: yaml: unmarshal errors:\n  line 2: mapping key \"a\" already defined at line 1"
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "딴 글",
+        "got": {
+          "dropped": [],
+          "memo": "## 딴 글.md\n\nx",
+          "used": [
+            "딴 글.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\na: 1\na: 2\n---\n본문\n"
+    }
+  },
+  {
+    "name": "문맥: 읽지 못하는 머리말, 사전이 아님",
+    "files": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\n- a\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "옛 배포",
+        "error": "옛 배포.md의 머리말을 읽지 못했습니다: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into struct { SupersededBy string \"yaml:\\\"superseded_by\\\"\" }"
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "딴 글",
+        "got": {
+          "dropped": [],
+          "memo": "## 딴 글.md\n\nx",
+          "used": [
+            "딴 글.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\n- a\n---\n본문\n"
+    }
+  },
+  {
+    "name": "문맥: 읽지 못하는 머리말, 글",
+    "files": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\n낱말\n---\n본문\n"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "옛 배포",
+        "error": "옛 배포.md의 머리말을 읽지 못했습니다: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `낱말` into struct { SupersededBy string \"yaml:\\\"superseded_by\\\"\" }"
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "딴 글",
+        "got": {
+          "dropped": [],
+          "memo": "## 딴 글.md\n\nx",
+          "used": [
+            "딴 글.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "딴 글.md": "x",
+      "옛 배포.md": "---\n낱말\n---\n본문\n"
+    }
+  },
+  {
+    "name": "문맥: 상한을 넘는 페이지만 뺌",
+    "max_bytes": 200,
+    "files": {
+      "가 배포.md": "짧음",
+      "배포 절차.md": "긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n",
+      "배포 확인.md": "확인"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "가 배포, 배포 절차와 배포 확인",
+        "got": {
+          "dropped": [
+            "배포 절차.md"
+          ],
+          "memo": "## 가 배포.md\n\n짧음\n\n## 배포 확인.md\n\n확인",
+          "used": [
+            "가 배포.md",
+            "배포 확인.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "가 배포.md": "짧음",
+      "배포 절차.md": "긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n긴 줄\n",
+      "배포 확인.md": "확인"
+    }
+  },
+  {
+    "name": "문맥: 상한과 같은 크기",
+    "max_bytes": 15,
+    "files": {
+      "ab.md": "xyz"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "ab",
+        "got": {
+          "dropped": [],
+          "memo": "## ab.md\n\nxyz",
+          "used": [
+            "ab.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "ab.md": "xyz"
+    }
+  },
+  {
+    "name": "문맥: 상한보다 1바이트 큼",
+    "max_bytes": 14,
+    "files": {
+      "ab.md": "xyz"
+    },
+    "calls": [
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "ab",
+        "got": {
+          "dropped": [
+            "ab.md"
+          ],
+          "memo": "",
+          "used": []
+        }
+      }
+    ],
+    "after": {
+      "ab.md": "xyz"
+    }
+  },
+  {
+    "name": "기록과 지난 실행 문맥",
+    "files": {
+      "runs/토픽.md": "기록 폴더의 글"
+    },
+    "calls": [
+      {
+        "do": "record",
+        "id": "T-1",
+        "title": "토픽 추가",
+        "outcome": "escalated",
+        "attempts": 2,
+        "notes": [
+          "3번 구현했지만 통과하지 못했습니다.\n",
+          "사람의 수정 요청:\n  - me (a.go:1): 사람이 쓴 지적",
+          "시도 1 리뷰 지적:\n  - 첫 지적",
+          "시도 12 리뷰 지적:\n  - 열두 번째",
+          "문서 불일치 보고:\n  문서 불일치: a",
+          "시도 x 리뷰 지적:\n  남는 글",
+          "사람의 수정 요청: 한 줄이면 남음"
+        ]
+      },
+      {
+        "do": "record",
+        "id": "T-2",
+        "title": "토픽 추가",
+        "outcome": "published",
+        "attempts": 1,
+        "url": "https://example.com/pr/1"
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "토픽 추가",
+        "got": {
+          "dropped": [],
+          "memo": "## runs/T-1.md\n\n### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 2회\n\n3번 구현했지만 통과하지 못했습니다.\n\n시도 x 리뷰 지적:\n  남는 글\n\n사람의 수정 요청: 한 줄이면 남음",
+          "used": [
+            "runs/T-1.md"
+          ]
+        }
+      },
+      {
+        "do": "context",
+        "id": "T-3",
+        "title": "토픽 추가",
+        "got": {
+          "dropped": [],
+          "memo": "",
+          "used": []
+        }
+      },
+      {
+        "do": "record",
+        "id": "T-1",
+        "title": "토픽 추가",
+        "outcome": "escalated",
+        "attempts": 3
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "딴 일",
+        "got": {
+          "dropped": [],
+          "memo": "## runs/T-1.md\n\n### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 2회\n\n3번 구현했지만 통과하지 못했습니다.\n\n시도 x 리뷰 지적:\n  남는 글\n\n사람의 수정 요청: 한 줄이면 남음\n\n### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 3회",
+          "used": [
+            "runs/T-1.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "runs/T-1.md": "### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 2회\n\n3번 구현했지만 통과하지 못했습니다.\n\n사람의 수정 요청:\n  - me (a.go:1): 사람이 쓴 지적\n\n시도 1 리뷰 지적:\n  - 첫 지적\n\n시도 12 리뷰 지적:\n  - 열두 번째\n\n문서 불일치 보고:\n  문서 불일치: a\n\n시도 x 리뷰 지적:\n  남는 글\n\n사람의 수정 요청: 한 줄이면 남음\n\n### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 3회\n\n",
+      "runs/T-2.md": "### 2026-12-08 09:30 published\n\n- 일감: T-2 토픽 추가\n- 시도: 1회\n- 검토 요청: https://example.com/pr/1\n\n",
+      "runs/토픽.md": "기록 폴더의 글"
+    }
+  },
+  {
+    "name": "프로젝트마다 다른 기록",
+    "project": "app-web",
+    "files": {
+      "runs/T-1.md": "다른 프로젝트"
+    },
+    "calls": [
+      {
+        "do": "record",
+        "id": "T-1",
+        "title": "토픽 추가",
+        "outcome": "escalated",
+        "attempts": 2,
+        "notes": [
+          "웹"
+        ]
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "딴 일",
+        "got": {
+          "dropped": [],
+          "memo": "## runs/app-web--T-1.md\n\n### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 2회\n\n웹",
+          "used": [
+            "runs/app-web--T-1.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "runs/T-1.md": "다른 프로젝트",
+      "runs/app-web--T-1.md": "### 2026-12-08 09:30 escalated\n\n- 일감: T-1 토픽 추가\n- 시도: 2회\n\n웹\n\n"
+    }
+  },
+  {
+    "name": "올바르지 않은 프로젝트 이름",
+    "project": "a/b",
+    "files": {
+      "ab.md": "x"
+    },
+    "calls": [
+      {
+        "do": "record",
+        "id": "T-1",
+        "title": "토픽 추가",
+        "outcome": "escalated",
+        "attempts": 2,
+        "notes": [
+          "3번 구현했지만 통과하지 못했습니다.\n",
+          "사람의 수정 요청:\n  - me (a.go:1): 사람이 쓴 지적",
+          "시도 1 리뷰 지적:\n  - 첫 지적",
+          "시도 12 리뷰 지적:\n  - 열두 번째",
+          "문서 불일치 보고:\n  문서 불일치: a",
+          "시도 x 리뷰 지적:\n  남는 글",
+          "사람의 수정 요청: 한 줄이면 남음"
+        ],
+        "error": "프로젝트 이름 \"a/b\"가 올바르지 않습니다"
+      },
+      {
+        "do": "context",
+        "id": "T-1",
+        "title": "ab",
+        "got": {
+          "dropped": [],
+          "memo": "## ab.md\n\nx",
+          "used": [
+            "ab.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "ab.md": "x"
+    }
+  },
+  {
+    "name": "기록할 수 없는 ID",
+    "files": {
+      "ab.md": "x"
+    },
+    "calls": [
+      {
+        "do": "record",
+        "title": "토픽 추가",
+        "outcome": "escalated",
+        "attempts": 2,
+        "notes": [
+          "3번 구현했지만 통과하지 못했습니다.\n",
+          "사람의 수정 요청:\n  - me (a.go:1): 사람이 쓴 지적",
+          "시도 1 리뷰 지적:\n  - 첫 지적",
+          "시도 12 리뷰 지적:\n  - 열두 번째",
+          "문서 불일치 보고:\n  문서 불일치: a",
+          "시도 x 리뷰 지적:\n  남는 글",
+          "사람의 수정 요청: 한 줄이면 남음"
+        ],
+        "error": "일감 ID \"\"가 올바르지 않습니다"
+      },
+      {
+        "do": "record",
+        "id": "a/b",
+        "title": "토픽 추가",
+        "outcome": "escalated",
+        "attempts": 2,
+        "notes": [
+          "3번 구현했지만 통과하지 못했습니다.\n",
+          "사람의 수정 요청:\n  - me (a.go:1): 사람이 쓴 지적",
+          "시도 1 리뷰 지적:\n  - 첫 지적",
+          "시도 12 리뷰 지적:\n  - 열두 번째",
+          "문서 불일치 보고:\n  문서 불일치: a",
+          "시도 x 리뷰 지적:\n  남는 글",
+          "사람의 수정 요청: 한 줄이면 남음"
+        ],
+        "error": "일감 ID \"a/b\"가 올바르지 않습니다"
+      },
+      {
+        "do": "context",
+        "id": "a/b",
+        "title": "ab",
+        "got": {
+          "dropped": [],
+          "memo": "## ab.md\n\nx",
+          "used": [
+            "ab.md"
+          ]
+        }
+      },
+      {
+        "do": "context",
+        "title": "ab",
+        "got": {
+          "dropped": [],
+          "memo": "## ab.md\n\nx",
+          "used": [
+            "ab.md"
+          ]
+        }
+      }
+    ],
+    "after": {
+      "ab.md": "x"
+    }
+  }
+]
