@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 /// 거절하는 이유는 고정한 글이다. 요청의 경로나 내용을 되돌려 주지 않는다.
 pub const STATE_DIR: &str = "factoryd: 팩토리의 상태 폴더(.factory)는 직접 고치지 않습니다. 저널은 factory와 factoryd만 씁니다";
-pub const UNRESOLVED: &str = "factoryd: 고칠 파일의 실제 위치를 알 수 없어 막습니다. 상대 경로, 없는 폴더 뒤의 .., 끊어진 링크, 읽지 못하는 폴더는 판정하지 못합니다";
+pub const UNRESOLVED: &str = "factoryd: 고칠 파일의 실제 위치를 알 수 없어 막습니다. 상대 경로, 끊어진 링크, 읽지 못하는 폴더는 판정하지 못합니다";
+pub const PARENT: &str = "factoryd: 경로에 ..이 있어 막습니다. .. 없는 절대 경로로 다시 부르세요";
 
 /// 에이전트가 일하는 폴더. 상태 폴더 안에서 이 아래만 고칠 수 있다.
 const WORK: &str = "work";
@@ -16,7 +17,7 @@ pub enum Verdict {
     Deny(&'static str),
 }
 
-/// `target`과 `state_dirs`는 심볼릭 링크와 `..`을 모두 푼 경로다.
+/// `target`과 `state_dirs`는 심볼릭 링크를 모두 푼 경로다.
 pub fn decide(target: &Path, state_dirs: &[PathBuf]) -> Verdict {
     let kept = |dir: &PathBuf| {
         let work = dir.join(WORK);

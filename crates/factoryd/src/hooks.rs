@@ -182,6 +182,10 @@ fn judge(targets: &[Option<PathBuf>], state_dirs: &[PathBuf]) -> Verdict {
         .unwrap_or(Verdict::NoOpinion)
 }
 
+fn has_parent(path: &Path) -> bool {
+    path.components().any(|c| c == Component::ParentDir)
+}
+
 /// 있는 데까지 실제 위치로 풀고 아직 없는 나머지를 붙인다. 풀 수 없으면 `None`이다.
 fn resolve(path: &Path) -> Option<PathBuf> {
     if !path.is_absolute() {
@@ -195,7 +199,7 @@ fn resolve(path: &Path) -> Option<PathBuf> {
                 for part in &parts[end..] {
                     match part {
                         Component::Normal(name) => real.push(name),
-                        // 없는 폴더의 위가 어디가 될지 모른다
+                        // `..`이다. 없는 폴더의 위가 어디가 될지 모른다
                         _ => return None,
                     }
                 }
@@ -316,6 +320,11 @@ impl Hooks {
     fn verdict(&self, targets: &[PathBuf]) -> Verdict {
         if targets.is_empty() {
             return Verdict::NoOpinion;
+        }
+        // 링크 뒤의 `..`은 글자로 정리할 때와 링크를 따라갈 때 다른 파일이 된다.
+        // 편집 도구가 어느 쪽으로 여는지 모르므로 풀지 않고 막는다
+        if targets.iter().any(|t| has_parent(t)) {
+            return Verdict::Deny(guard::PARENT);
         }
         let targets: Vec<_> = targets.iter().map(|t| resolve(t)).collect();
         match state_dirs(&self.projects_dir) {

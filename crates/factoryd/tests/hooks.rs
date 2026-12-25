@@ -333,6 +333,9 @@ fn edits_under_a_state_dir_are_denied() {
         site.path("projects/linked/.factory"),
     )
     .unwrap();
+    // `projects` 밖의 폴더로 가는 링크. 뒤에 `..`이 오면 글자로는 `.factory`이고 링크를 따라가면 `other/.factory`다
+    fs::create_dir_all(site.path("other/deep")).unwrap();
+    symlink(site.path("other/deep"), site.path("projects/app/link")).unwrap();
     // 끊어진 링크가 하나 있어도 나머지 판정은 그대로다
     symlink(site.path("nowhere"), site.path("projects/gone")).unwrap();
     let daemon = site.start();
@@ -343,9 +346,7 @@ fn edits_under_a_state_dir_are_denied() {
         "projects/app/.factory",
         "projects/app/.factory/new/dir/file",
         "projects/app/.factory/work",
-        "projects/app/.factory/work/../journal.db",
         "projects/app/.factory/work/up/journal.db",
-        "src/../projects/app/.factory/journal.db",
         "src/state/journal.db",
         "src/state/new",
         "src/db",
@@ -360,9 +361,27 @@ fn edits_under_a_state_dir_are_denied() {
         assert!(reason.contains(".factory"), "{path}: {reason}");
         assert!(!body.contains(path), "{path}: {body}");
     }
+    // `..`은 어디로 가든 막고 `..` 없이 다시 부르게 한다
+    let parents = [
+        "projects/app/link/../.factory/journal.db",
+        "projects/app/.factory/work/../journal.db",
+        "src/../projects/app/.factory/journal.db",
+        "src/missing/../../projects/app/.factory/journal.db",
+        "src/missing/../README.md",
+        "src/pkg/../README.md",
+        "src/pkg/..",
+    ];
+    for path in parents {
+        let (status, body) = daemon.hook(&site.edit(&site.path(path)));
+        assert_eq!(status, 200, "{path}: {body}");
+        let reason = denied(&body).unwrap_or_else(|| panic!("{path}: 막지 않음"));
+        assert!(
+            reason.contains(".. 없는 절대 경로로 다시"),
+            "{path}: {reason}"
+        );
+        assert!(!body.contains(path), "{path}: {body}");
+    }
     let unresolved = [
-        site.path("src/missing/../../projects/app/.factory/journal.db"),
-        site.path("src/missing/../README.md"),
         site.path("src/dangling"),
         "README.md".to_string(),
         "~/README.md".to_string(),
@@ -378,8 +397,10 @@ fn edits_under_a_state_dir_are_denied() {
     let free = [
         "src/README.md",
         "src/new/dir/file",
-        "src/pkg/../README.md",
         "src/README.md/x",
+        // 이름에 점이 이어진 것은 `..`이 아니다
+        "src/..notes/a..b",
+        "projects/app/link/x",
         "projects/app/factory.yaml",
         "projects/app/.factory/work/T-1/main.go",
         "projects/app/.factory/work/T-2/new.go",
@@ -404,6 +425,10 @@ fn edits_under_a_state_dir_are_denied() {
             "NotebookEdit",
             json!({"file_path": journal, "notebook_path": readme}),
         ),
+        (
+            "NotebookEdit",
+            json!({"file_path": readme, "notebook_path": site.path("src/pkg/../README.md")}),
+        ),
     ] {
         let body = site.body(
             "PreToolUse",
@@ -415,6 +440,22 @@ fn edits_under_a_state_dir_are_denied() {
     let outside = json!({"cwd": "/", "tool_name": "Write", "tool_input": {"file_path": journal}});
     let (_, body) = daemon.hook(&site.body("PreToolUse", outside));
     assert!(denied(&body).is_some(), "{body}");
+}
+
+/// `..`을 막는 것은 편집할 경로뿐이다. 설정의 `..`은 풀어서 상태 폴더를 찾는다.
+#[test]
+fn projects_dir_with_a_parent_step_is_still_kept() {
+    let site = Site::new("parent");
+    let (mut hooks, worker) = site.hooks();
+    hooks.projects_dir = site.dir.join("src/../projects");
+    let judge = |path: &str| {
+        let answer = hooks.answer(site.edit(&site.path(path)).as_bytes());
+        answer.body.map(|b| b.into_value().to_string())
+    };
+    let body = judge("projects/app/.factory/journal.db").unwrap();
+    assert!(denied(&body).unwrap().contains(".factory"), "{body}");
+    assert_eq!(judge("src/README.md"), None);
+    hooks.recorder.finish(worker, None);
 }
 
 /// 지킬 폴더를 읽지 못하면 모든 편집을 막는다.
