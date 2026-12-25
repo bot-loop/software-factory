@@ -1,0 +1,824 @@
+[
+  {
+    "name": "가장 작은 설정",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "모든 칸",
+    "text": "repo:\n  url: https://example.com/repo.git\n  base: main\ntracker:\n  kind: jira\n  dir: tasks\n  owner: o\n  repo: r\n  ready_label: go\n  milestone: m1\n  site: https://example.atlassian.net\n  project: PRJ\n  statuses: {ready: 할 일, in_progress: 진행 중, review: 검토}\n  issue_type: Task\n  allowed_authors: [abc]\npublisher:\n  kind: github\n  dir: changes\n  reviewers: [lee]\n  notify_conflicts: true\nnotifier: {kind: webhook, path: n.log, url_env: HOOK_URL, format: slack}\nheartbeat: {url_env: BEAT_URL}\nsandbox:\n  kind: docker\n  image: img\n  memory: 8g\n  cpus: \"0\"\n  agent_network: false\n  agent_allow: [api.example.com]\n  proxy_image: proxy\n  agent_env: [CLAUDE_CODE_OAUTH_TOKEN, OTHER_KEY]\n  verify_offline: true\nagent:\n  command: [/usr/bin/claude, -p]\n  limit_patterns: [\"(?i)limit\"]\n  retries: 2\n  retry_delay_seconds: 5\n  transient_patterns: [\"5[0-9][0-9]\"]\n  ask_questions: true\n  auth: subscription\nreviewer: {command: [claude, -p], criteria: true}\nsecond_reviewer: {command: [claude, -p], observe_until: \"2026-12-31\"}\nspec_check: {command: [/usr/bin/claude, -p]}\nshadow_merge: true\nmemory: {dir: wiki, max_bytes: 1000}\nlimits:\n  max_attempts: 5\n  max_minutes: 90\n  max_tasks_per_poll: 2\n  max_in_review: 3\n  max_runs_per_day: 4\n  max_cost_usd: 1.2345675\n  max_ci_reworks: 1\n  revert_watch_days: 7\n  review_reminder_days: 3\n  scout_merged_days: 14\n  min_free_mb: 100\nrecord: {prompt_max_bytes: 5000}\nwork_dir: state\n",
+    "env": {
+      "BEAT_URL": "https://beat.example.com/x",
+      "CLAUDE_CODE_OAUTH_TOKEN": "fake-oauth-token",
+      "GITHUB_TOKEN": "fake-github-token",
+      "HOOK_URL": "https://hooks.example.com/x",
+      "JIRA_API_TOKEN": "fake-jira-token",
+      "JIRA_EMAIL": "a@example.com",
+      "OTHER_KEY": "short"
+    },
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/state",
+      "secrets": [
+        "BEAT_URL",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "GITHUB_TOKEN",
+        "HOOK_URL",
+        "JIRA_API_TOKEN"
+      ],
+      "max_attempts": 5,
+      "max_duration": "1h30m0s",
+      "max_cost_micros": 1234568,
+      "limit_patterns": [
+        "(?i)limit"
+      ],
+      "transient_patterns": [
+        "5[0-9][0-9]"
+      ],
+      "retries": 2,
+      "retry_delay": "5s",
+      "reviewers": [
+        "lee"
+      ],
+      "observe_until": "2026-12-31",
+      "memory": "8g",
+      "cpus": "",
+      "claude": [
+        "/usr/bin/claude",
+        "claude"
+      ],
+      "codex": []
+    }
+  },
+  {
+    "name": "절대 경로인 상태 폴더",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nwork_dir: /var/factory\n",
+    "error": "",
+    "built": {
+      "state_dir": "/var/factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "빈 파일",
+    "text": "",
+    "error": "factory.yaml: EOF"
+  },
+  {
+    "name": "주석만",
+    "text": "# 없음\n",
+    "error": "factory.yaml: EOF"
+  },
+  {
+    "name": "null 묶음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: ~\nmemory: ~\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "문법 오류",
+    "text": "repo: [1, 2\nagent: 3\n",
+    "same_until": "factory.yaml: yaml: ",
+    "error": "factory.yaml: yaml: "
+  },
+  {
+    "name": "모르는 맨 위 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nno_such: 1\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type main.config"
+  },
+  {
+    "name": "repo 안의 모르는 열쇠",
+    "text": "repo: {no_such: 1}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 1: field no_such not found in type struct { URL string \"yaml:\\\"url\\\"\"; Base string \"yaml:\\\"base\\\"\" }"
+  },
+  {
+    "name": "repo가 묶음이 아님",
+    "text": "repo: 글\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `글` into struct { URL string \"yaml:\\\"url\\\"\"; Base string \"yaml:\\\"base\\\"\" }"
+  },
+  {
+    "name": "tracker 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {no_such: 1}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 2: field no_such not found in type struct { Kind string \"yaml:\\\"kind\\\"\"; Dir string \"yaml:\\\"dir\\\"\"; Owner string \"yaml:\\\"owner\\\"\"; Repo string \"yaml:\\\"repo\\\"\"; ReadyLabel string \"yaml:\\\"ready_label\\\"\"; Milestone string \"yaml:\\\"milestone\\\"\"; Site string \"yaml:\\\"site\\\"\"; Project string \"yaml:\\\"project\\\"\"; Statuses struct { Ready string \"yaml:\\\"ready\\\"\"; InProgress string \"yaml:\\\"in_progress\\\"\"; Review string \"yaml:\\\"review\\\"\" } \"yaml:\\\"statuses\\\"\"; IssueType string \"yaml:\\\"issue_type\\\"\"; AllowedAuthors []string \"yaml:\\\"allowed_authors\\\"\" }"
+  },
+  {
+    "name": "tracker가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: 글\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `글` into struct { Kind string \"yaml:\\\"kind\\\"\"; Dir string \"yaml:\\\"dir\\\"\"; Owner string \"yaml:\\\"owner\\\"\"; Repo string \"yaml:\\\"repo\\\"\"; ReadyLabel string \"yaml:\\\"ready_label\\\"\"; Milestone string \"yaml:\\\"milestone\\\"\"; Site string \"yaml:\\\"site\\\"\"; Project string \"yaml:\\\"project\\\"\"; Statuses struct { Ready string \"yaml:\\\"ready\\\"\"; InProgress string \"yaml:\\\"in_progress\\\"\"; Review string \"yaml:\\\"review\\\"\" } \"yaml:\\\"statuses\\\"\"; IssueType string \"yaml:\\\"issue_type\\\"\"; AllowedAuthors []string \"yaml:\\\"allowed_authors\\\"\" }"
+  },
+  {
+    "name": "publisher 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {no_such: 1}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 3: field no_such not found in type struct { Kind string \"yaml:\\\"kind\\\"\"; Dir string \"yaml:\\\"dir\\\"\"; Reviewers []string \"yaml:\\\"reviewers\\\"\"; NotifyConflicts bool \"yaml:\\\"notify_conflicts\\\"\" }"
+  },
+  {
+    "name": "publisher가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: 글\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 3: cannot unmarshal !!str `글` into struct { Kind string \"yaml:\\\"kind\\\"\"; Dir string \"yaml:\\\"dir\\\"\"; Reviewers []string \"yaml:\\\"reviewers\\\"\"; NotifyConflicts bool \"yaml:\\\"notify_conflicts\\\"\" }"
+  },
+  {
+    "name": "notifier 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {no_such: 1}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 4: field no_such not found in type main.notifierConfig"
+  },
+  {
+    "name": "notifier가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: 글\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 4: cannot unmarshal !!str `글` into main.notifierConfig"
+  },
+  {
+    "name": "heartbeat 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nheartbeat: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { URLEnv string \"yaml:\\\"url_env\\\"\" }"
+  },
+  {
+    "name": "heartbeat가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nheartbeat: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { URLEnv string \"yaml:\\\"url_env\\\"\" }"
+  },
+  {
+    "name": "sandbox 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {no_such: 1}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 5: field no_such not found in type struct { Kind string \"yaml:\\\"kind\\\"\"; Image string \"yaml:\\\"image\\\"\"; Memory string \"yaml:\\\"memory\\\"\"; CPUs string \"yaml:\\\"cpus\\\"\"; AgentNetwork bool \"yaml:\\\"agent_network\\\"\"; AgentAllow []string \"yaml:\\\"agent_allow\\\"\"; ProxyImage string \"yaml:\\\"proxy_image\\\"\"; AgentEnv []string \"yaml:\\\"agent_env\\\"\"; VerifyOffline bool \"yaml:\\\"verify_offline\\\"\" }"
+  },
+  {
+    "name": "sandbox가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: 글\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 5: cannot unmarshal !!str `글` into struct { Kind string \"yaml:\\\"kind\\\"\"; Image string \"yaml:\\\"image\\\"\"; Memory string \"yaml:\\\"memory\\\"\"; CPUs string \"yaml:\\\"cpus\\\"\"; AgentNetwork bool \"yaml:\\\"agent_network\\\"\"; AgentAllow []string \"yaml:\\\"agent_allow\\\"\"; ProxyImage string \"yaml:\\\"proxy_image\\\"\"; AgentEnv []string \"yaml:\\\"agent_env\\\"\"; VerifyOffline bool \"yaml:\\\"verify_offline\\\"\" }"
+  },
+  {
+    "name": "agent 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 6: field no_such not found in type struct { Command []string \"yaml:\\\"command\\\"\"; LimitPatterns []string \"yaml:\\\"limit_patterns\\\"\"; Retries int \"yaml:\\\"retries\\\"\"; RetryDelaySeconds int \"yaml:\\\"retry_delay_seconds\\\"\"; TransientPatterns []string \"yaml:\\\"transient_patterns\\\"\"; AskQuestions bool \"yaml:\\\"ask_questions\\\"\"; Auth string \"yaml:\\\"auth\\\"\" }"
+  },
+  {
+    "name": "agent가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 6: cannot unmarshal !!str `글` into struct { Command []string \"yaml:\\\"command\\\"\"; LimitPatterns []string \"yaml:\\\"limit_patterns\\\"\"; Retries int \"yaml:\\\"retries\\\"\"; RetryDelaySeconds int \"yaml:\\\"retry_delay_seconds\\\"\"; TransientPatterns []string \"yaml:\\\"transient_patterns\\\"\"; AskQuestions bool \"yaml:\\\"ask_questions\\\"\"; Auth string \"yaml:\\\"auth\\\"\" }"
+  },
+  {
+    "name": "reviewer 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { Command []string \"yaml:\\\"command\\\"\"; Criteria bool \"yaml:\\\"criteria\\\"\" }"
+  },
+  {
+    "name": "reviewer가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { Command []string \"yaml:\\\"command\\\"\"; Criteria bool \"yaml:\\\"criteria\\\"\" }"
+  },
+  {
+    "name": "second_reviewer 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nsecond_reviewer: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { Command []string \"yaml:\\\"command\\\"\"; ObserveUntil string \"yaml:\\\"observe_until\\\"\" }"
+  },
+  {
+    "name": "second_reviewer가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nsecond_reviewer: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { Command []string \"yaml:\\\"command\\\"\"; ObserveUntil string \"yaml:\\\"observe_until\\\"\" }"
+  },
+  {
+    "name": "spec_check 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nspec_check: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { Command []string \"yaml:\\\"command\\\"\" }"
+  },
+  {
+    "name": "spec_check가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nspec_check: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { Command []string \"yaml:\\\"command\\\"\" }"
+  },
+  {
+    "name": "memory 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nmemory: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { Dir string \"yaml:\\\"dir\\\"\"; MaxBytes int \"yaml:\\\"max_bytes\\\"\" }"
+  },
+  {
+    "name": "memory가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nmemory: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { Dir string \"yaml:\\\"dir\\\"\"; MaxBytes int \"yaml:\\\"max_bytes\\\"\" }"
+  },
+  {
+    "name": "limits 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { MaxAttempts int \"yaml:\\\"max_attempts\\\"\"; MaxMinutes int \"yaml:\\\"max_minutes\\\"\"; MaxTasksPerPoll int \"yaml:\\\"max_tasks_per_poll\\\"\"; MaxInReview int \"yaml:\\\"max_in_review\\\"\"; MaxRunsPerDay int \"yaml:\\\"max_runs_per_day\\\"\"; MaxCostUSD float64 \"yaml:\\\"max_cost_usd\\\"\"; MaxCIReworks int \"yaml:\\\"max_ci_reworks\\\"\"; RevertWatchDays int \"yaml:\\\"revert_watch_days\\\"\"; ReviewReminderDays int \"yaml:\\\"review_reminder_days\\\"\"; ScoutMergedDays int \"yaml:\\\"scout_merged_days\\\"\"; MinFreeMB int \"yaml:\\\"min_free_mb\\\"\" }"
+  },
+  {
+    "name": "limits가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { MaxAttempts int \"yaml:\\\"max_attempts\\\"\"; MaxMinutes int \"yaml:\\\"max_minutes\\\"\"; MaxTasksPerPoll int \"yaml:\\\"max_tasks_per_poll\\\"\"; MaxInReview int \"yaml:\\\"max_in_review\\\"\"; MaxRunsPerDay int \"yaml:\\\"max_runs_per_day\\\"\"; MaxCostUSD float64 \"yaml:\\\"max_cost_usd\\\"\"; MaxCIReworks int \"yaml:\\\"max_ci_reworks\\\"\"; RevertWatchDays int \"yaml:\\\"revert_watch_days\\\"\"; ReviewReminderDays int \"yaml:\\\"review_reminder_days\\\"\"; ScoutMergedDays int \"yaml:\\\"scout_merged_days\\\"\"; MinFreeMB int \"yaml:\\\"min_free_mb\\\"\" }"
+  },
+  {
+    "name": "record 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nrecord: {no_such: 1}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: field no_such not found in type struct { PromptMaxBytes int \"yaml:\\\"prompt_max_bytes\\\"\" }"
+  },
+  {
+    "name": "record가 묶음이 아님",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nrecord: 글\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: cannot unmarshal !!str `글` into struct { PromptMaxBytes int \"yaml:\\\"prompt_max_bytes\\\"\" }"
+  },
+  {
+    "name": "statuses 안의 모르는 열쇠",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: jira, statuses: {done: 끝}}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 2: field done not found in type struct { Ready string \"yaml:\\\"ready\\\"\"; InProgress string \"yaml:\\\"in_progress\\\"\"; Review string \"yaml:\\\"review\\\"\" }"
+  },
+  {
+    "name": "statuses가 목록",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: jira, statuses: [a]}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!seq into struct { Ready string \"yaml:\\\"ready\\\"\"; InProgress string \"yaml:\\\"in_progress\\\"\"; Review string \"yaml:\\\"review\\\"\" }"
+  },
+  {
+    "name": "형이 다른 값 여럿",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: ls, retries: true}\nlimits: {max_attempts: 셋, max_cost_usd: 넷, max_minutes: 1.5, min_free_mb: [1]}\nshadow_merge: 아마\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 6: cannot unmarshal !!str `ls` into []string\n  line 6: cannot unmarshal !!bool `true` into int\n  line 7: cannot unmarshal !!str `셋` into int\n  line 7: cannot unmarshal !!str `넷` into float64\n  line 7: cannot unmarshal !!seq into int\n  line 8: cannot unmarshal !!str `아마` into bool"
+  },
+  {
+    "name": "같은 열쇠 둘",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nagent: {command: [ls]}\n",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 7: mapping key \"agent\" already defined at line 6"
+  },
+  {
+    "name": "실수로 적은 횟수",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_attempts: 2.0, max_cost_usd: 3}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 2,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 3000000,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "비용의 반올림",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_cost_usd: 0.0000005}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 1,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "주소 없음",
+    "text": "repo: {base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "repo.url과 repo.base가 필요합니다"
+  },
+  {
+    "name": "base 없음",
+    "text": "repo: {url: x}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "repo.url과 repo.base가 필요합니다"
+  },
+  {
+    "name": "음수 max_runs_per_day",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_runs_per_day: -1}\n",
+    "error": "limits.max_runs_per_day는 0 이상이어야 합니다 (0이면 제한 없음)"
+  },
+  {
+    "name": "음수 max_cost_usd",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_cost_usd: -1}\n",
+    "error": "limits.max_cost_usd는 0 이상이어야 합니다 (0이면 상한 없음)"
+  },
+  {
+    "name": "음수 max_ci_reworks",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_ci_reworks: -1}\n",
+    "error": "limits.max_ci_reworks는 0 이상이어야 합니다 (0이면 check를 보지 않음)"
+  },
+  {
+    "name": "음수 revert_watch_days",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {revert_watch_days: -1}\n",
+    "error": "limits.revert_watch_days는 0 이상이어야 합니다 (0이면 되돌림을 보지 않음)"
+  },
+  {
+    "name": "음수 scout_merged_days",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {scout_merged_days: -1}\n",
+    "error": "limits.scout_merged_days는 0 이상이어야 합니다 (0이면 붙이지 않음)"
+  },
+  {
+    "name": "음수 min_free_mb",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {min_free_mb: -1}\n",
+    "error": "limits.min_free_mb는 0 이상이어야 합니다 (0이면 남은 디스크를 보지 않음)"
+  },
+  {
+    "name": "음수 review_reminder_days",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {review_reminder_days: -1}\n",
+    "error": "limits.review_reminder_days는 0보다 커야 합니다"
+  },
+  {
+    "name": "음수 max_minutes",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_minutes: -1}\n",
+    "error": "limits.max_minutes는 0보다 커야 합니다"
+  },
+  {
+    "name": "음수 max_attempts",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {max_attempts: -1}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": -1,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "너무 큰 min_free_mb",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nlimits: {min_free_mb: 17592186044416}\n",
+    "error": "limits.min_free_mb가 너무 큽니다 (바이트로 바꾸면 넘칩니다)"
+  },
+  {
+    "name": "음수 prompt_max_bytes",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nrecord: {prompt_max_bytes: -1}\n",
+    "error": "record.prompt_max_bytes는 0 이상이어야 합니다 (0이면 지시 글을 남기지 않음)"
+  },
+  {
+    "name": "모르는 auth",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [claude], auth: api}\n",
+    "error": "agent.auth \"api\"를 모릅니다 (비우거나 subscription)"
+  },
+  {
+    "name": "구독인데 claude도 codex도 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [ls], auth: subscription}\n",
+    "error": "agent.auth subscription은 에이전트나 리뷰어 명령이 claude나 codex일 때만 씁니다 (claude 명령도 codex 명령도 없습니다)"
+  },
+  {
+    "name": "host의 구독",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [/a/claude, -p], auth: subscription}\nreviewer: {command: [codex, exec, --skip-git-repo-check]}\nsecond_reviewer: {command: [/a/claude, -p]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [
+        "/a/claude"
+      ],
+      "codex": [
+        "codex"
+      ]
+    }
+  },
+  {
+    "name": "sandbox 종류",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: vm}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.kind \"vm\"를 모릅니다 (docker, host). host는 에이전트와 검증 명령을 격리 없이 이 컴퓨터에서 돌립니다"
+  },
+  {
+    "name": "host의 agent_env",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host, agent_env: [A]}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)"
+  },
+  {
+    "name": "host의 agent_allow",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host, agent_allow: [a]}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)"
+  },
+  {
+    "name": "host의 agent_network",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host, agent_network: yes}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)"
+  },
+  {
+    "name": "docker 이미지 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.kind가 docker면 sandbox.image가 필요합니다"
+  },
+  {
+    "name": "docker 기본 상한",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "4g",
+      "cpus": "2",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "agent_allow에 프록시 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_allow: [a]}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.agent_allow를 쓰려면 sandbox.proxy_image가 있어야 하고 agent_network는 꺼야 합니다"
+  },
+  {
+    "name": "agent_allow와 agent_network",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_allow: [a], proxy_image: p, agent_network: true}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.agent_allow를 쓰려면 sandbox.proxy_image가 있어야 하고 agent_network는 꺼야 합니다"
+  },
+  {
+    "name": "agent_env의 GITHUB_TOKEN",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_env: [GITHUB_TOKEN]}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.agent_env에 GITHUB_TOKEN를 넣을 수 없습니다 (에이전트가 레포나 일감 창구에 직접 쓸 수 있게 됩니다)"
+  },
+  {
+    "name": "agent_env의 JIRA_API_TOKEN",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_env: [JIRA_API_TOKEN]}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.agent_env에 JIRA_API_TOKEN를 넣을 수 없습니다 (에이전트가 레포나 일감 창구에 직접 쓸 수 있게 됩니다)"
+  },
+  {
+    "name": "agent_env의 두 인증",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_env: [ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN]}\nagent: {command: [\"true\"]}\n",
+    "error": "sandbox.agent_env에 ANTHROPIC_API_KEY와 CLAUDE_CODE_OAUTH_TOKEN을 함께 넣을 수 없습니다 (claude -p는 API 키가 있으면 구독 토큰을 두고 API 키로 과금합니다)"
+  },
+  {
+    "name": "docker 구독의 codex",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i}\nagent: {command: [codex], auth: subscription}\n",
+    "error": "agent.auth가 subscription이면 docker 방식에서 codex를 쓸 수 없습니다 (컨테이너는 이 컴퓨터의 ChatGPT 로그인을 읽지 못합니다)"
+  },
+  {
+    "name": "docker 구독의 ANTHROPIC_API_KEY",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_env: [ANTHROPIC_API_KEY]}\nagent: {command: [claude], auth: subscription}\n",
+    "error": "agent.auth가 subscription이면 sandbox.agent_env에 ANTHROPIC_API_KEY를 넣을 수 없습니다 (claude가 구독을 두고 다른 인증이나 주소를 씁니다)"
+  },
+  {
+    "name": "docker 구독의 ANTHROPIC_BASE_URL",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_env: [ANTHROPIC_BASE_URL]}\nagent: {command: [claude], auth: subscription}\n",
+    "error": "agent.auth가 subscription이면 sandbox.agent_env에 ANTHROPIC_BASE_URL를 넣을 수 없습니다 (claude가 구독을 두고 다른 인증이나 주소를 씁니다)"
+  },
+  {
+    "name": "docker 구독의 OPENAI_BASE_URL",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i, agent_env: [OPENAI_BASE_URL]}\nagent: {command: [claude], auth: subscription}\n",
+    "error": "agent.auth가 subscription이면 sandbox.agent_env에 OPENAI_BASE_URL를 넣을 수 없습니다 (claude가 구독을 두고 다른 인증이나 주소를 씁니다)"
+  },
+  {
+    "name": "docker 구독에 토큰 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: docker, image: i}\nagent: {command: [claude], auth: subscription}\n",
+    "error": "agent.auth가 subscription이고 sandbox.kind가 docker면 sandbox.agent_env에 CLAUDE_CODE_OAUTH_TOKEN가 있어야 합니다 (컨테이너는 이 컴퓨터의 로그인을 읽지 못합니다)"
+  },
+  {
+    "name": "github 토큰 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: github, owner: o, repo: r, allowed_authors: [kim]}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "github를 쓰려면 환경변수 GITHUB_TOKEN가 필요합니다"
+  },
+  {
+    "name": "github 레포 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: github, owner: o}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "GITHUB_TOKEN": "fake-github-token"
+    },
+    "error": "github를 쓰려면 tracker.owner와 tracker.repo가 필요합니다"
+  },
+  {
+    "name": "github 허용 목록 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: github, owner: o, repo: r}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "GITHUB_TOKEN": "fake-github-token"
+    },
+    "error": "github 일감을 받으려면 tracker.allowed_authors가 필요합니다 (이슈 글이 에이전트에게 그대로 들어갑니다)"
+  },
+  {
+    "name": "github의 리뷰어를 허용 목록으로 갈음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: github, owner: o, repo: r, allowed_authors: [kim]}\npublisher: {kind: github}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "GITHUB_TOKEN": "fake-github-token"
+    },
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [
+        "GITHUB_TOKEN"
+      ],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [
+        "kim"
+      ],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "github의 리뷰어를 따로 적음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: github, owner: o, repo: r, allowed_authors: [kim]}\npublisher: {kind: github, reviewers: [lee]}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "GITHUB_TOKEN": "fake-github-token"
+    },
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [
+        "GITHUB_TOKEN"
+      ],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [
+        "lee"
+      ],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "jira 상태 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: jira, site: s, project: p}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "jira를 쓰려면 tracker.site, tracker.project, tracker.statuses의 ready·in_progress·review가 필요합니다"
+  },
+  {
+    "name": "jira 환경변수 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: jira, owner: o, repo: r, site: s, project: p, statuses: {ready: a, in_progress: b, review: c}}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "JIRA_EMAIL": "a@example.com"
+    },
+    "error": "jira를 쓰려면 환경변수 JIRA_EMAIL와 JIRA_API_TOKEN가 필요합니다"
+  },
+  {
+    "name": "jira 허용 목록 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: jira, owner: o, repo: r, site: s, project: p, statuses: {ready: a, in_progress: b, review: c}}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "JIRA_API_TOKEN": "fake-jira-token",
+      "JIRA_EMAIL": "a@example.com"
+    },
+    "error": "jira 일감을 받으려면 tracker.allowed_authors에 보고자의 accountId가 필요합니다 (이슈 글이 에이전트에게 그대로 들어갑니다)"
+  },
+  {
+    "name": "jira 일감에 github 리뷰어 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: jira, owner: o, repo: r, site: s, project: p, statuses: {ready: a, in_progress: b, review: c}, allowed_authors: [x]}\npublisher: {kind: github}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "GITHUB_TOKEN": "fake-github-token",
+      "JIRA_API_TOKEN": "fake-jira-token",
+      "JIRA_EMAIL": "a@example.com"
+    },
+    "error": "publisher.kind가 github면 publisher.reviewers가 필요합니다 (이 GitHub 계정들의 수정 요청만 반영합니다. 일감 창구도 github면 tracker.allowed_authors로 갈음합니다)"
+  },
+  {
+    "name": "tracker 종류",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: trello}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "tracker.kind \"trello\"를 모릅니다 (localmd, github, jira)"
+  },
+  {
+    "name": "publisher 종류",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: gitlab}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "publisher.kind \"gitlab\"를 모릅니다 (local, github)"
+  },
+  {
+    "name": "로컬 일감에 github 결과물",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: github, reviewers: [a]}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "GITHUB_TOKEN": "fake-github-token"
+    },
+    "error": "github를 쓰려면 tracker.owner와 tracker.repo가 필요합니다"
+  },
+  {
+    "name": "notifier 종류",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: mail}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "notifier.kind \"mail\"를 모릅니다 (log, webhook)"
+  },
+  {
+    "name": "webhook 주소 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: webhook, url_env: HOOK_URL, format: slack}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다"
+  },
+  {
+    "name": "webhook 꼴",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: webhook, url_env: HOOK_URL, format: teams}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "env": {
+      "HOOK_URL": "https://hooks.example.com/x"
+    },
+    "error": "notifier.format \"teams\"를 모릅니다 (slack, discord)"
+  },
+  {
+    "name": "heartbeat 비어 있음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nheartbeat: {url_env: BEAT_URL}\n",
+    "error": "heartbeat.url_env에 적은 환경변수 BEAT_URL가 비어 있습니다"
+  },
+  {
+    "name": "에이전트 명령 없음",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: []}\n",
+    "error": "agent.command가 필요합니다"
+  },
+  {
+    "name": "틀린 한도 정규식",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [a], limit_patterns: [\"a(\"]}\n",
+    "same_until": "읽지 못했습니다: ",
+    "error": "agent.limit_patterns의 \"a(\"를 정규식으로 읽지 못했습니다: "
+  },
+  {
+    "name": "틀린 일시 오류 정규식",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [a], transient_patterns: [\"ok\", \"[b\"]}\n",
+    "same_until": "읽지 못했습니다: ",
+    "error": "agent.transient_patterns의 \"[b\"를 정규식으로 읽지 못했습니다: "
+  },
+  {
+    "name": "음수 retries",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [a], retries: -1}\n",
+    "error": "agent.retries와 agent.retry_delay_seconds는 0 이상이어야 합니다"
+  },
+  {
+    "name": "음수 retry_delay_seconds",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [a], retry_delay_seconds: -1}\n",
+    "error": "agent.retries와 agent.retry_delay_seconds는 0 이상이어야 합니다"
+  },
+  {
+    "name": "리뷰어의 codex exec",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [/a/codex, exec]}\n",
+    "error": "reviewer.command의 codex exec에 --skip-git-repo-check가 필요합니다 (이 단계는 Git 저장소가 아닌 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝납니다)"
+  },
+  {
+    "name": "대화형 codex 리뷰어",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [codex, chat]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": [
+        "codex"
+      ]
+    }
+  },
+  {
+    "name": "두 번째 리뷰어의 codex exec",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [codex, exec]}\n",
+    "error": "second_reviewer.command의 codex exec에 --skip-git-repo-check가 필요합니다 (이 단계는 Git 저장소가 아닌 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝납니다)"
+  },
+  {
+    "name": "명세 검사의 codex exec",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nspec_check: {command: [codex, exec]}\n",
+    "error": "spec_check.command의 codex exec에 --skip-git-repo-check가 필요합니다 (이 단계는 Git 저장소가 아닌 폴더에서 돌아 이 옵션이 없으면 codex가 신뢰 확인에서 끝납니다)"
+  },
+  {
+    "name": "리뷰어 없는 criteria",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {criteria: true}\n",
+    "error": "reviewer.criteria를 쓰려면 reviewer.command가 필요합니다"
+  },
+  {
+    "name": "리뷰어 없는 두 번째 리뷰어",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nsecond_reviewer: {command: [a]}\n",
+    "error": "second_reviewer를 쓰려면 reviewer.command가 필요합니다 (첫 리뷰어가 승인한 뒤에 돕니다)"
+  },
+  {
+    "name": "두 번째 리뷰어 없는 관찰",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nsecond_reviewer: {observe_until: \"2026-12-31\"}\n",
+    "error": "second_reviewer.observe_until을 쓰려면 second_reviewer.command가 필요합니다"
+  },
+  {
+    "name": "관찰 날짜 2026-1-2",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [a], observe_until: \"2026-1-2\"}\n",
+    "error": "second_reviewer.observe_until \"2026-1-2\"는 YYYY-MM-DD 꼴이어야 합니다"
+  },
+  {
+    "name": "관찰 날짜 2026-02-30",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [a], observe_until: \"2026-02-30\"}\n",
+    "error": "second_reviewer.observe_until \"2026-02-30\"는 YYYY-MM-DD 꼴이어야 합니다"
+  },
+  {
+    "name": "관찰 날짜 26-12-31",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [a], observe_until: \"26-12-31\"}\n",
+    "error": "second_reviewer.observe_until \"26-12-31\"는 YYYY-MM-DD 꼴이어야 합니다"
+  },
+  {
+    "name": "관찰 날짜 2026-12-31T00:00:00Z",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [a], observe_until: \"2026-12-31T00:00:00Z\"}\n",
+    "error": "second_reviewer.observe_until \"2026-12-31T00:00:00Z\"는 YYYY-MM-DD 꼴이어야 합니다"
+  },
+  {
+    "name": "관찰 날짜 내일",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [a], observe_until: \"내일\"}\n",
+    "error": "second_reviewer.observe_until \"내일\"는 YYYY-MM-DD 꼴이어야 합니다"
+  },
+  {
+    "name": "따옴표 없는 관찰 날짜",
+    "text": "repo: {url: https://example.com/repo.git, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\nreviewer: {command: [a]}\nsecond_reviewer: {command: [a], observe_until: 2026-12-31}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "2026-12-31",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  }
+]

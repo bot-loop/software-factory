@@ -1,0 +1,144 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"software-factory/internal/agent"
+	"software-factory/internal/github"
+	"software-factory/internal/runner"
+)
+
+// Rust crates/factory의 config가 같은 파일을 읽어 Go와 같은 오류와 값을 내는지 본다(crates/factory/tests/pipeline.rs).
+// 기대값은 UPDATE_FACTORY_CASES=1일 때 Go가 다시 쓴다. Rust로는 쓰지 않는다.
+const projectConfigFile = "../../testdata/factory/judge/project-config.json"
+
+type projectConfigCase struct {
+	Name string            `json:"name"`
+	Text string            `json:"text"`
+	Env  map[string]string `json:"env,omitempty"`
+	// SameUntil이 있으면 오류 글을 여기까지만 견준다. 그 뒤는 YAML 해석기나 정규식의 문구라 구현마다 다르다
+	SameUntil string               `json:"same_until,omitempty"`
+	Error     string               `json:"error"`
+	Built     *sharedProjectConfig `json:"built,omitempty"` // 오류가 없을 때 설정에서 나온 값
+}
+
+type sharedProjectConfig struct {
+	StateDir          string   `json:"state_dir"`
+	Secrets           []string `json:"secrets"` // 비밀값의 이름
+	MaxAttempts       int      `json:"max_attempts"`
+	MaxDuration       string   `json:"max_duration"`
+	MaxCostMicros     int64    `json:"max_cost_micros"`
+	LimitPatterns     []string `json:"limit_patterns"` // 적지 않은 기본값은 빈 목록
+	TransientPatterns []string `json:"transient_patterns"`
+	Retries           int      `json:"retries"`
+	RetryDelay        string   `json:"retry_delay"`
+	Reviewers         []string `json:"reviewers"`
+	ObserveUntil      string   `json:"observe_until"`
+	Memory            string   `json:"memory"` // Docker가 아니면 빈 값
+	CPUs              string   `json:"cpus"`
+	Claude            []string `json:"claude"`
+	Codex             []string `json:"codex"`
+}
+
+func (c projectConfigCase) judge(t *testing.T) projectConfigCase {
+	t.Helper()
+	clearSecretEnv(t)
+	t.Setenv(jiraEmailEnv, "")
+	for name, value := range c.Env {
+		t.Setenv(name, value)
+	}
+	path := writeConfig(t, c.Text)
+	c.Error, c.Built = "", nil
+	fail := func(err error) projectConfigCase {
+		c.Error = strings.ReplaceAll(err.Error(), path, "factory.yaml")
+		if head, _, cut := strings.Cut(c.Error, c.SameUntil); c.SameUntil != "" && cut {
+			c.Error = head + c.SameUntil
+		}
+		return c
+	}
+	cfg, root, err := loadConfig(path)
+	if err != nil {
+		return fail(err)
+	}
+	d, err := build(cfg, root, nil, "")
+	if err != nil {
+		return fail(err)
+	}
+	list := func(l []string) []string { return append([]string{}, l...) }
+	command := d.Agent.(agent.Command)
+	built := sharedProjectConfig{
+		StateDir: strings.ReplaceAll(stateDir(cfg, root), root, "<폴더>"), Secrets: slices.Sorted(maps.Keys(d.Secrets)),
+		MaxAttempts: d.MaxAttempts, MaxDuration: d.MaxDuration.String(), MaxCostMicros: d.MaxCostMicros,
+		LimitPatterns: list(cfg.Agent.LimitPatterns), TransientPatterns: list(cfg.Agent.TransientPatterns),
+		Retries: command.Retries, RetryDelay: command.RetryDelay.String(),
+		Reviewers: []string{}, Claude: list(claudeCommands(cfg)), Codex: list(codexCommands(cfg)),
+	}
+	if built.Secrets == nil {
+		built.Secrets = []string{}
+	}
+	if gh, ok := d.Publisher.(github.Publisher); ok {
+		built.Reviewers = list(gh.Reviewers)
+	}
+	if box, ok := d.Runner.(runner.Docker); ok {
+		built.Memory, built.CPUs = box.Memory, box.CPUs
+	}
+	if !d.SecondObserveUntil.IsZero() {
+		built.ObserveUntil = d.SecondObserveUntil.Format("2006-01-02")
+	}
+	c.Built = &built
+	return c
+}
+
+func TestProjectConfig_SharedCases(t *testing.T) {
+	sharedCases(t, projectConfigFile, 60, projectConfigCase.judge)
+}
+
+// sharedCases는 사례마다 Go의 결과를 적힌 것과 견준다. UPDATE_FACTORY_CASES=1이면 견주지 않고 다시 쓴다.
+// internal/workspace의 것과 같고, 사례가 환경변수를 바꾸므로 하위 테스트로 돌린다.
+func sharedCases[T any](t *testing.T, file string, atLeast int, judge func(T, *testing.T) T) {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []T
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&cases); err != nil {
+		t.Fatalf("%s: %v", file, err)
+	}
+	if len(cases) < atLeast {
+		t.Fatalf("%s: 사례가 %d개뿐임", file, len(cases))
+	}
+	update := os.Getenv("UPDATE_FACTORY_CASES") == "1"
+	got := make([]T, len(cases))
+	for i, c := range cases {
+		t.Run("", func(t *testing.T) {
+			got[i] = judge(c, t)
+			if !update && !reflect.DeepEqual(got[i], c) {
+				t.Errorf("%d번째 사례\n적힌 값 %+v\nGo 결과 %+v", i+1, c, got[i])
+			}
+		})
+	}
+	if !update {
+		return
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(got); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Clean(file), out.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

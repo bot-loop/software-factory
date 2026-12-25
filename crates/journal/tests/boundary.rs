@@ -38,8 +38,42 @@ fn dependents(packages: &[Value], on: &str) -> Vec<String> {
         .collect()
 }
 
+/// 소스에 이름이 나오는 파일이다. 줄 전체가 주석인 줄은 뺀다.
+fn files_naming(krate: &str, name: &str) -> Vec<String> {
+    let src = crates_dir().join(krate).join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    assert!(!files.is_empty(), "{}", src.display());
+    let named = |path: &PathBuf| {
+        let text = fs::read_to_string(path).unwrap();
+        let mut code = text.lines().filter(|l| !l.trim_start().starts_with("//"));
+        code.any(|line| line.contains(name))
+    };
+    let mut found: Vec<String> = files
+        .iter()
+        .filter(|path| named(path))
+        .map(|path| path.strip_prefix(&src).unwrap().display().to_string())
+        .collect();
+    found.sort();
+    found
+}
+
+/// 실행 표는 팩토리만 쓴다. 데몬은 저널을 읽고 자기 표(`daemon_samples`, `hook_events`)에만 쓴다.
 #[test]
-fn only_factoryd_depends_on_journal() {
+fn factoryd_does_not_use_the_core_journal() {
+    let none: [&str; 0] = [];
+    assert_eq!(files_naming("factoryd", "CoreJournal"), none);
+    assert_eq!(files_naming("factoryd", "journal::*"), none);
+    // 찾는 방법이 듣는지: 데몬이 쓰는 이름과 팩토리의 `CoreJournal`은 나와야 한다
+    assert!(!files_naming("factoryd", "journal::").is_empty());
+    assert_eq!(
+        files_naming("factory", "CoreJournal"),
+        ["pipeline/recorder.rs"]
+    );
+}
+
+#[test]
+fn only_factory_and_factoryd_depend_on_journal() {
     let packages = workspace_packages();
     let manifests = fs::read_dir(crates_dir())
         .unwrap()
@@ -51,7 +85,11 @@ fn only_factoryd_depends_on_journal() {
     let sqlite = dependents(&packages, "rusqlite");
     assert!(sqlite.contains(&"ontology".to_string()), "{sqlite:?}");
 
-    assert_eq!(dependents(&packages, "journal"), ["factoryd"]);
+    let mut found = dependents(&packages, "journal");
+    // 테스트에서만 쓰는 크레이트다. 두 구현의 저널을 읽어 견준다
+    found.retain(|name| name != "parity");
+    found.sort();
+    assert_eq!(found, ["factory", "factoryd"]);
 }
 
 /// 쓰기 연결을 여는 글. `OpenFlags`의 기본값은 읽기·쓰기·만들기다.

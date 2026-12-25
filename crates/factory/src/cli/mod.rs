@@ -1,0 +1,883 @@
+//! 명령줄과 역할 채우기. Go `cmd/factory`.
+//!
+//! 환경변수와 표준 출력을 읽고 쓰는 곳은 여기이고, 파일은 `io`로만 만진다.
+//! 표준 출력과 표준 오류로 나가는 글은 모두 가림을 거친다.
+
+use std::fmt;
+use std::io::{self, Write};
+use std::panic::{self, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use gocompat::flags::{self, Def, Diag};
+use gocompat::gofmt::quote;
+use jiff::tz::TimeZone;
+use journal::JournalError;
+use serde::Serialize;
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+
+use crate::config::{
+    Checked, Env, ProjectConfig, AGENT_AUTH_ENVS, JIRA_EMAIL_ENV, JIRA_TOKEN_ENV, OAUTH_TOKEN_ENV,
+    ROUTE_ENVS, TOKEN_ENV,
+};
+use crate::core::Outcome;
+use crate::io::agent::AgentCommand;
+use crate::io::host::{self, StateLock};
+use crate::io::runner::{Docker, Host};
+use crate::io::state::{PromptDir, StateFile};
+use crate::io::workspace::RepoRef;
+use crate::io::{github, jira, localmd, notify};
+use crate::judge::outgoing::{Masked, Masker, Secrets};
+use crate::pipeline::{self, Deps, Log, Recorder, RunResult, TIMEOUT_VERIFY};
+use crate::roles::{Agent, Cancel, Notifier, Phase, Publisher, Runner, Stop, Tracker};
+
+/// 빌드한 커밋. `rs-<커밋>`이고 작업 트리가 더러웠으면 `-dirty`가 붙는다.
+const VERSION: &str = env!("FACTORY_VERSION");
+
+const USAGE: &str =
+    "사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
+  run [-json] [-exit-code] <ID>   일감 하나 처리. -json이면 결과를 JSON 한 줄로, -exit-code면 결과마다 다른 종료 코드로
+  journal adopt    Go factory가 쓰던 저널을 넘겨받는다. 그 뒤로 Go는 그 프로젝트를 건너뛴다 (-c로만)
+  journal release  넘겨받은 저널을 Go factory에 돌려준다 (-c로만)
+  version          빌드한 커밋 (-c, -C와 무관)
+
+-C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
+-j를 주면 그만큼의 프로젝트를 함께 돌린다. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍고, 진행 로그에는 프로젝트 이름이 붙는다.";
+
+const GLOBAL: &[Def] = &[
+    Def {
+        name: "c",
+        is_bool: false,
+    },
+    Def {
+        name: "C",
+        is_bool: false,
+    },
+    Def {
+        name: "j",
+        is_bool: false,
+    },
+];
+
+const RUN: &[Def] = &[
+    Def {
+        name: "json",
+        is_bool: true,
+    },
+    Def {
+        name: "exit-code",
+        is_bool: true,
+    },
+];
+
+/// `claude auth status`와 `codex login status` 하나의 상한이다.
+const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
+/// `claude auth status`의 `authMethod` 가운데 구독인 값이다: `/login` 로그인, `claude setup-token` 토큰.
+const SUBSCRIPTION_METHODS: &[&str] = &["claude.ai", "oauth_token"];
+/// ChatGPT로 로그인했을 때 `codex login status`가 내는 줄이다.
+const CODEX_CHATGPT: &str = "Logged in using ChatGPT";
+
+/// 명령을 끝낸 까닭이다. 글은 가린 것이다.
+#[derive(Debug)]
+enum Failure {
+    Error(Masked),
+    /// `run -exit-code`에서 올라가지 않은 결과. 결과는 이미 찍었다
+    Outcome {
+        code: u8,
+        outcome: &'static str,
+    },
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Failure::Error(why) => f.write_str(why.as_str()),
+            Failure::Outcome { code, outcome } => {
+                write!(f, "결과 {} (종료 코드 {code})", quote(outcome))
+            }
+        }
+    }
+}
+
+/// 프로세스의 처음과 끝. 종료 코드는 0, 1, `run -exit-code`의 10~17이다.
+pub fn main() -> ExitCode {
+    // 패닉 글에는 다루던 값이 섞일 수 있어 자리만 적는다
+    panic::set_hook(Box::new(|info| {
+        let at = info
+            .location()
+            .map_or("모르는 자리".into(), |l| l.to_string());
+        say_err(&format!("패닉: {at}"));
+    }));
+    let ended = panic::catch_unwind(run_command);
+    match ended.unwrap_or_else(|_| Err(panicked())) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Outcome { code, .. }) => ExitCode::from(code),
+        Err(why) => {
+            say_err(&format!("오류: {why}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn panicked() -> Failure {
+    Failure::Error(Masked::literal(
+        "프로그램 안의 결함으로 멈췄습니다 (자리는 위의 패닉 줄)",
+    ))
+}
+
+/// 표준 오류에 한 줄 쓴다. 표준 오류에 쓰지 못한 것은 알릴 곳이 없어 버린다.
+fn say_err(line: &str) {
+    let _ = writeln!(io::stderr(), "{line}"); // 위의 까닭으로 버린다
+}
+
+fn run_command() -> Result<(), Failure> {
+    // 프로젝트를 읽기 전의 글도 가린다. 값을 읽지 못하는 환경변수가 있으면 가리지 못하므로 시작하지 않는다
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "version") {
+        return print(
+            &mut io::stdout(),
+            VERSION,
+            &Masker::new(&Secrets::default()),
+        );
+    }
+    let masker = base_masker()?;
+    let fail = |why: &str| Failure::Error(masker.text(why));
+    let args = args.into_iter().map(|a| a.into_string());
+    let args: Vec<String> = args
+        .collect::<Result<_, _>>()
+        .map_err(|_| fail("인자가 UTF-8이 아닙니다"))?;
+
+    let mut diag = Stderr(&masker);
+    let parsed = flags::parse(&args, GLOBAL, USAGE, &mut diag).map_err(|e| fail(&e.text()))?;
+    let jobs = match parsed.string("j") {
+        "" if !parsed.is_set("j") => 1,
+        text => text.parse::<i64>().map_err(|_| {
+            let why = format!("invalid value {} for flag -j: parse error", quote(text));
+            diag.write_line(&why);
+            diag.write_line(USAGE);
+            fail(&why)
+        })?,
+    };
+    if parsed.args.is_empty() {
+        diag.write_line(USAGE);
+        return Err(fail("명령이 없습니다"));
+    }
+    if parsed.arg(0) == "version" {
+        return print(&mut io::stdout(), VERSION, &masker);
+    }
+    let command = Command::read(&parsed.args).map_err(|e| {
+        if e.usage {
+            diag.write_line(USAGE);
+        }
+        fail(&e.why)
+    })?;
+    let cx = Cancel::new();
+    host::stop_on_signals(&cx).map_err(|e| fail(&format!("신호를 받지 못함: {e}")))?;
+
+    let folder = parsed.string("C");
+    if folder.is_empty() {
+        let path = match parsed.string("c") {
+            "" if !parsed.is_set("c") => "factory.yaml",
+            path => path,
+        };
+        let path = Path::new(path);
+        return run_project(&cx, path, &command, &mut io::stdout(), None, &masker);
+    }
+    if !matches!(command, Command::Run { .. }) {
+        return Err(fail(
+            "journal은 -C와 함께 쓰지 않습니다 (-c로 프로젝트 하나를 줍니다)",
+        ));
+    }
+    let configs = host::project_configs(Path::new(folder)).map_err(|e| fail(&e.to_string()))?;
+    if configs.is_empty() {
+        let why = format!("{folder} 아래에 factory.yaml이 든 폴더가 없습니다");
+        return Err(fail(&why));
+    }
+    run_projects(&cx, &configs, &command, jobs, &masker)
+}
+
+/// 설정과 상관없이 늘 비밀값인 환경변수로 만든 것이다.
+fn base_masker() -> Result<Masker, Failure> {
+    let mut secrets = Vec::new();
+    for name in redact::base_env_names() {
+        // 오류 글에는 이름만 있다
+        let value = host::env(name).map_err(|e| Failure::Error(no_secrets().text(&e)))?;
+        if !value.is_empty() {
+            secrets.push((name.to_string(), value));
+        }
+    }
+    Ok(Masker::new(&secrets.into_iter().collect()))
+}
+
+fn no_secrets() -> Masker {
+    Masker::new(&Secrets::default())
+}
+
+/// 옵션 해석기의 글을 가려서 표준 오류에 낸다.
+struct Stderr<'a>(&'a Masker);
+
+impl Diag for Stderr<'_> {
+    fn write_line(&mut self, text: &str) {
+        say_err(self.0.text(text).as_str());
+    }
+
+    fn set_json(&mut self, _: bool) {}
+}
+
+/// 옵션 오류를 버린다. 그 자리의 오류 글은 부르는 쪽이 따로 정한다.
+struct Quiet;
+
+impl Diag for Quiet {
+    fn write_line(&mut self, _: &str) {}
+    fn set_json(&mut self, _: bool) {}
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Command {
+    Run {
+        json: bool,
+        exit_code: bool,
+        id: String,
+    },
+    Adopt,
+    Release,
+}
+
+/// 명령을 읽지 못한 까닭이다.
+struct BadCommand {
+    why: String,
+    /// 사용법도 보일지
+    usage: bool,
+}
+
+impl Command {
+    fn read(args: &[String]) -> Result<Command, BadCommand> {
+        let bad = |why: &str, usage| BadCommand {
+            why: why.to_string(),
+            usage,
+        };
+        let rest = &args[1..];
+        match args[0].as_str() {
+            "run" => match flags::parse(rest, RUN, "", &mut Quiet) {
+                Ok(f) if f.narg() == 1 => Ok(Command::Run {
+                    json: f.boolean("json"),
+                    exit_code: f.boolean("exit-code"),
+                    id: f.arg(0).to_string(),
+                }),
+                _ => Err(bad(
+                    "run에는 일감 ID 하나가 필요합니다 (run [-json] [-exit-code] <ID>)",
+                    false,
+                )),
+            },
+            "journal" => match rest {
+                [what] if what == "adopt" => Ok(Command::Adopt),
+                [what] if what == "release" => Ok(Command::Release),
+                _ => Err(bad(
+                    "journal 뒤에는 adopt나 release 하나가 필요합니다",
+                    false,
+                )),
+            },
+            name => Err(bad(&format!("명령 {}를 모릅니다", quote(name)), true)),
+        }
+    }
+}
+
+/// 폴더의 프로젝트마다 같은 명령을 돌린다. 프로젝트마다 상태 폴더와 잠금이 따로라 함께 돌려도 서로 닿지 않는다.
+/// 하나씩 돌릴 때는 결과를 바로 찍고, 함께 돌릴 때는 모았다가 이름순으로 찍는다.
+fn run_projects(
+    cx: &Cancel,
+    configs: &[PathBuf],
+    command: &Command,
+    jobs: i64,
+    masker: &Masker,
+) -> Result<(), Failure> {
+    let one = |path: &Path, out: &mut dyn Write| {
+        if cx.reason().is_some() {
+            return Err(Failure::Error(masker.text(&Stop::Signal.to_string())));
+        }
+        let name = project_name(path);
+        let run = || run_project(cx, path, command, out, Some(&name), masker);
+        // 한 프로젝트의 결함이 다른 프로젝트를 멈추지 않게 한다
+        panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Err(panicked()))
+    };
+    let mut failed = Vec::new();
+    let mut ended = |path: &Path, result: Result<(), Failure>| {
+        if let Err(why) = result {
+            let name = project_name(path);
+            say_err(masker.text(&format!("{name} 오류: {why}")).as_str());
+            failed.push(masker.text(&format!("{name}: {why}")));
+        }
+    };
+    if jobs <= 1 {
+        let mut out = io::stdout();
+        for path in configs {
+            let head = print(&mut out, &format!("== {}", project_name(path)), masker);
+            ended(path, head.and_then(|()| one(path, &mut out)));
+        }
+    } else {
+        let next = Mutex::new(configs.iter().enumerate());
+        let done = Mutex::new(Vec::new());
+        let worker = || loop {
+            // 꺼내기만 하는 동안 쥐므로 패닉한 쪽이 남긴 값도 온전하다
+            let taken = next.lock().unwrap_or_else(PoisonError::into_inner).next();
+            let Some((i, path)) = taken else { return };
+            let mut out = Vec::new();
+            let result = one(path, &mut out);
+            let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+            done.push((i, out, result));
+        };
+        let workers = usize::try_from(jobs).unwrap_or(usize::MAX);
+        thread::scope(|s| {
+            for _ in 0..workers.min(configs.len()) {
+                s.spawn(worker);
+            }
+        });
+        let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+        done.sort_by_key(|(i, ..)| *i);
+        let mut stdout = io::stdout();
+        for (i, out, result) in done {
+            let path = &configs[i];
+            let head = print(&mut stdout, &format!("== {}", project_name(path)), masker);
+            // 모아 둔 결과는 찍을 때 이미 가렸다
+            let shown = head.and_then(|()| written(stdout.write_all(&out)));
+            ended(path, shown.and(result));
+        }
+    }
+    if failed.is_empty() {
+        return Ok(());
+    }
+    Err(Failure::Error(Masked::join(&failed, "\n")))
+}
+
+/// 설정 파일이 든 폴더의 이름이다.
+fn project_name(config: &Path) -> String {
+    let name = config.parent().and_then(Path::file_name);
+    name.map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+}
+
+/// 결과 한 줄을 가려서 쓴다.
+fn print(out: &mut dyn Write, line: &str, masker: &Masker) -> Result<(), Failure> {
+    written(writeln!(out, "{}", masker.text(line).as_str()))
+}
+
+fn written(wrote: io::Result<()>) -> Result<(), Failure> {
+    wrote.map_err(|e| {
+        let why = format!("표준 출력에 쓰지 못함: {e}");
+        Failure::Error(no_secrets().text(&why))
+    })
+}
+
+/// 설정 하나로 명령 하나를 돌린다. 결과는 `out`에, 진행 로그는 표준 오류에 쓴다.
+/// `folder`는 `-C`로 돌 때 이 프로젝트의 이름이고 진행 로그의 머리가 된다.
+fn run_project(
+    cx: &Cancel,
+    path: &Path,
+    command: &Command,
+    out: &mut dyn Write,
+    folder: Option<&str>,
+    base: &Masker,
+) -> Result<(), Failure> {
+    let project = Project::read(path, folder).map_err(|e| Failure::Error(base.text(&e)))?;
+    let done = match command {
+        Command::Run {
+            json,
+            exit_code,
+            id,
+        } => project.run(cx, id, *json, *exit_code, out),
+        Command::Adopt => project.hand_over(Recorder::adopt, "넘겨받음", out),
+        Command::Release => project.hand_over(Recorder::release, "돌려줌", out),
+    };
+    done.map_err(|e| match e {
+        Ended::Failure(failure) => failure,
+        Ended::Error(why) => Failure::Error(project.masker.text(&why)),
+    })
+}
+
+/// 프로젝트 안에서 난 오류. 글은 아직 가리지 않았다.
+enum Ended {
+    Failure(Failure),
+    Error(String),
+}
+
+impl From<String> for Ended {
+    fn from(why: String) -> Ended {
+        Ended::Error(why)
+    }
+}
+
+impl From<Failure> for Ended {
+    fn from(why: Failure) -> Ended {
+        Ended::Failure(why)
+    }
+}
+
+/// 읽은 설정과 그 자리의 환경이다.
+struct Project {
+    config: ProjectConfig,
+    /// 설정 파일이 든 폴더. 상대 경로의 기준이다
+    root: PathBuf,
+    env: Env,
+    secrets: Secrets,
+    masker: Arc<Masker>,
+    log: Log,
+    folder: Option<String>,
+}
+
+impl Project {
+    fn read(path: &Path, folder: Option<&str>) -> Result<Project, String> {
+        let text = host::read_config(path).map_err(|e| e.to_string())?;
+        let config = ProjectConfig::parse(&path.to_string_lossy(), &text);
+        let config = config.map_err(|e| e.to_string())?;
+        let root = path.parent().unwrap_or(Path::new(""));
+        let root = host::absolute(root).map_err(|e| e.to_string())?;
+        let mut env = Env::new();
+        for name in config.env_names() {
+            let value = host::env(&name)?;
+            env.insert(name, value);
+        }
+        let secrets: Secrets = config.secrets(&env).collect();
+        let masker = Arc::new(Masker::new(&secrets));
+        // 머리는 `Log`가 가린 줄에 붙으므로 따로 가린다
+        let head = folder.map_or_else(Masked::default, |name| masker.text(&format!("{name}: ")));
+        let log = Log::new(
+            Arc::clone(&masker),
+            Arc::new(move |line| say_err(&format!("{}{line}", head.as_str()))),
+        );
+        Ok(Project {
+            config,
+            root,
+            env,
+            secrets,
+            masker,
+            log,
+            folder: folder.map(str::to_string),
+        })
+    }
+
+    /// 상대 경로면 설정 파일이 있는 폴더 기준이다. 비었으면 `default`다.
+    fn path(&self, path: &str, default: &str) -> PathBuf {
+        self.root.join(if path.is_empty() { default } else { path })
+    }
+
+    /// 저널, 잠금, 작업 폴더를 두는 곳이다.
+    fn state_dir(&self) -> PathBuf {
+        self.path(&self.config.work_dir, ".factory")
+    }
+
+    fn journal(&self) -> PathBuf {
+        self.state_dir().join("journal.db")
+    }
+
+    fn var(&self, name: &str) -> &str {
+        self.env.get(name).map_or("", String::as_str)
+    }
+
+    /// 저널의 주인을 바꾼다. 도는 실행이 없을 때만 되게 상태 폴더의 잠금을 쥔다.
+    fn hand_over(
+        &self,
+        change: fn(&Path) -> Result<(), JournalError>,
+        said: &str,
+        out: &mut dyn Write,
+    ) -> Result<(), Ended> {
+        let _held = host::lock(&self.state_dir()).map_err(|e| e.to_string())?;
+        let journal = self.journal();
+        change(&journal).map_err(|e| e.to_string())?;
+        print(out, &format!("{said}\t{}", journal.display()), &self.masker)?;
+        Ok(())
+    }
+
+    fn run(
+        &self,
+        cx: &Cancel,
+        id: &str,
+        json: bool,
+        exit_code: bool,
+        out: &mut dyn Write,
+    ) -> Result<(), Ended> {
+        let checked = self.config.checked(&self.env).map_err(|e| e.to_string())?;
+        let state = self.state_dir();
+        host::make_state_dir(&state).map_err(|e| e.to_string())?;
+        let Some((_held, recorder)) = self.open_journal(&state)? else {
+            let name = self.folder.as_deref().unwrap_or_default();
+            // 줄의 머리에 프로젝트 이름을 붙이지 않는다. Go가 내는 줄과 같은 모양이다
+            let line = format!("건너뜀\t{name}\tGo factory가 쓰는 저널");
+            say_err(self.masker.text(&line).as_str());
+            return Ok(());
+        };
+        let runner = self.runner(cx, &state)?;
+        self.check_login(cx, runner.as_ref(), &state)?;
+        let deps = self.deps(checked, &state, runner, recorder)?;
+        let result = pipeline::run(cx, &deps, id).map_err(|e| Failure::Error(e.message))?;
+        self.print_result(out, id, &result, json)?;
+        let (code, outcome) = outcome_code(result.outcome);
+        if exit_code && code != 0 {
+            return Err(Failure::Outcome { code, outcome }.into());
+        }
+        Ok(())
+    }
+
+    /// 상태 폴더를 잠그고 저널을 연다. `-C`로 돌 때 Go가 쓰는 저널이면 없음이다.
+    ///
+    /// 넘기기는 같은 잠금을 쥐고 하므로 잠근 뒤에 주인을 본다. 잠그지 못했어도 Go의 저널이면 잠금 오류를 내지 않는다.
+    /// Go의 긴 실행이 도는 동안 Rust 타이머가 같은 오류를 되풀이하지 않게 한다.
+    fn open_journal(&self, state: &Path) -> Result<Option<(StateLock, Recorder)>, Ended> {
+        let journal = self.journal();
+        let lock = host::lock(state);
+        let opened = match &lock {
+            Ok(_) => Recorder::open_or_create(&journal, host::now),
+            Err(_) => Recorder::open(&journal, host::now),
+        };
+        if let (Err(JournalError::NotHandedOver(_)), Some(_)) = (&opened, &self.folder) {
+            return Ok(None);
+        }
+        if let Err(e @ JournalError::NotHandedOver(_)) = &opened {
+            return Err(e.to_string().into());
+        }
+        for name in &self.config.sandbox.agent_env {
+            // `docker run -e 이름`은 값이 없어도 오류 없이 컨테이너를 띄운다
+            if self.var(name).is_empty() {
+                let why = format!("sandbox.agent_env에 적은 환경변수 {name}가 비어 있습니다 (에이전트 컨테이너에 값이 들어가지 않습니다)");
+                return Err(why.into());
+            }
+        }
+        match (lock, opened) {
+            (Ok(lock), Ok(recorder)) => Ok(Some((lock, recorder))),
+            (Ok(_), Err(e)) => Err(e.to_string().into()),
+            // 잠근 쪽이 저널을 막 만드는 중일 수 있어 없는 것은 덧붙이지 않는다
+            (Err(e), Ok(_) | Err(JournalError::Missing(_))) => Err(e.to_string().into()),
+            (Err(lock), Err(e)) => Err(format!("{lock}\n{e}").into()),
+        }
+    }
+
+    /// 명령을 돌릴 곳이다. 컨테이너면 이 상태 폴더의 죽은 실행이 남긴 것을 먼저 치운다. 잠금을 쥔 뒤에만 부른다.
+    fn runner(&self, cx: &Cancel, state: &Path) -> Result<Arc<dyn Runner>, String> {
+        let sandbox = &self.config.sandbox;
+        if sandbox.kind == "docker" {
+            let owner = Sha256::digest(state.to_string_lossy().as_bytes());
+            let docker = Docker {
+                memory: sandbox.memory_limit().into(),
+                cpus: sandbox.cpu_limit().into(),
+                agent_network: sandbox.agent_network,
+                agent_env: sandbox.agent_env.clone(),
+                agent_allow: sandbox.agent_allow.clone(),
+                proxy_image: sandbox.proxy_image.clone(),
+                owner: format!("{owner:x}")[..16].to_string(),
+                log: Some(self.log.as_io()),
+                ..Docker::new(sandbox.image.as_str())
+            };
+            docker.sweep(cx).map_err(|e| e.to_string())?;
+            return Ok(Arc::new(docker));
+        }
+        // 비밀값의 이름을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다
+        let mut drop = self.config.secret_names();
+        let mut keep = AGENT_AUTH_ENVS;
+        if self.config.subscription() {
+            // 구독으로 가지 않게 하는 이름은 비밀값이 아니어도 모든 단계에서 지운다
+            drop.extend(ROUTE_ENVS.iter().map(|name| name.to_string()));
+            keep = &[OAUTH_TOKEN_ENV];
+        }
+        Ok(Arc::new(Host {
+            drop,
+            agent_keep: keep.iter().map(|name| name.to_string()).collect(),
+            offline: sandbox.verify_offline,
+        }))
+    }
+
+    /// host 방식에서 `agent.auth: subscription`이면 명령마다 구독으로 인증하는지 본다.
+    /// 환경변수를 지워도 설정 파일의 `apiKeyHelper`나 저장된 API 키 로그인은 남으므로 명령이 실제로 고르는 방식을 묻는다.
+    /// 컨테이너는 정한 환경변수와 새 홈 폴더만 받아서 `checked`의 이름 검사로 충분하다.
+    fn check_login(&self, cx: &Cancel, runner: &dyn Runner, state: &Path) -> Result<(), String> {
+        if self.config.sandbox.kind != "host" || !self.config.subscription() {
+            return Ok(());
+        }
+        type Check = fn(&Cancel, &dyn Runner, &Path, &str) -> Result<(), String>;
+        let kinds: [(&str, Check); 2] = [("claude", claude_login), ("codex", codex_login)];
+        let mut failed = Vec::new();
+        for (name, check) in kinds {
+            let programs = self.config.commands_named(name);
+            if programs.is_empty() {
+                continue;
+            }
+            let checked = host::in_fresh_dir(state, "auth-", |dir| {
+                programs.iter().try_for_each(|program| {
+                    check(cx, runner, dir, program).map_err(|e| format!("{program}: {e}"))
+                })
+            });
+            failed.extend(checked.err());
+        }
+        if failed.is_empty() {
+            return Ok(());
+        }
+        Err(format!("agent.auth subscription: {}", failed.join("\n")))
+    }
+
+    /// 설정에 적힌 종류대로 역할을 채운다. `checked`를 지난 설정에만 부른다.
+    fn deps(
+        &self,
+        checked: Checked,
+        state: &Path,
+        runner: Arc<dyn Runner>,
+        recorder: Recorder,
+    ) -> Result<Deps, String> {
+        let c = &self.config;
+        let agent = |argv: &[String]| -> Option<Arc<dyn Agent>> {
+            if argv.is_empty() {
+                return None;
+            }
+            Some(Arc::new(AgentCommand {
+                argv: argv.to_vec(),
+                runner: Arc::clone(&runner),
+                limit_patterns: checked.limit_patterns.clone(),
+                retries: checked.retries,
+                retry_delay: checked.retry_delay,
+                transient_patterns: checked.transient_patterns.clone(),
+                log: Some(self.log.as_io()),
+            }))
+        };
+        let reviewer = agent(&c.reviewer.command);
+        let observe_until = checked
+            .observe_until
+            .map(|day| day.to_zoned(TimeZone::system()));
+        let observe_until = observe_until.transpose().map_err(|e| e.to_string())?;
+        let prompts = usize::try_from(c.record.prompt_max_bytes).ok();
+        let prompts = prompts.filter(|max| *max > 0).map(|max_bytes| PromptDir {
+            dir: state.join("prompts"),
+            max_bytes,
+        });
+        Ok(Deps {
+            tracker: self.tracker()?,
+            publisher: self.publisher(&checked.reviewers)?,
+            notifier: self.notifier()?,
+            memory: match c.memory.dir.as_str() {
+                "" => None,
+                dir => Some(Box::new(localmd::Memory {
+                    dir: self.path(dir, ""),
+                    // 음수는 Go에서도 상한이 없는 것과 같다
+                    max_bytes: usize::try_from(c.memory.max_bytes).unwrap_or(0),
+                    project: base_name(&self.root),
+                    zone: TimeZone::system(),
+                })),
+            },
+            agent: agent(&c.agent.command).ok_or("agent.command가 필요합니다")?,
+            // 지문 짓기는 판정이 아니라 이름 붙이기라 첫 리뷰어 명령을 그대로 쓴다
+            keyer: reviewer.clone(),
+            reviewer,
+            second_reviewer: agent(&c.second_reviewer.command),
+            observe_until,
+            spec_checker: agent(&c.spec_check.command),
+            runner,
+            recorder,
+            log: self.log.clone(),
+            reported: StateFile {
+                path: state.join("state.json"),
+            },
+            prompts,
+            now: host::now,
+            secrets: self.secrets.clone(),
+            masker: Arc::clone(&self.masker),
+            repo: RepoRef {
+                url: c.repo.url.clone(),
+                base: c.repo.base.clone(),
+            },
+            work_root: state.join("work"),
+            allowed_authors: c.tracker.allowed_authors.clone(),
+            max_attempts: checked.max_attempts,
+            max_duration: checked.max_duration,
+            timeout_verify: TIMEOUT_VERIFY,
+            max_cost_micros: checked.max_cost_micros,
+            shadow_merge: c.shadow_merge,
+            ask_questions: c.agent.ask_questions,
+            review_criteria: c.reviewer.criteria,
+            control: false,
+            factory_version: VERSION.into(),
+            agent_program: c.agent.command.first().cloned(),
+        })
+    }
+
+    fn github(&self) -> Result<github::Client, String> {
+        let t = &self.config.tracker;
+        let client = github::Client::new(self.var(TOKEN_ENV), &t.owner, &t.repo);
+        client.map_err(|e| e.to_string())
+    }
+
+    fn tracker(&self) -> Result<Box<dyn Tracker>, String> {
+        let t = &self.config.tracker;
+        Ok(match t.kind.as_str() {
+            "github" => Box::new(github::Tracker {
+                client: self.github()?,
+                ready_label: match t.ready_label.as_str() {
+                    "" => "ready".into(),
+                    label => label.into(),
+                },
+                milestone: t.milestone.clone(),
+            }),
+            "jira" => {
+                let (email, token) = (self.var(JIRA_EMAIL_ENV), self.var(JIRA_TOKEN_ENV));
+                let client = jira::Client::new(&t.site, email, token);
+                Box::new(jira::Tracker {
+                    client: client.map_err(|e| e.to_string())?,
+                    project: t.project.clone(),
+                    statuses: jira::Statuses {
+                        ready: t.statuses.ready.clone(),
+                        in_progress: t.statuses.in_progress.clone(),
+                        review: t.statuses.review.clone(),
+                    },
+                    issue_type: t.issue_type.clone(),
+                })
+            }
+            _ => Box::new(localmd::Tracker {
+                dir: self.path(&t.dir, "tasks"),
+                now: host::now,
+            }),
+        })
+    }
+
+    fn publisher(&self, reviewers: &[String]) -> Result<Box<dyn Publisher>, String> {
+        let p = &self.config.publisher;
+        Ok(match p.kind.as_str() {
+            "github" => Box::new(github::Publisher {
+                client: self.github()?,
+                reviewers: reviewers.to_vec(),
+                closes_issue: self.config.tracker.kind == "github",
+            }),
+            _ => Box::new(localmd::Publisher {
+                dir: self.path(&p.dir, "changes"),
+            }),
+        })
+    }
+
+    fn notifier(&self) -> Result<Box<dyn Notifier>, String> {
+        let n = &self.config.notifier;
+        Ok(match notify::Format::from_name(&n.format) {
+            Some(format) if n.kind == "webhook" => {
+                let hook = notify::Webhook::new(self.var(&n.url_env), format);
+                Box::new(hook.map_err(|e| e.to_string())?)
+            }
+            _ => Box::new(notify::LogFile {
+                path: self.path(&n.path, ".factory/notify.log"),
+                now: host::now,
+            }),
+        })
+    }
+
+    fn print_result(
+        &self,
+        out: &mut dyn Write,
+        id: &str,
+        r: &RunResult,
+        json: bool,
+    ) -> Result<(), Ended> {
+        #[derive(Serialize)]
+        struct Line<'a> {
+            task: &'a str,
+            outcome: &'a str,
+            attempts: i64,
+            url: &'a str,
+            detail: &'a str,
+        }
+        let outcome = r.outcome.map_or("", Outcome::as_str);
+        let (url, detail) = (r.url.as_str(), r.detail.as_str());
+        if json {
+            // JSON 글로 바꾸면 이스케이프가 비밀값을 갈라놓으므로 값마다 먼저 가린다
+            let id = self.masker.text(id);
+            let line = Line {
+                task: id.as_str(),
+                outcome,
+                attempts: r.attempts,
+                url,
+                detail,
+            };
+            let line = gocompat::json::marshal(&line).map_err(|e| e.to_string())?;
+            return Ok(print(out, &line, &self.masker)?);
+        }
+        let outcome = match outcome {
+            "" => "끝나지 않음 (다음 poll에서 이어 감)",
+            outcome => outcome,
+        };
+        let mut line = format!("{id}: {outcome} (시도 {}회)", r.attempts);
+        if !url.is_empty() {
+            line += &format!(" {url}");
+        }
+        if !detail.is_empty() {
+            line += &format!("\n  {detail}");
+        }
+        Ok(print(out, &line, &self.masker)?)
+    }
+}
+
+fn base_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
+}
+
+/// `run -exit-code`의 종료 코드와 그 결과의 이름이다. `SPEC.md` §2-4와 같아야 한다.
+/// 끝나지 않아 다음에 이어 가는 실행은 결과가 없다. 올라간 것으로 읽지 않게 따로 둔다.
+fn outcome_code(outcome: Option<Outcome>) -> (u8, &'static str) {
+    let Some(outcome) = outcome else {
+        return (17, "");
+    };
+    let code = match outcome {
+        Outcome::Published => 0,
+        Outcome::NoChange => 10,
+        Outcome::Skipped => 11,
+        Outcome::Waiting => 12,
+        Outcome::Escalated => 13,
+        Outcome::Blocked => 14,
+        Outcome::Failed => 15,
+        Outcome::Interrupted => 16,
+    };
+    (code, outcome.as_str())
+}
+
+/// `claude auth status`의 `authMethod`만 본다. 계정 같은 다른 내용은 오류에 넣지 않는다.
+fn claude_login(cx: &Cancel, runner: &dyn Runner, dir: &Path, program: &str) -> Result<(), String> {
+    let (output, code) = ask(cx, runner, dir, [program, "auth", "status"])?;
+    let read = serde_json::from_str::<Option<Map<String, Value>>>(output.trim());
+    let method = match read.map(|m| m.unwrap_or_default().remove("authMethod")) {
+        Ok(Some(Value::String(method))) => method,
+        Ok(None | Some(Value::Null)) => String::new(),
+        Ok(Some(_)) | Err(_) => return Err(format!("auth status의 출력을 JSON으로 읽지 못했습니다 (종료 코드 {code}. auth status가 없는 판이면 claude를 올립니다)")),
+    };
+    if matches!(method.as_str(), "" | "none") {
+        return Err("로그인돼 있지 않습니다 (claude에서 /login 하거나 claude setup-token 토큰을 CLAUDE_CODE_OAUTH_TOKEN으로 줍니다)".into());
+    }
+    if !SUBSCRIPTION_METHODS.contains(&method.as_str()) {
+        let ours = SUBSCRIPTION_METHODS.join(", ");
+        return Err(format!(
+            "인증 방식이 {method}입니다. 구독({ours})이 아니라서 돌리지 않습니다"
+        ));
+    }
+    if code != 0 {
+        return Err(format!("auth status가 {code}로 끝났습니다"));
+    }
+    Ok(())
+}
+
+/// `codex login status`가 ChatGPT 로그인이라고 답하는지 본다. API 키 로그인은 출력에 키의 일부가 있어 오류에 넣지 않는다.
+fn codex_login(cx: &Cancel, runner: &dyn Runner, dir: &Path, program: &str) -> Result<(), String> {
+    let (output, code) = ask(cx, runner, dir, [program, "login", "status"])?;
+    if !output.trim().split('\n').any(|line| line == CODEX_CHATGPT) {
+        return Err(format!("ChatGPT 로그인이 아닙니다 (codex login으로 ChatGPT에 로그인합니다. login status 종료 코드 {code})"));
+    }
+    if code != 0 {
+        return Err(format!("login status가 {code}로 끝났습니다"));
+    }
+    Ok(())
+}
+
+/// 에이전트 단계의 환경에서 명령 하나를 돌린 출력과 종료 코드다.
+fn ask(
+    cx: &Cancel,
+    runner: &dyn Runner,
+    dir: &Path,
+    argv: [&str; 3],
+) -> Result<(String, i32), String> {
+    let cx = cx.within(AUTH_TIMEOUT);
+    let ran = runner.run(&cx, dir, Phase::Agent, &argv.map(String::from), "");
+    let ran = ran.map_err(|e| e.to_string())?;
+    Ok((ran.output, ran.code))
+}
