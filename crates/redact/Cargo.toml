@@ -1,0 +1,20 @@
+[package]
+name = "redact"
+version = "0.1.0"
+description = "글에서 비밀값을 ***로 바꾸는 판정 크레이트. Go pipeline.Redact의 Rust 이전. 파일과 환경변수를 모른다"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex = "1"
+# 비밀값을 JSON 문자열로 이스케이프한 꼴
+serde_json = "1"
+
+[dev-dependencies]
+# 모양 규칙이 위키 점검의 규칙보다 좁지 않은지 견준다
+wiki = { path = "../wiki" }
+
+[lints]
+workspace = true

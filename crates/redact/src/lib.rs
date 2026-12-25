@@ -1,0 +1,120 @@
+//! 글에서 비밀값을 `***`로 바꾸는 판정. 파일, 환경변수, 소켓을 모른다.
+//!
+//! 두 층이다. 아는 값은 값으로 찾고(Go `pipeline.Redact`와 같다), 모르는 값은 모양으로 찾는다(`shapes`).
+
+mod shapes;
+
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+/// 비밀값 자리에 넣는 글.
+const REDACTED: &str = "***";
+
+/// 비밀값으로 치는 가장 짧은 길이(SPEC §4). 여러 줄 값의 줄도 이보다 짧으면 혼자서는 찾지 않는다.
+const MIN_BYTES: usize = 8;
+
+/// 아는 비밀값과 모양 규칙으로 글을 가린다.
+/// 비밀값을 들고 있으므로 `Debug`를 구현하지 않는다.
+pub struct Redactor {
+    /// 값의 변형들. 한 값이 다른 값을 품을 수 있어 긴 것부터 둔다.
+    forms: Vec<String>,
+}
+
+impl Redactor {
+    /// 8바이트보다 짧은 값은 넣지 않는다.
+    pub fn new<S: AsRef<str>>(values: impl IntoIterator<Item = S>) -> Redactor {
+        let mut forms = BTreeSet::new();
+        for value in values {
+            let value = value.as_ref();
+            if value.len() >= MIN_BYTES {
+                add_forms(value, &mut forms);
+            }
+        }
+        let mut forms: Vec<String> = forms.into_iter().collect();
+        forms.sort_by_key(|f| Reverse(f.len()));
+        Redactor { forms }
+    }
+
+    /// 아는 값을 먼저 바꾸고 모양을 찾는다. 모양을 먼저 바꾸면 값의 일부만 가려져 나머지를 찾지 못한다.
+    pub fn text(&self, s: &str) -> String {
+        let mut out = s.to_string();
+        for form in &self.forms {
+            out = out.replace(form.as_str(), REDACTED);
+        }
+        shapes::mask(&out)
+    }
+}
+
+/// 늘 가리는 환경변수의 이름. Go `secretNames`의 고정 이름과 같은 목록이다.
+pub fn base_env_names() -> impl Iterator<Item = &'static str> {
+    include_str!("env-names.txt").lines()
+}
+
+/// 비밀값 하나가 글에 나타날 수 있는 꼴을 모두 더한다.
+fn add_forms(value: &str, out: &mut BTreeSet<String>) {
+    let mut forms = go_forms(value);
+    // 표 출력은 값을 한 줄로 줄인다(ontology의 `one_line`)
+    forms.push(value.split_whitespace().collect::<Vec<_>>().join(" "));
+    for v in [value, &sanitize(value)] {
+        let lines = to_lf(v);
+        let lines = lines.split('\n').map(str::trim);
+        forms.extend(
+            lines
+                .filter(|l| l.len() >= MIN_BYTES && !is_pem_boundary(l))
+                .map(str::to_string),
+        );
+    }
+    let escaped: Vec<String> = forms.iter().map(|f| json_escape(f)).collect();
+    out.extend(forms);
+    out.extend(escaped);
+    // 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다
+    out.remove("");
+}
+
+/// Go `secretForms`와 같은 꼴: 원래 값과 숨은 글을 지운 값, 그 둘의 줄바꿈을 LF나 CRLF로 통일한 값,
+/// 앞의 모든 값에서 끝 공백을 뗀 값.
+fn go_forms(value: &str) -> Vec<String> {
+    let mut forms = Vec::new();
+    for v in [value.to_string(), sanitize(value)] {
+        let lf = to_lf(&v);
+        let crlf = lf.replace('\n', "\r\n");
+        for form in [v, lf, crlf] {
+            forms.push(form.trim_end().to_string());
+            forms.push(form);
+        }
+    }
+    forms
+}
+
+fn to_lf(s: &str) -> String {
+    s.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Go `Sanitize`와 같다: HTML 주석, 서식 문자, 줄바꿈과 탭을 뺀 제어 문자를 지운다.
+/// 이것을 거친 글이 저널에 남으므로 비밀값도 같은 꼴로 남는다.
+fn sanitize(s: &str) -> String {
+    static COMMENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<!--.*?(?:-->|\z)"));
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| re(r"[\p{Cf}\p{Cc}--\n\t]"));
+    HIDDEN
+        .replace_all(&COMMENT.replace_all(s, ""), "")
+        .into_owned()
+}
+
+/// `-----BEGIN …-----`, `-----END …-----` 줄. 키마다 같은 글이라 비밀이 아니다.
+/// 이 줄만 가리면 글에 든 다른 개인 키의 머리도 사라져 모양 규칙이 그 키를 찾지 못한다.
+fn is_pem_boundary(line: &str) -> bool {
+    (line.starts_with("-----BEGIN ") || line.starts_with("-----END ")) && line.ends_with("-----")
+}
+
+/// JSON 문자열로 적은 꼴에서 바깥 따옴표를 뺀 것.
+fn json_escape(s: &str) -> String {
+    let quoted = serde_json::Value::from(s).to_string();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+fn re(p: &str) -> Regex {
+    Regex::new(p).unwrap_or_else(|e| panic!("정규식 {p}: {e}"))
+}
