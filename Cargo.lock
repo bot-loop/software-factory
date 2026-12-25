@@ -610,6 +610,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "shellnames",
  "signal-hook",
  "unicode-normalization",
 ]

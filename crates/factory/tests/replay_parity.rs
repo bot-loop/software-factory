@@ -927,8 +927,8 @@ fn options_are_checked_before_anything_runs() {
         assert!(why.contains(want), "{label} {more:?}: {why}");
     }
     for (args, want) in [
-        (&["replay"][..], "run, compare"),
-        (&["replay", "extract"], "\"extract\"를 모릅니다"),
+        (&["replay"][..], "run, compare, extract"),
+        (&["replay", "extra"], "\"extra\"를 모릅니다"),
         (&["-C", "x", "replay", "compare"], "-C"),
     ] {
         let out = factory(OsStr::new(RUST), &f.dir, args);

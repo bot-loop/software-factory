@@ -171,6 +171,57 @@ fn hidden_text_is_removed_like_go() {
             .collect();
         json!({"ranges": ranges})
     });
+    check("replay-draft.json", |case| {
+        let task = Task {
+            title: text(case, "title").into(),
+            body: text(case, "body").into(),
+            bug: case["bug"] == true,
+            id: String::new(),
+            status: Status::Review,
+            priority: 3,
+            milestone: String::new(),
+            blocked_by: Vec::new(),
+            url: String::new(),
+            author: String::new(),
+        };
+        let feedback = |f: &Json| Feedback {
+            path: text(f, "path").into(),
+            line: f["line"].as_i64().unwrap_or(0),
+            body: text(f, "body").repeat(f["repeat"].as_u64().unwrap_or(1) as usize),
+            ..Feedback::default()
+        };
+        let given = case["feedback"].as_array();
+        let feedback: Vec<Feedback> = given.into_iter().flatten().map(feedback).collect();
+        let secrets = case["secrets"].as_object().into_iter().flatten();
+        let secrets = secrets.map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().into()));
+        let draft = replay::draft(
+            &Masker::new(&secrets.collect::<Secrets>()),
+            &replay::Rejected {
+                repo: text(case, "repo"),
+                base_sha: text(case, "base_sha"),
+                url: text(case, "source"),
+                task: &task,
+                feedback: &feedback,
+            },
+        );
+        let mut review = draft.review;
+        if review.len() > 1 << 10 {
+            let tail = &review[review.len() - "가가…(잘림)".len()..];
+            review = format!("{}바이트 …{tail}", review.len());
+        }
+        json!({"case_yaml": draft.case, "task_md": draft.task, "review_md": review})
+    });
+}
+
+/// 초안에 적을 레포 주소에서 비밀번호를 지운 꼴과, 지울 수 없는 주소의 오류가 Go와 같다.
+#[test]
+fn repo_url_credentials_are_removed_like_go() {
+    check("repo-url.json", |case| {
+        match replay::strip_credentials(text(case, "url")) {
+            Ok(clean) => json!({"clean": clean, "error": ""}),
+            Err(why) => json!({"clean": "", "error": why}),
+        }
+    });
 }
 
 /// 저널과 CLI에 적는 글자, 답의 표시가 Go의 상수와 같고 빠진 것이 없다.

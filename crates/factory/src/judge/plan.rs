@@ -11,6 +11,7 @@ use jiff::civil::Date;
 use jiff::{SignedDuration, Span, Timestamp, Zoned};
 use regex::{Captures, Regex};
 use serde::Serialize;
+use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
 use super::diff::{dependency_files, test_files, Size, TestChange};
@@ -560,6 +561,27 @@ pub fn suggest(files: &[String], scripts: &[String]) -> Suggestion {
         return known("Python", &[], &["python3 -m unittest discover -q"]);
     }
     Suggestion::default()
+}
+
+/// `package.json`의 scripts에 있는 이름이다. Go처럼 필드 이름의 대소문자를 가리지 않고 `null`은 없는 것으로 본다.
+pub fn package_scripts(text: &str) -> Result<Vec<String>, String> {
+    let wrong = |why: &str| format!("package.json: {why}");
+    let package: Option<Map<String, Value>> =
+        serde_json::from_str(text).map_err(|e| wrong(&e.to_string()))?;
+    let mut names = Vec::new();
+    for (key, value) in package.unwrap_or_default() {
+        if !key.eq_ignore_ascii_case("scripts") || value.is_null() {
+            continue;
+        }
+        let Value::Object(scripts) = value else {
+            return Err(wrong("scripts가 이름과 명령의 묶음이 아닙니다"));
+        };
+        if !scripts.values().all(|v| v.is_string() || v.is_null()) {
+            return Err(wrong("scripts에 글이 아닌 명령이 있습니다"));
+        }
+        names.extend(scripts.into_iter().map(|(name, _)| name));
+    }
+    Ok(names)
 }
 
 static GITHUB_REPO: LazyLock<Regex> = LazyLock::new(|| {

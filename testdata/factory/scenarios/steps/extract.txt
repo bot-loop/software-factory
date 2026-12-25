@@ -1,0 +1,27 @@
+# 사례 초안 꺼내기. 창구를 부르기 전에 거절하는 것과 부를 것이 없는 저널만 본다
+factory 1 -c p/a/factory.yaml replay
+sees run, compare, extract
+factory 1 -C p replay extract
+factory 1 -c p/a/factory.yaml replay extract 더
+sees 쓰는 법
+factory 1 -c p/a/factory.yaml replay extract -since 어제
+factory 1 -c p/a/factory.yaml replay extract
+sees publisher.kind가 github여야
+sh sh task.sh a T-1 첫째 high
+factory 0 -c p/a/factory.yaml run T-1
+sh sed -i.old 's/^publisher: .*/publisher: {kind: github, reviewers: [kim]}/; s/^tracker: .*/tracker: {kind: localmd, owner: o, repo: r}/' p/a/factory.yaml
+factory 1 -c p/a/factory.yaml replay extract
+sees GITHUB_TOKEN
+# 막는 장치가 빠져도 GitHub를 부르지 않게 base를 모르는 일감으로 만든다
+sql UPDATE runs SET base_sha = ''
+env GITHUB_TOKEN=test-github-token
+factory 1 -c p/a/factory.yaml replay extract -out p/a/memory/drafts
+sees 안에 있어 꺼내지 않습니다
+factory 0 -c p/a/factory.yaml replay extract -since 2099-01-01
+sees 꺼낼 PR이 없습니다
+factory 0 -c p/a/factory.yaml replay extract
+sees 건너뜀	T-1	base_sha 없음
+sh test ! -e drafts
+sh sed 's|url: [^,]*|url: "https://user:p/w@github.example/o/r"|' p/a/factory.yaml > p/a/other.yaml
+factory 1 -c p/a/other.yaml replay extract
+sees 비밀번호를 지울 수 없습니다

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,7 +15,9 @@ import (
 	"testing"
 
 	"software-factory/internal/agent"
+	"software-factory/internal/core"
 	"software-factory/internal/github"
+	"software-factory/internal/journal"
 	"software-factory/internal/runner"
 )
 
@@ -236,6 +239,74 @@ func (c replayCompareCase) judge(t *testing.T) replayCompareCase {
 
 func TestReplayCompare_SharedCases(t *testing.T) {
 	sharedCases(t, "../../testdata/factory/judge/replay-compare.json", 34, replayCompareCase.judge)
+}
+
+// replayDraftCase는 반려된 PR 하나에서 만든 초안 파일의 글이다.
+type replayDraftCase struct {
+	Name     string            `json:"name"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
+	Source   string            `json:"source"`
+	Repo     string            `json:"repo"`
+	BaseSHA  string            `json:"base_sha"`
+	Title    string            `json:"title"`
+	Body     string            `json:"body"`
+	Bug      bool              `json:"bug,omitempty"`
+	Feedback []draftFeedback   `json:"feedback,omitempty"`
+	CaseYAML string            `json:"case_yaml"`
+	TaskMD   string            `json:"task_md"`
+	ReviewMD string            `json:"review_md"`
+}
+
+type draftFeedback struct {
+	Path string `json:"path,omitempty"`
+	Line int    `json:"line,omitempty"`
+	Body string `json:"body"`
+	// Repeat이 있으면 Body를 그만큼 되풀이한다. 상한을 넘는 글을 사례 파일에 통째로 적지 않는다
+	Repeat int `json:"repeat,omitempty"`
+}
+
+func (c replayDraftCase) judge(t *testing.T) replayDraftCase {
+	t.Helper()
+	change := core.ReviewedChange{URL: c.Source}
+	for _, f := range c.Feedback {
+		change.Feedback = append(change.Feedback, core.Feedback{Path: f.Path, Line: f.Line, Body: strings.Repeat(f.Body, max(f.Repeat, 1))})
+	}
+	x := extractor{secrets: c.Secrets, repo: c.Repo}
+	files, err := x.files(journal.ExtractRow{BaseSHA: c.BaseSHA}, change, core.Task{Title: c.Title, Body: c.Body, Bug: c.Bug})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.CaseYAML, c.TaskMD, c.ReviewMD = string(files["case.yaml"]), string(files["task.md"]), string(files["review.md"])
+	if len(files["review.md"]) > 1<<10 {
+		// 긴 글은 길이와 끝으로 견준다
+		c.ReviewMD = fmt.Sprintf("%d바이트 …%s", len(c.ReviewMD), c.ReviewMD[len(c.ReviewMD)-len("가가")-len(reviewCut):])
+	}
+	return c
+}
+
+func TestReplayDraft_SharedCases(t *testing.T) {
+	sharedCases(t, "../../testdata/factory/judge/replay-draft.json", 10, replayDraftCase.judge)
+}
+
+// repoURLCase는 repo.url에서 비밀번호를 지운 주소다.
+type repoURLCase struct {
+	Name  string `json:"name"`
+	URL   string `json:"url"`
+	Clean string `json:"clean"`
+	Error string `json:"error"`
+}
+
+func (c repoURLCase) judge(*testing.T) repoURLCase {
+	clean, err := stripCredentials(c.URL)
+	c.Clean, c.Error = clean, ""
+	if err != nil {
+		c.Error = err.Error()
+	}
+	return c
+}
+
+func TestRepoURL_SharedCases(t *testing.T) {
+	sharedCases(t, "../../testdata/factory/judge/repo-url.json", 20, repoURLCase.judge)
 }
 
 // sharedCases는 사례마다 Go의 결과를 적힌 것과 견준다. UPDATE_FACTORY_CASES=1이면 견주지 않고 다시 쓴다.

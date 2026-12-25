@@ -1,0 +1,30 @@
+# 갖춰진 프로젝트, 빠진 도구, bash 문법, 읽지 못하는 셸 글, 틀린 설정, 없는 브랜치
+factory 0 -c p/a/factory.yaml doctor
+sees 통과	대상 레포 명령 grep
+sees 알림	sandbox.verify_offline
+factory 0 -C p doctor
+sees == b
+factory 0 -C p -j 2 doctor
+sh printf 'setup:\n  - sf-no-such-setup\nverify:\n  - "[[ -f app.txt ]] && grep -q x app.txt"\n  - "echo $((cd /; pwd)); go"\n  - |\n    test -z "$(sf-no-such-formatter -l .)"\n    ls\nchecks:\n  - name: 점검\n    run: env A=1 timeout 5 sf-no-such-checker | cat\n' > p/a/source/.factory.yaml && sh commit.sh a
+factory 1 -c p/a/factory.yaml doctor
+sees 실행 환경에 없습니다: sf-no-such-setup, sf-no-such-formatter, sf-no-such-checker
+sees bash 문법이라
+sees 셸 글을 읽지 못해
+sh printf 'spec_check: {command: [sf-no-such-spec]}\nreviewer: {command: [sf-no-such-reviewer]}\nsecond_reviewer: {command: [sf-no-such-reviewer]}\n' >> p/a/factory.yaml
+factory 1 -c p/a/factory.yaml doctor
+sees 명령 sf-no-such-reviewer
+sees 점검 3개가 실패했습니다
+sh printf 'verify: []\n' > p/a/source/.factory.yaml && sh commit.sh a
+factory 1 -c p/a/factory.yaml doctor
+sees 실패	대상 레포의 .factory.yaml
+sh git -C p/a/source rm -q .factory.yaml && sh commit.sh a
+factory 1 -c p/a/factory.yaml doctor
+sees 실패	대상 레포의 .factory.yaml
+sh sed 's/base: main/base: no-such/' p/a/factory.yaml > p/a/other.yaml
+factory 1 -c p/a/other.yaml doctor
+sees 실패	대상 레포의 no-such 브랜치
+sh mv p/b/tasks p/b/tasks-moved && echo x > p/b/tasks
+factory 1 -c p/b/factory.yaml doctor
+sees 실패	일감 창구
+factory 1 -C p doctor
+sees a: 점검

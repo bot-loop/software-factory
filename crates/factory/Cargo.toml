@@ -18,6 +18,8 @@ sha2 = "0.10"
 gocompat = { path = "../gocompat" }
 # 실행의 기록. 쓰는 자리는 pipeline::Recorder 하나다
 journal = { path = "../journal" }
+# doctor가 대상 레포의 명령에서 도구 이름 뽑기
+shellnames = { path = "../shellnames" }
 # 나가는 글에서 비밀값 가리기
 redact = { path = "../redact" }
 # 점검 주기, 검토 대기, 요약의 시각. 지금 시각은 인자로 받는다

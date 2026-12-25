@@ -402,6 +402,13 @@ section! {
 }
 
 section! {
+    /// `-C` 폴더의 `digest.yaml`. 요약을 보낼 한 곳을 적는다.
+    DigestConfig("main.digestConfig") {
+        notifier: Notifier = "Notifier",
+    }
+}
+
+section! {
     /// 알림을 보낼 곳.
     Notifier("main.notifierConfig") {
         /// `log`, `webhook`
@@ -525,6 +532,8 @@ pub const AGENT_AUTH_ENVS: &[&str] = &[
     "OPENAI_API_KEY",
     "CODEX_API_KEY",
 ];
+/// `codex`의 API 키. `doctor`가 있는지를 알린다.
+pub const OPENAI_KEY_ENVS: &[&str] = &["OPENAI_API_KEY", "CODEX_API_KEY"];
 /// `agent.auth`의 값.
 const SUBSCRIPTION: &str = "subscription";
 
@@ -573,17 +582,55 @@ pub struct Checked {
     pub observe_until: Option<Date>,
 }
 
+/// 설정 파일 하나의 글을 푼다. 모르는 항목이 있으면 오류다.
+fn parse<T: Setting>(path: &str, text: &str) -> Result<T, ConfigError> {
+    let wrong = |why: String| ConfigError(format!("{path}: {why}"));
+    let root = match yaml::parse(text).map_err(wrong)? {
+        Doc::Root(root) => root,
+        Doc::Empty => return Err(wrong("EOF".into())),
+    };
+    let mut d = Decoder::default();
+    let config = T::read(&mut d, &root).unwrap_or_default();
+    d.finish().map_or(Ok(config), |why| Err(wrong(why)))
+}
+
+impl Notifier {
+    /// 알림을 보낼 수 있는 설정인지 본다. Go `buildNotifier`.
+    pub fn checked(&self, env: &Env) -> Result<(), ConfigError> {
+        match self.kind.as_str() {
+            "log" => {}
+            "webhook" if !has(env, &self.url_env) => {
+                return wrong(
+                    "webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다",
+                );
+            }
+            "webhook" if !["slack", "discord"].contains(&self.format.as_str()) => {
+                let format = quote(&self.format);
+                return wrong(format!(
+                    "notifier.format {format}를 모릅니다 (slack, discord)"
+                ));
+            }
+            "webhook" => {}
+            kind => {
+                let kind = quote(kind);
+                return wrong(format!("notifier.kind {kind}를 모릅니다 (log, webhook)"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl DigestConfig {
+    /// `path`는 오류 글에 적을 파일 이름이다.
+    pub fn parse(path: &str, text: &str) -> Result<DigestConfig, ConfigError> {
+        parse(path, text)
+    }
+}
+
 impl ProjectConfig {
     /// `path`는 오류 글에 적을 파일 이름이다.
     pub fn parse(path: &str, text: &str) -> Result<ProjectConfig, ConfigError> {
-        let wrong = |why: String| ConfigError(format!("{path}: {why}"));
-        let root = match yaml::parse(text).map_err(wrong)? {
-            Doc::Root(root) => root,
-            Doc::Empty => return Err(wrong("EOF".into())),
-        };
-        let mut d = Decoder::default();
-        let config = ProjectConfig::read(&mut d, &root).unwrap_or_default();
-        d.finish().map_or(Ok(config), |why| Err(wrong(why)))
+        parse(path, text)
     }
 
     /// 비밀값으로 다루는 환경변수의 이름이다. 가림, 올릴 내용 검사, host 방식이 자식에게서 지우는 이름이 이 목록 하나를 쓴다.
@@ -617,8 +664,8 @@ impl ProjectConfig {
         self.agent.auth == SUBSCRIPTION
     }
 
-    /// 에이전트, 명세 검사, 리뷰어, 두 번째 리뷰어 가운데 프로그램 이름이 `name`인 것이다. 겹치지 않는다.
-    pub fn commands_named(&self, name: &str) -> Vec<&str> {
+    /// 에이전트, 명세 검사, 리뷰어, 두 번째 리뷰어의 프로그램이다. 겹치지 않는다.
+    pub fn programs(&self) -> Vec<&str> {
         let mut found: Vec<&str> = Vec::new();
         for argv in [
             &self.agent.command,
@@ -626,13 +673,19 @@ impl ProjectConfig {
             &self.reviewer.command,
             &self.second_reviewer.command,
         ] {
-            if let Some(program) = argv.first().filter(|p| program_name(p) == name) {
+            if let Some(program) = argv.first() {
                 if !found.contains(&program.as_str()) {
                     found.push(program);
                 }
             }
         }
         found
+    }
+
+    /// `programs` 가운데 프로그램 이름이 `name`인 것이다.
+    pub fn commands_named(&self, name: &str) -> Vec<&str> {
+        let named = |program: &&str| program_name(program) == name;
+        self.programs().into_iter().filter(named).collect()
     }
 
     /// 저널만 읽는 명령(`status`, `stats`)의 검사다. 창구를 부르지 않으므로 GitHub 토큰을 요구하지 않는다.
@@ -851,26 +904,7 @@ impl ProjectConfig {
     }
 
     fn checked_notifier(&self, env: &Env) -> Result<(), ConfigError> {
-        let n = &self.notifier;
-        match n.kind.as_str() {
-            "log" => {}
-            "webhook" if !has(env, &n.url_env) => {
-                return wrong(
-                    "webhook 알림은 notifier.url_env에 적은 환경변수에 주소가 있어야 합니다",
-                );
-            }
-            "webhook" if !["slack", "discord"].contains(&n.format.as_str()) => {
-                let format = quote(&n.format);
-                return wrong(format!(
-                    "notifier.format {format}를 모릅니다 (slack, discord)"
-                ));
-            }
-            "webhook" => {}
-            kind => {
-                let kind = quote(kind);
-                return wrong(format!("notifier.kind {kind}를 모릅니다 (log, webhook)"));
-            }
-        }
+        self.notifier.checked(env)?;
         let beat = &self.heartbeat.url_env;
         if !beat.is_empty() && !has(env, beat) {
             return wrong(format!(

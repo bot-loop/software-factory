@@ -1,0 +1,42 @@
+# 요약. 인자와 보낼 곳의 오류, 소식 없음, 올라간 것과 넘어간 것, 원인, 병합, 읽지 못한 프로젝트
+factory 1 digest -since 7d
+sees digest는 -C로
+factory 1 -C home digest -since 7d
+sees factory.yaml이 든 폴더가 없습니다
+factory 1 -C p digest
+sees digest에는 -since가 필요합니다
+factory 1 -C p digest -since 어제
+factory 1 -C p digest 더
+factory 1 -C p digest -until 7d
+factory 1 -C p digest -since 7d
+sees 요약을 보낼 곳을 읽지 못했습니다
+sh printf 'notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}\n' > p/digest.yaml
+factory 1 -C p digest -since 7d
+sees digest.yaml: 
+sh printf 'notifier: {kind: log}\n' > p/digest.yaml
+factory 0 -C p digest -since 7d
+sees 이후의 소식이 없어 보내지 않았습니다 (프로젝트 2개)
+sh test ! -e p/digest.log && sh task.sh a T-1 첫째 high && sh task.sh a T-2 둘째 low && sh task.sh b T-3 셋째 low
+factory 0 -c p/a/factory.yaml run T-1
+sh echo 'echo 끝' > p/a/act.sh
+factory 0 -c p/a/factory.yaml run T-2
+sql UPDATE runs SET outcome = 'escalated', cause = 'verify_exhausted' WHERE task_id = 'T-2'
+factory 0 -C p digest -since 1d
+sees 올라감 1, 사람에게 넘어감 1 (verify_exhausted 1)
+sees - T-2 둘째 (escalated, verify_exhausted)
+sh printf 'notifier: {kind: log, path: logs/weekly.log}\n' > p/digest.yaml && test -s p/digest.log
+factory 0 -c p/b/factory.yaml run T-3
+factory 0 -C p digest -since 0w
+sees == b
+sh test -s p/logs/weekly.log
+sh echo '모르는 항목: 1' >> p/b/factory.yaml
+factory 1 -C p digest -since 1d
+sees b: 읽지 못함
+# 병합과 닫힘은 결말을 아는 창구에서만 싣는다
+env GITHUB_TOKEN=test-github-token
+sh sed -i.old 's/^publisher: .*/publisher: {kind: github, reviewers: [kim]}/; s/^tracker: .*/tracker: {kind: localmd, owner: o, repo: r}/' p/a/factory.yaml
+factory 1 -C p digest -since 1d
+sees 검토 대기 1
+sql UPDATE runs SET settled = 'merged', merged_head = 'same', settled_at = ended_at WHERE task_id = 'T-1'
+factory 1 -C p digest -since 1d
+sees 병합 1 (손대지 않음 1)

@@ -1,0 +1,19 @@
+# API 키의 알림과 구독 로그인. claude와 codex는 정해진 답을 하는 셸 스크립트다
+sh mkdir bin
+sh printf '#!/bin/sh\ncat login.txt 2>/dev/null || echo "{\\"authMethod\\": \\"claude.ai\\"}"\n' > bin/claude && printf '#!/bin/sh\necho Logged in using ChatGPT\n' > bin/codex && chmod 755 bin/claude bin/codex
+sh printf 'reviewer: {command: [codex, exec, --skip-git-repo-check]}\n' >> p/a/factory.yaml && sed -i.old 's/^agent: .*/agent: {command: [claude, -p]}/' p/a/factory.yaml
+env PATH=<폴더>/bin:<PATH>
+factory 0 -c p/a/factory.yaml doctor
+env ANTHROPIC_API_KEY=test-anthropic-value
+env CODEX_API_KEY=test-codex-value
+factory 0 -c p/a/factory.yaml doctor
+sees 알림	환경변수 ANTHROPIC_API_KEY
+sees 알림	환경변수 CODEX_API_KEY
+sh sed -i.old 's/^agent: .*/agent: {command: [claude, -p], auth: subscription}/' p/a/factory.yaml
+factory 0 -c p/a/factory.yaml doctor
+sees 통과	Claude 구독 로그인
+sees 통과	ChatGPT 로그인
+sh printf '#!/bin/sh\necho "{\\"authMethod\\": \\"api_key\\"}"\n' > bin/claude && printf '#!/bin/sh\necho Logged in using an API key\n' > bin/codex
+factory 1 -c p/a/factory.yaml doctor
+sees 실패	Claude 구독 로그인
+sees 실패	ChatGPT 로그인

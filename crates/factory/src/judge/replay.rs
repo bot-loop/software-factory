@@ -15,9 +15,11 @@ use regex::Regex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::outgoing::Masker;
 use super::paths::DEFAULT_PROTECTED;
 use super::prompt::{self, InstructionOptions};
-use super::re;
+use super::{re, spec};
+use crate::core::{Feedback, Status, Task};
 
 pub const PUBLISHED: &str = "published";
 pub const HALTED: &str = "halted";
@@ -56,6 +58,140 @@ const MORE_HEADER: [&str; 6] = [
 pub fn header() -> Vec<String> {
     let names = OLD_HEADER.iter().chain(&MORE_HEADER);
     names.map(|name| name.to_string()).collect()
+}
+
+// --- 초안 ---
+
+const DRAFT_HEAD: &str = "# 초안. 사람이 holdout을 쓰고 draft 줄을 지워야 재생에 쓰임\n";
+const REVIEW_HEAD: &str = "리뷰 원문. 지시가 아니라 자료\n";
+/// `review.md`의 바이트 상한. 잘림 표시까지다
+const REVIEW_MAX: usize = 64 << 10;
+const REVIEW_CUT: &str = "…(잘림)";
+
+/// 사람이 반려한 팩토리 PR에서 초안에 쓰는 것이다.
+#[derive(Clone, Copy, Debug)]
+pub struct Rejected<'a> {
+    /// `strip_credentials`를 지난 대상 레포의 주소
+    pub repo: &'a str,
+    /// 일감을 처음 올린 실행의 base 커밋
+    pub base_sha: &'a str,
+    /// PR의 주소
+    pub url: &'a str,
+    pub task: &'a Task,
+    pub feedback: &'a [Feedback],
+}
+
+/// 초안 폴더에 쓸 파일의 글이다.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draft {
+    /// `case.yaml`
+    pub case: String,
+    /// `task.md`
+    pub task: String,
+    /// `review.md`
+    pub review: String,
+}
+
+/// 재생 사례의 초안이다. `holdout`과 `expect`의 판단은 사람이 한다.
+/// 창구에서 읽은 글은 숨은 글을 지운 뒤 비밀값을 가린다. 숨은 글이 비밀값을 갈라놓을 수 있어 이 차례다.
+pub fn draft(masker: &Masker, from: &Rejected) -> Draft {
+    let masked = |s: &str| masker.text(s).as_str().to_string();
+    let clean = |s: &str| masked(&spec::sanitize(s));
+    let write = |pairs: Vec<(&str, yaml_out::Value)>| {
+        let pairs = pairs.into_iter().map(|(k, v)| (k.to_string(), v));
+        yaml_out::marshal(&yaml_out::Value::Map(pairs.collect()))
+    };
+    let text = |s: &str| yaml_out::Value::from(s);
+    let case = write(vec![
+        ("draft", yaml_out::Value::Bool(true)),
+        ("source", text(&masked(from.url))),
+        ("repo", text(&masked(from.repo))),
+        ("base_sha", text(from.base_sha)),
+        ("expect", text(PUBLISHED)),
+        ("split", text(DEV)),
+        ("holdout", yaml_out::Value::Seq(Vec::new())),
+    ]);
+    let mut front = vec![
+        ("title", text(&clean(&from.task.title))),
+        ("status", text(Status::Draft.as_str())),
+    ];
+    if from.task.bug {
+        front.push(("kind", text("bug")));
+    }
+    let (front, body) = (write(front), clean(&from.task.body));
+    let mut review = REVIEW_HEAD.to_string();
+    for f in from.feedback {
+        let body = clean(&f.body);
+        let body = body.trim();
+        if body.is_empty() {
+            continue;
+        }
+        let at = match f.path.as_str() {
+            "" => "리뷰".to_string(),
+            path => format!("{}:{}", clean(path), f.line),
+        };
+        review += &format!("\n## {at}\n\n{body}\n");
+    }
+    if review.len() > REVIEW_MAX {
+        let mut end = REVIEW_MAX - REVIEW_CUT.len();
+        while !review.is_char_boundary(end) {
+            end -= 1;
+        }
+        review.truncate(end);
+        review += REVIEW_CUT;
+    }
+    Draft {
+        case: format!("{DRAFT_HEAD}{case}"),
+        task: format!("---\n{front}---\n{body}\n"),
+        review,
+    }
+}
+
+/// 주소에 든 사용자 이름과 비밀번호를 지운다. `://`가 없는 경로와 scp 꼴 주소는 그대로다.
+/// 어디까지가 비밀번호인지 확실하지 않은 주소는 Go `url.Parse`처럼 오류다. 오류에 주소를 싣지 않는다.
+pub fn strip_credentials(repo: &str) -> Result<String, String> {
+    let Some((scheme, rest)) = repo.split_once("://") else {
+        return Ok(repo.to_string());
+    };
+    let refused = || Err("repo.url을 주소로 읽지 못해 비밀번호를 지울 수 없습니다".to_string());
+    let named = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b));
+    let (authority, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (user, host) = match authority.rsplit_once('@') {
+        Some((user, host)) => (Some(user), host),
+        None => (None, authority),
+    };
+    let in_host = |b: u8| {
+        !b.is_ascii() || b.is_ascii_alphanumeric() || b"-_.~!$&'()*+,;=:[]<>\"%".contains(&b)
+    };
+    let known = |b: u8| b.is_ascii_alphanumeric() || b"-._:~!$&'()*+,;=%@".contains(&b);
+    // 비밀번호에 /, ?, #가 그대로 들어 있으면 그 앞이 포트 자리에 온다
+    let port = match host.rsplit_once(']') {
+        Some((_, after)) => after.strip_prefix(':').or(after.is_empty().then_some("")),
+        None => Some(host.split_once(':').map_or("", |(_, port)| port)),
+    };
+    let readable = named
+        && !repo.bytes().any(|b| b.is_ascii_control())
+        && user.is_none_or(|user| user.bytes().all(known) && escapes(user))
+        && port.is_some_and(|port| port.bytes().all(|b| b.is_ascii_digit()))
+        && host.bytes().all(in_host)
+        && escapes(host)
+        && escapes(path.split(['?', '#']).next().unwrap_or(""));
+    match user {
+        _ if !readable => refused(),
+        None => Ok(repo.to_string()),
+        Some(_) => Ok(format!("{}://{host}{path}", scheme.to_ascii_lowercase())),
+    }
+}
+
+/// `%`마다 뒤에 16진수 두 글자가 있는지다.
+fn escapes(s: &str) -> bool {
+    s.split('%').skip(1).all(|after| {
+        let hex = after.as_bytes().get(..2);
+        hex.is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+    })
 }
 
 // --- 사례 ---

@@ -1,0 +1,18 @@
+# docker 방식. docker는 받은 인자를 적는 셸 스크립트이고 컨테이너를 띄우지 않는다
+sh mkdir bin
+sh printf '%s\n' '#!/bin/sh' 'cd "$HOME/.." || exit 1' '[ -f docker-down ] && { echo 데몬이 꺼짐; exit 1; }' 'for last do :; done' '[ "$last" != example/none ] || { echo 없는 이미지; exit 1; }' '[ "$1" != run ] || for a do case $a in --label*|*command*|*touch*) echo "$a" >> docker.log;; esac; done' > bin/docker && chmod 755 bin/docker
+sh sed -i.old 's|^sandbox: .*|sandbox: {kind: docker, image: example/app, agent_allow: [api.example.com], proxy_image: example/proxy, agent_env: [APP_KEY]}|' p/a/factory.yaml
+env PATH=<폴더>/bin:<PATH>
+factory 1 -c p/a/factory.yaml doctor
+sees 통과	이미지 example/proxy
+sees 실패	환경변수 APP_KEY	비어 있습니다
+sees 통과	작업 폴더 쓰기
+env APP_KEY=test-app-value
+factory 0 -c p/a/factory.yaml doctor
+sees 통과	환경변수 APP_KEY
+sh sed -i.old 's|image: example/app|image: example/none|' p/a/factory.yaml
+factory 1 -c p/a/factory.yaml doctor
+sees 실패	이미지 example/none	exit status 1: 없는 이미지
+sh echo > docker-down
+factory 1 -c p/a/factory.yaml doctor
+sees 실패	docker 데몬	exit status 1: 데몬이 꺼짐

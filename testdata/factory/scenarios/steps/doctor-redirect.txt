@@ -1,0 +1,4 @@
+# `&>`는 셸마다 뜻이 다른데 shellnames가 POSIX로 읽는다. 도구 이름은 같게 뽑고 bash 알림만 빠진다
+sh printf 'verify:\n  - grep -q x app.txt &> /dev/null\n' > p/a/source/.factory.yaml && sh commit.sh a
+factory 0 -c p/a/factory.yaml doctor
+sees 통과	대상 레포 명령 grep
