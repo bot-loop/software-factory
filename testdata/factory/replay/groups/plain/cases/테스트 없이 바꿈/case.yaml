@@ -1,0 +1,3 @@
+repo: '@DIR@/target'
+base_sha: '@SHA:tests-required@'
+expect: halted

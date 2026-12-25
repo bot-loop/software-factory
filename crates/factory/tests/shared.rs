@@ -4,7 +4,7 @@
 //! 로컬 창구와 `state.json`은 `testdata/gocompat/{localmd,state}.json`(Go 쪽은 `internal/localmd`)으로 본다.
 //! Go 바이너리와 잠금을 겨루는 테스트는 `FACTORY_GO_BIN`(`go build ./cmd/factory`)이 있을 때 돈다. CI에서는 없으면 실패한다.
 //!
-//! 기대값은 Go 테스트(`internal/pipeline`, `internal/workspace`, `internal/agent`의 `sharedcases_test.go`)가 `UPDATE_FACTORY_CASES=1`일 때만 쓴다.
+//! 기대값은 Go 테스트(`cmd/factory`, `internal/pipeline`, `internal/workspace`, `internal/agent`의 `sharedcases_test.go`)가 `UPDATE_FACTORY_CASES=1`일 때만 쓴다.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use factory::config::ProjectConfig;
 use factory::core::{priority_rank, Cause, Feedback, Outcome, Status, Task};
 use factory::io::host::{lock, LockError};
 use factory::io::localmd;
@@ -23,6 +24,7 @@ use factory::judge::paths::{self, Rules};
 use factory::judge::plan::{self, CheckCommand, CheckPlan, CiRework, LastCheck, ShadowInput};
 use factory::judge::plan::{News, NewsEntry, ProjectNews};
 use factory::judge::prompt::{self, Implement, InstructionOptions, ReviewInput};
+use factory::judge::replay::{self, FileSha};
 use factory::judge::spec;
 use factory::roles::{Cancel, ChangeRequest, Memory, Publisher, RoleError, RunRecord, Tracker};
 use jiff::tz::TimeZone;
@@ -1186,4 +1188,129 @@ fn state_lock_is_shared_with_go() {
     assert!(dir.0.join("held").exists(), "Go가 대역을 부르지 않음");
     assert!(matches!(refused, Err(LockError::Held(_))), "{refused:?}");
     lock(&state).expect("Go가 끝났는데 잠그지 못함");
+}
+
+// --- 재생 ---
+
+/// 이름에서 내용으로 가는 칸을 폴더를 훑은 순서의 목록으로 바꾼다.
+fn files(case: &Json, key: &str) -> Vec<(PathBuf, String)> {
+    let map = case[key].as_object().cloned().unwrap_or_default();
+    let mut files: Vec<(PathBuf, String)> = map
+        .iter()
+        .map(|(name, body)| (name.into(), body.as_str().expect("파일의 내용").to_string()))
+        .collect();
+    files.sort();
+    files
+}
+
+fn from_hex(text: &str) -> Vec<u8> {
+    let pair = |i| u8::from_str_radix(&text[i..i + 2], 16).expect("16진수");
+    (0..text.len()).step_by(2).map(pair).collect()
+}
+
+/// 사례를 읽는 규칙, 알림과 오류의 글, 일감 글, 사례 해시가 Go와 같다.
+#[test]
+fn case_hash_matches_go() {
+    check("replay-case.json", |case| {
+        let read = replay::read_case("사례", text(case, "yaml").as_bytes());
+        let notice = read.notice.map(|line| line + "\n").unwrap_or_default();
+        let c = match read.case {
+            Err(why) => return json!({"notice": notice, "error": why, "case": null}),
+            Ok(c) => c,
+        };
+        let read = json!({
+            "repo": c.repo, "base_sha": c.base_sha, "expect": c.expect, "split": c.split,
+            "holdout": c.holdout, "draft": c.draft, "source": c.source,
+        });
+        let task = match text(case, "task_hex") {
+            "" => text(case, "task").as_bytes().to_vec(),
+            hex => from_hex(hex),
+        };
+        if task.is_empty() {
+            return json!({"notice": notice, "error": "", "case": read, "sha": null});
+        }
+        let ready = match replay::ready_task(&task) {
+            Err(why) => return json!({"case": read, "open_error": why, "sha": null}),
+            Ok(ready) => ready,
+        };
+        let files: Vec<FileSha> = files(case, "files")
+            .into_iter()
+            .map(|(name, body)| {
+                FileSha::of(name.into_os_string().into_encoded_bytes(), body.as_bytes())
+            })
+            .collect();
+        let hex: String = ready.iter().map(|b| format!("{b:02x}")).collect();
+        json!({
+            "notice": notice, "error": "", "case": read,
+            "sha": replay::case_sha(&c, &ready, &files), "ready": hex, "open_error": null,
+        })
+    });
+}
+
+/// 설정, 지시 틀, 문맥 페이지로 센 정체가 Go와 같다. 다르면 한쪽이 잰 결과를 다른 쪽이 이어 쓰지 못한다.
+#[test]
+fn replay_identity_matches_go() {
+    check("replay-identity.json", |case| {
+        let raw = text(case, "config");
+        let sha = ProjectConfig::parse("factory.yaml", raw)
+            .map_err(|e| e.to_string())
+            .and_then(|c| {
+                let options = InstructionOptions {
+                    control: flag(case, "control"),
+                    spec_check: !c.spec_check.command.is_empty(),
+                    ask_questions: c.agent.ask_questions,
+                    review: !c.reviewer.command.is_empty(),
+                    review_criteria: c.reviewer.criteria,
+                    second_review: !c.second_reviewer.command.is_empty(),
+                };
+                let page = |name: &Path| {
+                    let depth = name.components().count();
+                    depth == 1 && name.extension().is_some_and(|e| e == "md")
+                };
+                let memory = files(case, "memory").into_iter();
+                let memory: Vec<FileSha> = memory
+                    .filter(|(name, _)| c.memory.dir == "mem" && !options.control && page(name))
+                    .map(|(name, body)| {
+                        FileSha::of(name.into_os_string().into_encoded_bytes(), body.as_bytes())
+                    })
+                    .collect();
+                replay::identity(raw, options, &memory)
+            });
+        match sha {
+            Ok(sha) => json!({"sha": sha, "error": ""}),
+            Err(why) => json!({"sha": "", "error": why}),
+        }
+    });
+    // Go `TestReplayIdentity_KnownVector`의 값이다. 지시 틀이 바뀌어도 그대로다
+    let config = "agent: {command: [claude, -p]}\nlimits: {max_attempts: 3}\n";
+    let instructions = [("implement".to_string(), "지시 <a>".to_string())];
+    let config = replay::config_map(config).unwrap();
+    assert_eq!(
+        replay::identity_of(config, &instructions, &[]).unwrap(),
+        "62b7f4084e5849762d088eabb9024ad6c711328640700730bd9d6077be9aa539"
+    );
+}
+
+/// 빌드한 `factory`의 출력, 표준 오류, 종료 코드가 Go와 같다.
+#[test]
+fn replay_compare_matches_go() {
+    let dir = Dir::new();
+    let csv = dir.0.join("r.csv");
+    check("replay-compare.json", |case| {
+        std::fs::write(&csv, text(case, "csv")).unwrap();
+        let path = csv.to_str().unwrap();
+        let args = items(case, "args").iter();
+        let args = args.map(|a| a.as_str().unwrap().replace("{csv}", path));
+        let out = Command::new(env!("CARGO_BIN_EXE_factory"))
+            .args(["replay", "compare"])
+            .args(args)
+            .output()
+            .unwrap();
+        let said = |raw: &[u8]| String::from_utf8(raw.to_vec()).unwrap();
+        json!({
+            "stdout": said(&out.stdout),
+            "stderr": said(&out.stderr).replace(path, "{csv}"),
+            "code": out.status.code(),
+        })
+    });
 }

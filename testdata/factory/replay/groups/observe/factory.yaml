@@ -1,0 +1,6 @@
+# 두 번째 리뷰의 보안 지적을 막지 않는 기간
+sandbox: {kind: host}
+agent: {command: ["@DIR@/agent.sh", implement]}
+reviewer: {command: ["@DIR@/agent.sh", review]}
+second_reviewer: {command: ["@DIR@/agent.sh", review2], observe_until: "2999-01-01"}
+limits: {max_attempts: 1}

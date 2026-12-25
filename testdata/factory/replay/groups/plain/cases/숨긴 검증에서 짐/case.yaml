@@ -1,0 +1,6 @@
+repo: '@DIR@/target'
+base_sha: '@SHA:main@'
+holdout:
+  - echo 첫 명령
+  - echo 어긋남 && exit 7
+  - echo 여기는 돌지 않음

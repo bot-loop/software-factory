@@ -10,6 +10,7 @@ pub mod jira;
 pub mod localmd;
 pub mod notify;
 pub mod proc;
+pub mod replay;
 pub mod runner;
 pub mod state;
 pub mod workspace;

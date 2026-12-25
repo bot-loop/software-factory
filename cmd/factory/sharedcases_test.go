@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"os"
@@ -99,6 +101,141 @@ func (c projectConfigCase) judge(t *testing.T) projectConfigCase {
 
 func TestProjectConfig_SharedCases(t *testing.T) {
 	sharedCases(t, projectConfigFile, 60, projectConfigCase.judge)
+}
+
+// replayCaseCase는 사례 폴더 하나다. 폴더 이름은 「사례」다.
+type replayCaseCase struct {
+	Name    string            `json:"name"`
+	YAML    string            `json:"yaml"`
+	Task    string            `json:"task,omitempty"`
+	TaskHex string            `json:"task_hex,omitempty"` // UTF-8이 아닌 task.md
+	Files   map[string]string `json:"files,omitempty"`    // holdout/ 아래의 파일
+	Notice  string            `json:"notice"`             // 모르는 키의 알림
+	Error   string            `json:"error"`
+	Case    *sharedReplayCase `json:"case,omitempty"`
+	SHA     string            `json:"sha,omitempty"` // task.md까지 읽은 사례 해시
+	Ready   string            `json:"ready,omitempty"`
+	OpenErr string            `json:"open_error,omitempty"`
+}
+
+type sharedReplayCase struct {
+	Repo    string   `json:"repo"`
+	BaseSHA string   `json:"base_sha"`
+	Expect  string   `json:"expect"`
+	Split   string   `json:"split"`
+	Holdout []string `json:"holdout"`
+	Draft   bool     `json:"draft"`
+	Source  string   `json:"source"`
+}
+
+func (c replayCaseCase) judge(t *testing.T) replayCaseCase {
+	t.Helper()
+	cases := t.TempDir()
+	dir := filepath.Join(cases, "사례")
+	writeFile(t, filepath.Join(dir, "case.yaml"), c.YAML)
+	task := c.Task
+	if c.TaskHex != "" {
+		raw, err := hex.DecodeString(c.TaskHex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		task = string(raw)
+	}
+	if task != "" {
+		writeFile(t, filepath.Join(dir, "task.md"), task)
+	}
+	for name, body := range c.Files {
+		writeFile(t, filepath.Join(dir, "holdout", filepath.FromSlash(name)), body)
+	}
+	c.Notice, c.Error, c.Case, c.SHA, c.Ready, c.OpenErr = "", "", nil, "", "", ""
+	var out bytes.Buffer
+	read, err := replayLoadCases(cases, &out)
+	c.Notice = out.String()
+	if err != nil {
+		c.Error = err.Error()
+		return c
+	}
+	r := read[0]
+	c.Case = &sharedReplayCase{r.Repo, r.BaseSHA, r.Expect, r.Split, append([]string{}, r.Holdout...), r.Draft, r.Source}
+	if task == "" {
+		return c
+	}
+	ready, sha, err := r.open()
+	if err != nil {
+		c.OpenErr = err.Error()
+		return c
+	}
+	c.SHA, c.Ready = sha, hex.EncodeToString(ready)
+	return c
+}
+
+func TestReplayCase_SharedCases(t *testing.T) {
+	sharedCases(t, "../../testdata/factory/judge/replay-case.json", 40, replayCaseCase.judge)
+}
+
+// replayIdentityCase는 설정과 문맥 페이지로 센 재생의 정체다.
+type replayIdentityCase struct {
+	Name    string            `json:"name"`
+	Config  string            `json:"config"`
+	Memory  map[string]string `json:"memory,omitempty"` // 설정 파일 옆 mem/ 아래의 파일
+	Control bool              `json:"control,omitempty"`
+	// SameUntil이 있으면 오류 글을 여기까지만 견준다. 그 뒤는 YAML 해석기의 문구다
+	SameUntil string `json:"same_until,omitempty"`
+	SHA       string `json:"sha"`
+	Error     string `json:"error"`
+}
+
+func (c replayIdentityCase) judge(t *testing.T) replayIdentityCase {
+	t.Helper()
+	path := writeFile(t, filepath.Join(t.TempDir(), "factory.yaml"), c.Config)
+	for name, body := range c.Memory {
+		writeFile(t, filepath.Join(filepath.Dir(path), "mem", filepath.FromSlash(name)), body)
+	}
+	sha, err := replayIdentityOf(path, c.Control)
+	c.SHA, c.Error = sha, ""
+	if err != nil {
+		c.Error = strings.ReplaceAll(err.Error(), path, "factory.yaml")
+		if head, _, cut := strings.Cut(c.Error, c.SameUntil); c.SameUntil != "" && cut {
+			c.Error = head + c.SameUntil
+		}
+	}
+	return c
+}
+
+func TestReplayIdentity_SharedCases(t *testing.T) {
+	sharedCases(t, "../../testdata/factory/judge/replay-identity.json", 25, replayIdentityCase.judge)
+}
+
+// replayCompareCase는 `factory replay compare` 한 번이다. Args의 {csv}는 결과 파일의 경로다.
+type replayCompareCase struct {
+	Name   string   `json:"name"`
+	CSV    string   `json:"csv"`
+	Args   []string `json:"args"`
+	Stdout string   `json:"stdout"`
+	Stderr string   `json:"stderr"`
+	Code   int      `json:"code"`
+}
+
+func (c replayCompareCase) judge(t *testing.T) replayCompareCase {
+	t.Helper()
+	path := writeFile(t, filepath.Join(t.TempDir(), "r.csv"), c.CSV)
+	args := []string{"compare"}
+	for _, a := range c.Args {
+		args = append(args, strings.ReplaceAll(a, "{csv}", path))
+	}
+	var out, said bytes.Buffer
+	err := replayCmd(context.Background(), "", args, &out)
+	c.Code = 0
+	if err != nil {
+		c.Code = exitFor(err, &said)
+	}
+	c.Stdout = out.String()
+	c.Stderr = strings.ReplaceAll(said.String(), path, "{csv}")
+	return c
+}
+
+func TestReplayCompare_SharedCases(t *testing.T) {
+	sharedCases(t, "../../testdata/factory/judge/replay-compare.json", 34, replayCompareCase.judge)
 }
 
 // sharedCases는 사례마다 Go의 결과를 적힌 것과 견준다. UPDATE_FACTORY_CASES=1이면 견주지 않고 다시 쓴다.

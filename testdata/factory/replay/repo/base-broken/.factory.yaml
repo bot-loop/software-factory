@@ -1,0 +1,3 @@
+verify:
+  - echo 처음부터 깨짐 && exit 1
+verify_baseline: true

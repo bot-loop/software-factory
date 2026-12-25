@@ -31,8 +31,14 @@ signal-hook = "0.4"
 unicode-normalization = "0.1"
 # 의존성 폴더처럼 큰 것을 시도마다 옮기므로 되는 파일 시스템(APFS, btrfs, xfs)에서는 내용을 복사하지 않는다
 reflink-copy = "0.1"
+# 재생의 holdout 파일을 에이전트가 올린 폴더 안에만 쓴다. 폴더 밖을 가리키는 링크를 따라가지 않는다
+cap-std = "4"
+# 아직 없는 폴더 이름을 대소문자를 접어 견준다. Go cases.Fold 자리
+caseless = "0.2"
 
 [dev-dependencies]
+# 재생 대조가 두 구현의 저널을 견준다
+parity = { path = "../parity" }
 # 테스트가 저널에 남은 글을 표에서 바로 읽는다
 rusqlite = { version = "0.44", features = ["bundled"] }
 

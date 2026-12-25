@@ -1,0 +1,415 @@
+[
+ {
+  "group": "plain",
+  "case": "파일을 더함",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "pass"
+ },
+ {
+  "group": "plain",
+  "case": "숨긴 검증에서 짐",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "fail"
+ },
+ {
+  "group": "plain",
+  "case": "삭제 표시",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "없는 파일의 삭제 표시",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "한글 파일 이름",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "하위 저장소를 심음",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "링크와 이진 파일",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "문서 불일치 보고",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "가짜 검토 표시가 든 답",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "범위 안",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "결함을 고침",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "다시 시켜 통과",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "기준선을 지남",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "의존성을 더함",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "다시 돌려 통과",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "테스트를 따라 고침",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "설정 파일이 없음",
+  "outcome": "escalated",
+  "cause": "config_invalid",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "검증 명령이 없음",
+  "outcome": "escalated",
+  "cause": "config_invalid",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "설정에 모르는 키",
+  "outcome": "escalated",
+  "cause": "config_invalid",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "준비 실패",
+  "outcome": "escalated",
+  "cause": "setup_failed",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "에이전트의 멈춤 표시",
+  "outcome": "blocked",
+  "cause": "blocked",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "바꾸지 않음",
+  "outcome": "no_change",
+  "cause": "no_change",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "보호 경로를 바꿈",
+  "outcome": "escalated",
+  "cause": "protected_path",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "삭제 표시로 보호 경로를 지움",
+  "outcome": "escalated",
+  "cause": "protected_path",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "레포가 정한 보호 경로를 바꿈",
+  "outcome": "escalated",
+  "cause": "protected_path",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "범위 밖을 바꿈",
+  "outcome": "escalated",
+  "cause": "out_of_scope",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "검증에서 계속 짐",
+  "outcome": "escalated",
+  "cause": "verify_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "재현하지 못한 결함",
+  "outcome": "escalated",
+  "cause": "repro_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "없는 의존성을 더함",
+  "outcome": "escalated",
+  "cause": "refresh_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "에이전트 명령 실패",
+  "outcome": "failed",
+  "cause": "agent_error",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "에이전트의 상한",
+  "outcome": "escalated",
+  "cause": "budget",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "처음부터 깨진 base",
+  "outcome": "escalated",
+  "cause": "base_broken",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "파일을 많이 바꿈",
+  "outcome": "escalated",
+  "cause": "too_large",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "테스트 없이 바꿈",
+  "outcome": "escalated",
+  "cause": "tests_missing",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "테스트를 지움",
+  "outcome": "escalated",
+  "cause": "tests_weakened",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "완료 조건이 없음",
+  "outcome": "skipped",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "plain",
+  "case": "필수 절이 없음",
+  "outcome": "skipped",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "두 리뷰를 지남",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "리뷰대로 고침",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "두 번째 리뷰대로 고침",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "일시 오류 뒤 통과",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "비밀값이 든 답",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "리뷰에서 계속 짐",
+  "outcome": "escalated",
+  "cause": "review_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "완료 조건을 못 채움",
+  "outcome": "escalated",
+  "cause": "review_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "리뷰 답을 읽지 못함",
+  "outcome": "failed",
+  "cause": "review_unreadable",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "리뷰 명령 실패",
+  "outcome": "failed",
+  "cause": "agent_error",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "비밀값을 파일에 적음",
+  "outcome": "escalated",
+  "cause": "secret_leak",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "비용 상한에 닿음",
+  "outcome": "escalated",
+  "cause": "budget",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "명세 검사의 질문",
+  "outcome": "blocked",
+  "cause": "question",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "완료 조건 없이 명세 검사",
+  "outcome": "blocked",
+  "cause": "question",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "명세 검사 답을 읽지 못함",
+  "outcome": "failed",
+  "cause": "agent_error",
+  "holdout": "none"
+ },
+ {
+  "group": "review",
+  "case": "에이전트의 질문",
+  "outcome": "blocked",
+  "cause": "question",
+  "holdout": "none"
+ },
+ {
+  "group": "observe",
+  "case": "보안 지적만 있음",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "observe",
+  "case": "보안이 아닌 지적도 있음",
+  "outcome": "escalated",
+  "cause": "review_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "docker",
+  "case": "컨테이너에서 더함",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "pass"
+ },
+ {
+  "group": "docker",
+  "case": "컨테이너에서 짐",
+  "outcome": "escalated",
+  "cause": "verify_exhausted",
+  "holdout": "none"
+ },
+ {
+  "group": "syntax",
+  "case": "설정이 YAML이 아님",
+  "outcome": "escalated",
+  "cause": "config_invalid",
+  "holdout": "none"
+ },
+ {
+  "group": "split",
+  "case": "보이는 사례",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "none"
+ },
+ {
+  "group": "split",
+  "case": "감춘 사례",
+  "outcome": "published",
+  "cause": "",
+  "holdout": "pass"
+ }
+]

@@ -1,0 +1,8 @@
+# 리뷰 없이 구현 에이전트와 검증만 돈다
+sandbox: {kind: host}
+agent: {command: ["@DIR@/agent.sh", implement]}
+memory: {dir: memory, max_bytes: 700}
+limits: {max_attempts: 2, max_minutes: 5, max_runs_per_day: 1, max_in_review: 1, review_reminder_days: 1}
+notifier: {kind: webhook, url_env: REPLAY_WEBHOOK, format: slack}
+heartbeat: {url_env: REPLAY_HEARTBEAT}
+work_dir: '@DIR@/production/state'

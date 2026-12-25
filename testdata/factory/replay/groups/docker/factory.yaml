@@ -1,0 +1,12 @@
+# 진짜 docker 대신 PATH 앞의 bin/docker가 인자를 적고 명령을 이 컴퓨터에서 돌린다
+sandbox:
+  kind: docker
+  image: replay-agent
+  proxy_image: replay-proxy
+  memory: 1g
+  cpus: "1"
+  agent_allow: [api.example.com]
+  agent_env: [REPLAY_SECRET]
+agent: {command: ["@DIR@/agent.sh", implement]}
+reviewer: {command: ["@DIR@/agent.sh", review]}
+limits: {max_attempts: 1}

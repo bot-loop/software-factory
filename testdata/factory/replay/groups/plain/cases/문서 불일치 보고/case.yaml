@@ -1,0 +1,2 @@
+repo: '@DIR@/target'
+base_sha: '@SHA:main@'

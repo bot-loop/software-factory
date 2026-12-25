@@ -1,0 +1,3 @@
+verify:
+  - sh sample/check.sh
+verify_baseline: true

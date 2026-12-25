@@ -1,0 +1,528 @@
+[
+  {
+    "name": "처음 값",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "086edcf4eb9f6e52eb824b838cc22149cde14be717922b48b78e86e51524085e",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "모든 키",
+    "yaml": "repo: ../target\nbase_sha: abc123\nexpect: published\nsplit: dev\nholdout:\n  - go test ./...\n  - \"test -f 'a b' && echo <ok>\"\nsource: https://example.com/pull/1\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "files": {
+      "a_test.go": "a",
+      "sub-1": "",
+      "sub.txt": "점과 빗금의 순서",
+      "sub/b.txt": "b\n",
+      "sub/깊은/c": "c",
+      "가.txt": "한글"
+    },
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [
+        "go test ./...",
+        "test -f 'a b' && echo <ok>"
+      ],
+      "draft": false,
+      "source": "https://example.com/pull/1"
+    },
+    "sha": "784b9c66223e477b41c860de1d715f40d73a7d646a6bb9ed0a22205e4c23d4d4",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "split은 해시에 들지 않음",
+    "yaml": "repo: ../target\nbase_sha: abc123\nsplit: test\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "test",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "086edcf4eb9f6e52eb824b838cc22149cde14be717922b48b78e86e51524085e",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "status 값은 해시에 들지 않음",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task": "---\ntitle: 일감\nstatus: ready\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "086edcf4eb9f6e52eb824b838cc22149cde14be717922b48b78e86e51524085e",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "expect가 다르면 해시도 다름",
+    "yaml": "repo: ../target\nbase_sha: abc123\nexpect: halted\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "halted",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "fb28c0a2f80a6f062758a94520c611aea0a3ae9ff0ab5002a05c2383e0407d9d",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "모르는 키는 이름순으로 알림",
+    "yaml": "repo: ../target\nbase_sha: abc123\nzeta: 1\nexpct: halted\n가: {b: [1, {c: d}]}\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "알림: 사례의 case.yaml에 모르는 키가 있습니다: expct, zeta, 가\n",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "086edcf4eb9f6e52eb824b838cc22149cde14be717922b48b78e86e51524085e",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "test 사례의 알림에는 이름이 없음",
+    "yaml": "repo: ../target\nbase_sha: abc123\nsplit: test\nmemo: x\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "알림: test 사례의 case.yaml에 모르는 키가 있습니다: memo\n",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "test",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "086edcf4eb9f6e52eb824b838cc22149cde14be717922b48b78e86e51524085e",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "초안",
+    "yaml": "repo: ../target\nbase_sha: abc123\ndraft: true\nsource: https://example.com/pull/1\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": true,
+      "source": "https://example.com/pull/1"
+    },
+    "sha": "086edcf4eb9f6e52eb824b838cc22149cde14be717922b48b78e86e51524085e",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "앵커와 병합 키",
+    "yaml": "base: &b {repo: r, base_sha: 0123}\n<<: *b\nholdout: [&h make, *h]\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "알림: 사례의 case.yaml에 모르는 키가 있습니다: base\n",
+    "error": "",
+    "case": {
+      "repo": "r",
+      "base_sha": "0123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [
+        "make",
+        "make"
+      ],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "9674649c416724a77d501b25ef6ce16d527e217725eab6cb956e418f51310079",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "수와 날짜처럼 생긴 글",
+    "yaml": "repo: 12.50\nbase_sha: 0x1F\nsource: 2026-01-02\nexpect: halted\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "12.50",
+      "base_sha": "0x1F",
+      "expect": "halted",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": "2026-01-02"
+    },
+    "sha": "45917a6e4ba0715928167429c070043599cfc4d485babbd04effd5b0f3ce349a",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "빈 값",
+    "yaml": "repo: r\nbase_sha: a\nexpect:\nsplit: ~\nholdout: null\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "r",
+      "base_sha": "a",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "6167e2b5fdbfd8f86a1d7e91b6db2b340a46f508e2b1983de48c9acdf63a4b7c",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "holdout의 null 원소",
+    "yaml": "repo: ../target\nbase_sha: abc123\nholdout: [a, null, '']\n",
+    "task": "---\ntitle: 일감\nstatus: done\n---\n## 완료 조건\n\n- a <b> & 'c' \"d\"\nstatus: 본문의 줄\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [
+        "a",
+        ""
+      ],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "a3e30b8a1305fd61d99159085d11b51c7539cf665154d6ca38c3967a5b3dfd51",
+    "ready": "2d2d2d0a7469746c653a20ec9dbceab0900a7374617475733a2072656164790a2d2d2d0a232320ec9984eba38c20eca1b0eab1b40a0a2d2061203c623e202620276327202264220a7374617475733a20ebb3b8ebacb8ec9d9820eca4840a"
+  },
+  {
+    "name": "CRLF 일감",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task": "---\r\ntitle: 일감\r\nstatus: done\r\n---\r\n## 완료 조건\r\n\r\n- a <b> & 'c' \"d\"\r\nstatus: 본문의 줄\r\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "5db0e68159164585069fd36b90a88cff47cf0cebc29e08f14cbe92757e2fb7ae",
+    "ready": "2d2d2d0d0a7469746c653a20ec9dbceab0900d0a7374617475733a2072656164790a2d2d2d0d0a232320ec9984eba38c20eca1b0eab1b40d0a0d0a2d2061203c623e202620276327202264220d0a7374617475733a20ebb3b8ebacb8ec9d9820eca4840d0a"
+  },
+  {
+    "name": "줄바꿈 없이 끝나는 status 줄",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task": "status: x",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "4a0de27c22513e861f64fcae9cd1a206b07650578a135dceb26e4563befa87b8",
+    "ready": "7374617475733a207265616479"
+  },
+  {
+    "name": "줄 나눔 글자가 든 일감",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task": "status: x\u2028y\nz\u2029\u0001\t\\  \n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "554f6f64d326cd0b3f83a9013dc50520ede33aeae347cec86b93a72ce0e50e22",
+    "ready": "7374617475733a2072656164790a7ae280a9017f095c20c2a00a"
+  },
+  {
+    "name": "UTF-8이 아닌 일감",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task_hex": "7374617475733a20780aec959efffeed9520eb92a4efbfbde282",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "sha": "2a207d45b098f3b29bcedd4cb9c5c22bce3e600d00b5a28d8a313c686997a8ab",
+    "ready": "7374617475733a2072656164790aec959efffeed9520eb92a4efbfbde282"
+  },
+  {
+    "name": "status 줄이 없는 일감",
+    "yaml": "repo: ../target\nbase_sha: abc123\n",
+    "task": "---\ntitle: a\n---\n status: x\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    },
+    "open_error": "task.md 머리말에 status 줄이 없습니다"
+  },
+  {
+    "name": "expect를 잘못 적음",
+    "yaml": "repo: ../target\nbase_sha: abc123\nexpect: stop\n",
+    "notice": "",
+    "error": "사례의 case.yaml: expect는 published나 halted입니다"
+  },
+  {
+    "name": "split을 잘못 적음",
+    "yaml": "repo: ../target\nbase_sha: abc123\nsplit: tset\nmemo: x\n",
+    "notice": "알림: 사례 하나의 case.yaml에 모르는 키가 있습니다: memo\n",
+    "error": "사례 하나의 case.yaml: split은 dev나 test입니다"
+  },
+  {
+    "name": "split의 대소문자",
+    "yaml": "repo: ../target\nbase_sha: abc123\nsplit: Test\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml: split은 dev나 test입니다"
+  },
+  {
+    "name": "expect와 split을 모두 잘못 적음",
+    "yaml": "repo: ../target\nbase_sha: abc123\nexpect: stop\nsplit: tset\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml: expect는 published나 halted입니다"
+  },
+  {
+    "name": "halted의 holdout",
+    "yaml": "repo: ../target\nbase_sha: abc123\nexpect: halted\nholdout: [x]\n",
+    "notice": "",
+    "error": "사례의 case.yaml: expect가 halted면 holdout을 비워 둡니다"
+  },
+  {
+    "name": "repo 없음",
+    "yaml": "base_sha: a\n",
+    "notice": "",
+    "error": "사례의 case.yaml: repo와 base_sha가 있어야 합니다"
+  },
+  {
+    "name": "base_sha 없음",
+    "yaml": "repo: r\n",
+    "notice": "",
+    "error": "사례의 case.yaml: repo와 base_sha가 있어야 합니다"
+  },
+  {
+    "name": "test의 base_sha 없음",
+    "yaml": "repo: r\nsplit: test\nmemo: x\n",
+    "notice": "알림: test 사례의 case.yaml에 모르는 키가 있습니다: memo\n",
+    "error": "test 사례의 case.yaml: repo와 base_sha가 있어야 합니다"
+  },
+  {
+    "name": "source에 holdout이 없음",
+    "yaml": "repo: ../target\nbase_sha: abc123\nsource: https://example.com/pull/1\nholdout: []\n",
+    "notice": "",
+    "error": "사례의 case.yaml: source가 있는 published 사례는 holdout이 있어야 합니다"
+  },
+  {
+    "name": "source가 있는 halted",
+    "yaml": "repo: ../target\nbase_sha: abc123\nsource: https://example.com/pull/1\nexpect: halted\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "halted",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": "https://example.com/pull/1"
+    }
+  },
+  {
+    "name": "빈 파일",
+    "yaml": "",
+    "notice": "",
+    "error": "사례의 case.yaml: repo와 base_sha가 있어야 합니다"
+  },
+  {
+    "name": "주석뿐",
+    "yaml": "# 아직\n",
+    "notice": "",
+    "error": "사례의 case.yaml: repo와 base_sha가 있어야 합니다"
+  },
+  {
+    "name": "holdout이 글",
+    "yaml": "split: test\nholdout: \"go test SECRETCMD\"\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 2)"
+  },
+  {
+    "name": "split이 목록",
+    "yaml": "split: [test]\nholdout: \"go test SECRETCMD\"\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 1, 2)"
+  },
+  {
+    "name": "겹친 키",
+    "yaml": "split: test\ngo test SECRETCMD: 1\ngo test SECRETCMD: 2\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 3)"
+  },
+  {
+    "name": "키가 목록",
+    "yaml": "split: test\n? [go test SECRETCMD]\n: 1\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 2)"
+  },
+  {
+    "name": "문법 오류",
+    "yaml": "split: test\nholdout: go test: SECRETCMD\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 2)"
+  },
+  {
+    "name": "없는 앵커",
+    "yaml": "split: test\nholdout: *SECRETCMD\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다"
+  },
+  {
+    "name": "모르는 키 안의 겹친 키",
+    "yaml": "split: test\nmemo:\n  go test SECRETCMD: 1\n  go test SECRETCMD: 2\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 4)"
+  },
+  {
+    "name": "모르는 키의 값에 든 줄 번호 모양",
+    "yaml": "split: test\nmemo: !!int \"line 7: x\"\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다"
+  },
+  {
+    "name": "draft가 논리값이 아님",
+    "yaml": "repo: ../target\nbase_sha: abc123\ndraft: 아니오\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 3)"
+  },
+  {
+    "name": "draft가 yes",
+    "yaml": "repo: ../target\nbase_sha: abc123\ndraft: yes\n",
+    "notice": "",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": true,
+      "source": ""
+    }
+  },
+  {
+    "name": "모르는 키의 수 열쇠",
+    "yaml": "repo: ../target\nbase_sha: abc123\nmemo: {1: x, true: y}\n",
+    "notice": "알림: 사례의 case.yaml에 모르는 키가 있습니다: memo\n",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    }
+  },
+  {
+    "name": "모르는 키의 목록 열쇠",
+    "yaml": "repo: ../target\nbase_sha: abc123\nmemo: {[a]: x}\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다"
+  },
+  {
+    "name": "꼬리표와 맞지 않는 값",
+    "yaml": "repo: ../target\nbase_sha: abc123\nmemo: !!float x\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다"
+  },
+  {
+    "name": "꼬리표와 맞는 값",
+    "yaml": "repo: ../target\nbase_sha: abc123\nmemo: [!!float 3, !!str 4, !!int 5, !!null ~, !!bool true]\n",
+    "notice": "알림: 사례의 case.yaml에 모르는 키가 있습니다: memo\n",
+    "error": "",
+    "case": {
+      "repo": "../target",
+      "base_sha": "abc123",
+      "expect": "published",
+      "split": "dev",
+      "holdout": [],
+      "draft": false,
+      "source": ""
+    }
+  },
+  {
+    "name": "맵이 아닌 글",
+    "yaml": "- a\n- b\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다 (줄 1)"
+  },
+  {
+    "name": "병합할 수 없는 값",
+    "yaml": "repo: ../target\nbase_sha: abc123\nmemo: {<<: x}\n",
+    "notice": "",
+    "error": "사례 하나의 case.yaml을 해석하지 못했습니다"
+  }
+]

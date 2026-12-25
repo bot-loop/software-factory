@@ -1,0 +1,5 @@
+repo: '@DIR@/target'
+base_sha: '@SHA:main@'
+split: test
+holdout:
+  - sh sample/new.sh

@@ -7,5 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+# 두 구현의 저널을 읽기 전용으로 연다. SQLite를 직접 부르지 않는다
+journal = { path = "../journal" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# 테스트가 열마다 값을 바꾼 저널을 만든다
+rusqlite = { version = "0.44", features = ["bundled"] }
+
 [lints]
 workspace = true
