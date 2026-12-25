@@ -552,10 +552,12 @@ version = "0.1.0"
 dependencies = [
  "gocompat",
  "jiff 0.2.46",
+ "journal",
  "redact",
  "reflink-copy",
  "regex",
  "reqwest",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",

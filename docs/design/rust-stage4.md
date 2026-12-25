@@ -332,6 +332,21 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
 - 종료 코드는 `SPEC.md` 2-4와 같음: 0, 1, `replay compare`의 3, `-exit-code`의 10~17. 2는 쓰지 않음
 - 실행 파일은 `target/release/factory`이고, Go 바이너리와 한 컴퓨터에 둘 때는 `factory-rs`라는 이름으로 설치함. 이름을 `factory`로 바꾸는 때는 6단계임
 
+단위 9를 구현하며 더하거나 바꾼 것은 아래임.
+
+- `build.rs`는 `crates/factory/build.rs` 하나임. 작업 공간의 뿌리에는 패키지가 없어 빌드 스크립트를 둘 자리가 없음. git이 없는 곳에서 빌드하면 `rs-unknown`임
+- `Sink`에 `Reported`(`state.json`의 사유), `Printed`(표준 출력의 결과), `Commit`을 더함. 바깥으로 글이 나가는 자리인데 표에 없었음
+- `pipeline::Recorder`만 `CoreJournal`을 앎. 글은 `Masked`로 받아 여기서 풀어 적음. 진행 로그는 `pipeline::Log`가 줄마다 가린 뒤 내보내고, 실행기와 에이전트도 같은 것을 받음
+- 실행의 제목, 커밋 메시지, 검토 요청의 제목과 본문 전체를 가림. Go는 가리지 않음. 역할이 `Masked`만 받으므로 가리지 않는 길이 없음
+- 저널은 설정 검사와 `lock` 뒤에 엶. Go의 차례로 열면 넘기지 않은 저널인지 보기 전에 빈 저널을 만들 수 있음
+- `journal adopt`와 `release`는 `-C`를 받지 않음. 프로젝트를 하나씩 확인하며 넘기게 함
+- 명령과 인자를 프로젝트를 열기 전에 봄. 틀린 명령으로 상태 폴더가 생기지 않음
+- `-exit-code`는 `SPEC.md` 2-4를 따름. 기준 커밋의 Go는 `errors.Join`으로 묶인 결과를 알아보지 못해 1로 끝남
+- 시간 상한과 신호는 `Cancel::reason`으로 가름. Go는 오류의 종류로 가르므로 상한 직전에 난 다른 오류의 결과는 때에 따라 갈릴 수 있음
+- 상태 폴더의 경로는 Go `filepath.Abs`처럼 `PWD`를 씀. 컨테이너의 임자 표가 이 경로의 해시라서, Go가 남긴 컨테이너를 넘겨받은 뒤에도 찾아 치움
+- `io::state`에 `PromptDir`, `io::host`에 설정 읽기와 프로젝트 찾기, `gocompat::yaml`에 실수 읽기를 더함. `cli`와 `pipeline`은 파일을 직접 열지 않음
+- 이 단위의 명령에 없는 것(`poll`, `list` 등)은 모르는 명령으로 거절함
+
 ## 저널
 
 ### 데몬을 거치지 않는 이유

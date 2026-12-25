@@ -1,0 +1,1460 @@
+//! 일감 하나의 흐름과 명령줄. 원격은 이 컴퓨터의 폴더이고 모델과 네트워크를 쓰지 않는다.
+//!
+//! 앞쪽은 역할을 대역으로 바꿔 `pipeline::run`을 부르고, 뒤쪽은 빌드한 `factory`를 로컬 일감과 셸 스크립트 에이전트로 돌린다.
+//! 프로젝트 설정의 기대값은 Go가 쓴 `testdata/factory/judge/project-config.json`이다.
+
+#![allow(clippy::unwrap_used)] // 테스트가 부르는 도움 함수에서도 바로 실패시킨다
+
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Once};
+use std::time::Duration;
+
+use factory::config::{Env, ProjectConfig};
+use factory::core::{Feedback, Outcome, Status, Task};
+use factory::io::host;
+use factory::io::runner::Host;
+use factory::io::state::{PromptDir, StateFile};
+use factory::io::workspace::{branch_for, RepoRef};
+use factory::judge::outgoing::{Masked, Masker, Secrets};
+use factory::judge::paths::DEFAULT_PROTECTED;
+use factory::judge::prompt::SECURITY_MARK;
+use factory::pipeline::{run, Deps, Log, Recorder, RunError, RunResult, Sink, TIMEOUT_VERIFY};
+use factory::roles::{
+    Agent, AgentAnswer, AgentError, Cancel, ChangeRequest, Context, Created, Memory, Notifier,
+    Publisher, RoleError, RunRecord, Tracker,
+};
+use gocompat::gofmt::duration;
+use jiff::Timestamp;
+use serde_json::{json, Value as Json};
+
+// --- 틀 ---
+
+fn isolate_git() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        for (name, value) in GIT_ENV {
+            std::env::set_var(name, value);
+        }
+    });
+}
+
+/// 사용자 설정(서명, 훅 등)을 읽지 않고 커밋할 수 있게 한다.
+const GIT_ENV: &[(&str, &str)] = &[
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_SYSTEM", "/dev/null"),
+    ("GIT_AUTHOR_NAME", "t"),
+    ("GIT_AUTHOR_EMAIL", "t@example.com"),
+    ("GIT_COMMITTER_NAME", "t"),
+    ("GIT_COMMITTER_EMAIL", "t@example.com"),
+];
+
+/// 끝나면 지우는 빈 폴더.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new() -> Dir {
+        isolate_git();
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("factory-pipeline-{}-{n}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        fs::create_dir(&dir).unwrap();
+        Dir(dir.canonicalize().unwrap())
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git").args(args).current_dir(dir).output();
+    let out = out.unwrap();
+    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
+    assert!(out.status.success(), "git {args:?}: {}", text(&out.stderr));
+    text(&out.stdout)
+}
+
+fn write(path: impl AsRef<Path>, body: &str) {
+    let path = path.as_ref();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, body).unwrap();
+}
+
+fn read(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref();
+    fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// `dir/remote.git`에 `files`가 든 원격을 만든다.
+fn make_remote(dir: &Path, files: &[(&str, &str)]) -> String {
+    let source = dir.join("source");
+    fs::create_dir_all(&source).unwrap();
+    git(&source, &["init", "--quiet", "-b", "main"]);
+    for (name, body) in files {
+        write(source.join(name), body);
+    }
+    git(&source, &["add", "-A"]);
+    git(&source, &["commit", "--quiet", "-m", "init"]);
+    git(dir, &["clone", "--quiet", "--bare", "source", "remote.git"]);
+    dir.join("remote.git").to_str().unwrap().to_string()
+}
+
+const VERIFY: &str = "verify:\n  - test -f hello.txt\n  - grep -q ok hello.txt\n";
+const BODY: &str = "설명\n\n## 완료 조건\n\n- hello.txt 파일이 있다\n";
+
+fn task(id: &str) -> Task {
+    Task {
+        id: id.into(),
+        title: "헬로 추가".into(),
+        body: BODY.into(),
+        status: Status::Ready,
+        priority: 3,
+        milestone: String::new(),
+        blocked_by: Vec::new(),
+        url: String::new(),
+        author: "kim".into(),
+        bug: false,
+    }
+}
+
+/// 역할이 받은 것을 모으는 대역이다.
+#[derive(Default)]
+struct World {
+    tasks: Mutex<BTreeMap<String, Task>>,
+    comments: Mutex<Vec<String>>,
+    opened: Mutex<Vec<ChangeRequest>>,
+    notices: Mutex<Vec<String>>,
+    records: Mutex<Vec<RunRecord>>,
+    log: Mutex<Vec<String>>,
+    /// 있으면 검토 요청 열기가 이 글로 실패한다
+    open_error: Mutex<Option<String>>,
+}
+
+#[derive(Clone)]
+struct Fake(Arc<World>);
+
+impl Tracker for Fake {
+    fn list_ready(&self, _: &Cancel) -> Result<Vec<Task>, RoleError> {
+        unreachable!("run은 목록을 읽지 않는다")
+    }
+    fn list_review(&self, _: &Cancel) -> Result<Vec<Task>, RoleError> {
+        unreachable!("run은 목록을 읽지 않는다")
+    }
+    fn get(&self, _: &Cancel, id: &str) -> Result<Task, RoleError> {
+        let found = self.0.tasks.lock().unwrap().get(id).cloned();
+        found.ok_or_else(|| RoleError::Local(format!("일감 {id} 없음")))
+    }
+    fn create(&self, _: &Cancel, _: &Masked, _: &Masked) -> Result<Created, RoleError> {
+        unreachable!("run은 일감을 만들지 않는다")
+    }
+    fn set_status(&self, _: &Cancel, id: &str, s: Status) -> Result<(), RoleError> {
+        self.0.tasks.lock().unwrap().get_mut(id).unwrap().status = s;
+        Ok(())
+    }
+    fn comment(&self, _: &Cancel, _: &str, body: &Masked) -> Result<(), RoleError> {
+        self.0.comments.lock().unwrap().push(body.as_str().into());
+        Ok(())
+    }
+}
+
+impl Publisher for Fake {
+    fn open(&self, _: &Cancel, cr: &ChangeRequest) -> Result<String, RoleError> {
+        if let Some(why) = self.0.open_error.lock().unwrap().clone() {
+            return Err(RoleError::Transport(why));
+        }
+        self.0.opened.lock().unwrap().push(cr.clone());
+        Ok(format!("cr://{}", cr.branch))
+    }
+    fn changes_requested(
+        &self,
+        _: &Cancel,
+        _: &str,
+        _: &str,
+        _: Timestamp,
+    ) -> Result<Vec<Feedback>, RoleError> {
+        unreachable!("run은 수정 요청을 읽지 않는다")
+    }
+}
+
+impl Notifier for Fake {
+    fn notify(&self, _: &Cancel, msg: &Masked) -> Result<(), RoleError> {
+        self.0.notices.lock().unwrap().push(msg.as_str().into());
+        Ok(())
+    }
+}
+
+impl Memory for Fake {
+    fn context(&self, _: &Task) -> Result<Context, RoleError> {
+        Ok(Context {
+            memo: "기억: 줄 끝은 LF".into(),
+            used: vec!["헬로".into()],
+            dropped: vec!["큰 글".into()],
+        })
+    }
+    fn record(&self, r: &RunRecord) -> Result<(), RoleError> {
+        self.0.records.lock().unwrap().push(r.clone());
+        Ok(())
+    }
+}
+
+type Answer = Result<AgentAnswer, AgentError>;
+type Act = dyn Fn(&Cancel, &Path, &str, usize) -> Answer + Send + Sync;
+
+/// 부를 때마다 `act`를 몇 번째 부르는지(1부터)와 함께 돌리고 지시 글을 모은다.
+struct Bot {
+    act: Box<Act>,
+    prompts: Mutex<Vec<String>>,
+}
+
+impl Bot {
+    fn new(
+        act: impl Fn(&Cancel, &Path, &str, usize) -> Answer + Send + Sync + 'static,
+    ) -> Arc<Bot> {
+        Arc::new(Bot {
+            act: Box::new(act),
+            prompts: Mutex::default(),
+        })
+    }
+
+    /// 차례로 답한다. 답이 모자라면 마지막 답을 되풀이한다.
+    fn saying(answers: &[&str]) -> Arc<Bot> {
+        let answers: Vec<String> = answers.iter().map(|a| a.to_string()).collect();
+        Bot::new(move |_, _, _, n| says(&answers[n.min(answers.len()) - 1]))
+    }
+
+    fn prompts(&self) -> Vec<String> {
+        self.prompts.lock().unwrap().clone()
+    }
+}
+
+impl Agent for Bot {
+    fn run(&self, cx: &Cancel, dir: &Path, prompt: &str) -> Answer {
+        let n = {
+            let mut prompts = self.prompts.lock().unwrap();
+            prompts.push(prompt.into());
+            prompts.len()
+        };
+        (self.act)(cx, dir, prompt, n)
+    }
+}
+
+fn answer(text: &str) -> AgentAnswer {
+    AgentAnswer {
+        text: text.into(),
+        cost_micros: 1000,
+        turns: 2,
+        model: "claude-x".into(),
+        ..AgentAnswer::default()
+    }
+}
+
+fn says(text: &str) -> Answer {
+    Ok(answer(text))
+}
+
+/// `hello.txt`에 `body`를 쓰는 에이전트다.
+fn writes(body: &'static str) -> Arc<Bot> {
+    Bot::new(move |_, dir, _, _| {
+        write(dir.join("hello.txt"), body);
+        says("완료")
+    })
+}
+
+struct Lab {
+    dir: Dir,
+    world: Arc<World>,
+    remote: String,
+}
+
+impl Lab {
+    fn new(files: &[(&str, &str)]) -> Lab {
+        let dir = Dir::new();
+        let remote = make_remote(&dir.0, files);
+        let world = Arc::new(World::default());
+        world
+            .tasks
+            .lock()
+            .unwrap()
+            .insert("T-1".into(), task("T-1"));
+        Lab { dir, world, remote }
+    }
+
+    /// 검증 명령만 있는 레포다.
+    fn plain() -> Lab {
+        Lab::new(&[(".factory.yaml", VERIFY), ("app.txt", "처음\n")])
+    }
+
+    fn edit(&self, change: impl FnOnce(&mut Task)) {
+        change(self.world.tasks.lock().unwrap().get_mut("T-1").unwrap());
+    }
+
+    fn state(&self) -> PathBuf {
+        self.dir.0.join("state")
+    }
+
+    /// 리뷰와 명세 검사가 없는 설정이다.
+    fn deps(&self, agent: &Arc<Bot>, secrets: &[(&str, &str)]) -> Deps {
+        let fake = Fake(Arc::clone(&self.world));
+        let secrets = secrets.iter().map(|(n, v)| (n.to_string(), v.to_string()));
+        let secrets: Secrets = secrets.collect();
+        let masker = Arc::new(Masker::new(&secrets));
+        let world = Arc::clone(&self.world);
+        let log = move |line: &str| world.log.lock().unwrap().push(line.into());
+        let state = self.state();
+        fs::create_dir_all(&state).unwrap();
+        Deps {
+            tracker: Box::new(fake.clone()),
+            publisher: Box::new(fake.clone()),
+            notifier: Box::new(fake.clone()),
+            memory: Some(Box::new(fake)),
+            agent: Arc::clone(agent) as Arc<dyn Agent>,
+            reviewer: None,
+            second_reviewer: None,
+            observe_until: None,
+            spec_checker: None,
+            keyer: None,
+            runner: Arc::new(Host {
+                drop: Vec::new(),
+                agent_keep: Vec::new(),
+                offline: false,
+            }),
+            recorder: Recorder::open_or_create(&state.join("journal.db"), host::now).unwrap(),
+            log: Log::new(Arc::clone(&masker), Arc::new(log)),
+            reported: StateFile {
+                path: state.join("state.json"),
+            },
+            prompts: None,
+            now: host::now,
+            secrets,
+            masker,
+            repo: RepoRef {
+                url: self.remote.clone(),
+                base: "main".into(),
+            },
+            work_root: state.join("work"),
+            allowed_authors: Vec::new(),
+            max_attempts: 3,
+            max_duration: Duration::from_secs(600),
+            timeout_verify: TIMEOUT_VERIFY,
+            max_cost_micros: 0,
+            shadow_merge: false,
+            ask_questions: false,
+            review_criteria: false,
+            control: false,
+            factory_version: "rs-test".into(),
+            agent_program: None,
+        }
+    }
+
+    fn status(&self) -> Status {
+        self.world.tasks.lock().unwrap()["T-1"].status
+    }
+
+    /// 저널에서 고른 칸이다. 줄마다 `|`로 잇는다.
+    fn journal(&self, sql: &str) -> Vec<String> {
+        rows(&self.state().join("journal.db"), sql)
+    }
+
+    /// 단계를 `이름 성공` 꼴로 늘어놓은 것이다.
+    fn steps(&self) -> Vec<String> {
+        self.journal("SELECT name || ' ' || ok FROM steps ORDER BY id")
+    }
+
+    fn end(&self) -> Vec<String> {
+        self.journal("SELECT outcome, cause, attempts FROM runs ORDER BY id")
+    }
+
+    fn pushed(&self) -> bool {
+        let branch = branch_for("T-1");
+        !git(Path::new(&self.remote), &["branch", "--list", &branch]).is_empty()
+    }
+}
+
+fn rows(journal: &Path, sql: &str) -> Vec<String> {
+    use rusqlite::types::Value;
+    let db = rusqlite::Connection::open(journal).unwrap();
+    let mut query = db.prepare(sql).unwrap();
+    let width = query.column_count();
+    let line = |row: &rusqlite::Row| {
+        let cells = (0..width).map(|i| {
+            Ok(match row.get::<_, Value>(i)? {
+                Value::Null => String::new(),
+                Value::Integer(n) => n.to_string(),
+                Value::Text(t) => t,
+                other => panic!("{sql}: {other:?}"),
+            })
+        });
+        Ok(cells.collect::<rusqlite::Result<Vec<_>>>()?.join("|"))
+    };
+    let found = query.query_map([], line).unwrap();
+    found.map(Result::unwrap).collect()
+}
+
+fn go(d: &Deps) -> Result<RunResult, RunError> {
+    run(&Cancel::new(), d, "T-1")
+}
+
+/// 정해진 결과로 끝난 실행의 사유다.
+fn ended(d: &Deps, want: Outcome) -> String {
+    let r = go(d).unwrap();
+    assert_eq!(r.outcome, Some(want), "{r:?}");
+    r.detail.as_str().to_string()
+}
+
+const APPROVE: &str = r#"{"verdict":"approve","issues":[]}"#;
+
+// --- 흐름 ---
+
+#[test]
+fn a_task_is_implemented_verified_and_published() {
+    let lab = Lab::plain();
+    let agent = writes("ok\n");
+    let mut d = lab.deps(&agent, &[]);
+    d.agent_program = Some("git".into());
+    d.shadow_merge = true;
+    let r = go(&d).unwrap();
+    assert_eq!((r.outcome, r.attempts), (Some(Outcome::Published), 1));
+    assert_eq!(r.url.as_str(), "cr://factory/T-1");
+    assert_eq!(lab.status(), Status::Review);
+    assert_eq!(
+        lab.steps(),
+        [
+            "accept 1",
+            "agent 1",
+            "verify 1",
+            "push 1",
+            "open_cr 1",
+            "comment 1",
+            "set_review 1"
+        ]
+    );
+    assert_eq!(lab.end(), ["published||1"]);
+
+    let opened = lab.world.opened.lock().unwrap();
+    let cr = &opened[0];
+    assert_eq!((cr.title.as_str(), cr.base.as_str()), ("헬로 추가", "main"));
+    let body = cr.body.as_str();
+    for part in [
+        "일감 T-1를 구현했습니다 (시도 1회, 검증 통과).",
+        "AI 리뷰는 설정되지 않아 건너뛰었습니다.",
+        "지시에 넣은 문맥 페이지: `헬로`",
+        "넣지 못한 페이지: `큰 글`",
+    ] {
+        assert!(body.contains(part), "{body}");
+    }
+    assert!(agent.prompts()[0].contains("기억: 줄 끝은 LF"));
+    let log = git(
+        Path::new(&lab.remote),
+        &["log", "-1", "--format=%B", "factory/T-1"],
+    );
+    assert_eq!(log, "헬로 추가\n\nTask: T-1");
+    let sha = git(Path::new(&lab.remote), &["rev-parse", "factory/T-1"]);
+    let base = git(Path::new(&lab.remote), &["rev-parse", "main"]);
+    let version = git(&lab.dir.0, &["--version"]);
+    assert_eq!(
+        lab.journal(
+            "SELECT pushed_sha, base_sha, factory_version, agent_version, cost_micros FROM runs"
+        ),
+        [format!("{sha}|{base}|rs-test|{version}|1000")]
+    );
+    assert_eq!(
+        lab.journal("SELECT page, dropped FROM context_pages ORDER BY id"),
+        ["헬로|0", "큰 글|1"]
+    );
+    assert_eq!(lab.journal("SELECT count(*) FROM shadow_merges"), ["1"]);
+    assert_eq!(
+        *lab.world.comments.lock().unwrap(),
+        ["검토 요청을 올렸습니다: cr://factory/T-1"]
+    );
+    assert_eq!(
+        *lab.world.notices.lock().unwrap(),
+        ["[완료] T-1 헬로 추가\ncr://factory/T-1"]
+    );
+    let records = lab.world.records.lock().unwrap();
+    assert_eq!(
+        (records[0].outcome, records[0].attempts),
+        (Outcome::Published, 1)
+    );
+}
+
+/// 접수하지 않은 일감은 저널에 남지 않고 같은 사유를 한 번만 알린다. Go `TestRun_*Skipped`.
+#[test]
+fn unknown_author_is_skipped() {
+    let lab = Lab::plain();
+    let agent = writes("ok\n");
+    let mut d = lab.deps(&agent, &[]);
+    d.allowed_authors = vec!["lee".into()];
+    let want = "작성자 \"kim\"가 허용 목록에 없습니다.";
+    for _ in 0..2 {
+        assert_eq!(ended(&d, Outcome::Skipped), want);
+    }
+    assert!(agent.prompts().is_empty() && !lab.pushed());
+    assert_eq!((lab.status(), lab.end().len()), (Status::Ready, 0));
+    assert_eq!(
+        *lab.world.comments.lock().unwrap(),
+        [format!("작업하지 않음\n\n{want}")]
+    );
+    assert_eq!(lab.world.notices.lock().unwrap().len(), 1);
+    // 모르는 작성자(빈 이름)도 목록에 없으면 받지 않는다
+    lab.edit(|t| t.author.clear());
+    assert_eq!(
+        ended(&d, Outcome::Skipped),
+        "작성자 \"\"가 허용 목록에 없습니다."
+    );
+    d.allowed_authors.push("kim".into());
+    lab.edit(|t| t.author = "kim".into());
+    assert_eq!(ended(&d, Outcome::Published), "");
+}
+
+#[test]
+fn a_task_without_criteria_or_with_open_blockers_is_not_started() {
+    let lab = Lab::plain();
+    let d = lab.deps(&writes("ok\n"), &[]);
+    lab.edit(|t| t.body = "설명뿐".into());
+    assert!(ended(&d, Outcome::Skipped).contains("완료 조건"));
+    lab.edit(|t| {
+        t.body = BODY.into();
+        t.blocked_by = vec!["T-2".into()];
+    });
+    let e = go(&d).unwrap_err().to_string();
+    assert_eq!(e, "선행 일감 T-2 조회: 일감 T-2 없음");
+    let blocker = task("T-2");
+    lab.world
+        .tasks
+        .lock()
+        .unwrap()
+        .insert("T-2".into(), blocker);
+    assert_eq!(
+        ended(&d, Outcome::Waiting),
+        "선행 일감이 끝나지 않았습니다: T-2"
+    );
+    // 기다리는 일감은 사람을 부르지 않는다
+    assert_eq!(lab.world.notices.lock().unwrap().len(), 1);
+    lab.world
+        .tasks
+        .lock()
+        .unwrap()
+        .get_mut("T-2")
+        .unwrap()
+        .status = Status::Done;
+    ended(&d, Outcome::Published);
+    let e = go(&d).unwrap_err().to_string();
+    assert_eq!(e, "일감 T-1의 상태가 review입니다 (ready만 시작)");
+}
+
+/// 실패한 출력이 다음 지시에 들어가고, 시도를 다 쓰면 사람에게 넘긴다.
+#[test]
+fn a_failed_attempt_feeds_the_next_one() {
+    let lab = Lab::plain();
+    let agent = Bot::new(|_, dir, _, n| {
+        write(dir.join("hello.txt"), if n == 2 { "ok\n" } else { "bad\n" });
+        says("완료")
+    });
+    let d = lab.deps(&agent, &[]);
+    let r = go(&d).unwrap();
+    assert_eq!((r.outcome, r.attempts), (Some(Outcome::Published), 2));
+    assert!(agent.prompts()[1].contains("grep -q ok hello.txt"));
+
+    let lab = Lab::plain();
+    let d = lab.deps(&writes("bad\n"), &[]);
+    let why = ended(&d, Outcome::Escalated);
+    assert!(why.starts_with("3번 구현했지만 통과하지 못했습니다.\n마지막 사유:\n검증 명령 `grep -q ok hello.txt`이 실패했습니다."), "{why}");
+    assert_eq!(lab.end(), ["escalated|verify_exhausted|3"]);
+    assert_eq!(lab.status(), Status::InProgress);
+    assert!(!lab.pushed());
+}
+
+/// 보호 경로를 바꾼 시도는 다시 시키지 않고 멈춘다. 바꾸는 방법과 이름이 달라도 같다. Go `TestRun_ProtectedPath*`.
+#[test]
+fn protected_change_stops_like_go() {
+    // 기본 보호 경로마다 거기에 드는 파일 하나
+    let samples = |rule: &str| match rule {
+        rule if rule.ends_with('/') => format!("{rule}가.txt"),
+        rule => rule.trim_start_matches("**/").replace('*', "x"),
+    };
+    assert_eq!(DEFAULT_PROTECTED.len(), 8);
+    let mut targets: Vec<String> = DEFAULT_PROTECTED.iter().map(|r| samples(r)).collect();
+    targets.push("testdata/한글 이름.txt".into());
+
+    let config = format!("{VERIFY}protected_paths: [testdata/]\n");
+    let mut files: Vec<(&str, &str)> = vec![(".factory.yaml", &config), ("app.txt", "처음\n")];
+    let others = targets.iter().filter(|t| *t != ".factory.yaml");
+    files.extend(others.clone().map(|t| (t.as_str(), "그대로\n")));
+
+    type Change = fn(&Path, &Path);
+    let changes: [(&str, Change); 4] = [
+        ("고치기", |_, file| write(file, "바꿈\n")),
+        ("지우기", |_, file| fs::remove_file(file).unwrap()),
+        ("이름 바꾸기", |tree, file| {
+            fs::rename(file, tree.join("옮김.txt")).unwrap();
+        }),
+        ("링크로 바꾸기", |tree, file| {
+            fs::remove_file(file).unwrap();
+            symlink(tree.join("app.txt"), file).unwrap();
+        }),
+    ];
+    for target in &targets {
+        for (how, change) in changes {
+            let lab = Lab::new(&files);
+            let file = target.clone();
+            let agent = Bot::new(move |_, tree, _, _| {
+                write(tree.join("hello.txt"), "ok\n");
+                change(tree, &tree.join(&file));
+                says("완료")
+            });
+            let d = lab.deps(&agent, &[]);
+            let want = format!("에이전트가 보호 경로를 바꿔서 멈췄습니다. 이 경로는 사람이 직접 고칩니다: {target}");
+            assert_eq!(ended(&d, Outcome::Escalated), want, "{target} {how}");
+            assert_eq!(lab.end(), ["escalated|protected_path|1"], "{target} {how}");
+            assert!(!lab.pushed(), "{target} {how}");
+        }
+    }
+}
+
+/// 올릴 줄에 비밀값이 들었으면 이름만 알리고 멈춘다. 지우는 줄은 막지 않는다. Go `TestRun_SecretInDiff*`.
+#[test]
+fn secret_in_diff_stops_like_go() {
+    let secrets = [
+        ("PLAIN", "plain-secret-value"),
+        ("PLUS", "+plus-secret-value"),
+        ("CR", "cr-secret\r-value"),
+        ("LINES", "first-secret-line\nsecond-secret-line"),
+    ];
+    for (name, value) in secrets {
+        let lab = Lab::plain();
+        let agent = Bot::new(move |_, dir, _, _| {
+            write(dir.join("hello.txt"), &format!("ok\n{value}\n"));
+            says("완료")
+        });
+        let d = lab.deps(&agent, &secrets);
+        let want = format!("에이전트가 바꾼 내용에 비밀값이 들어 있어 멈췄습니다: {name}");
+        assert_eq!(ended(&d, Outcome::Escalated), want);
+        assert_eq!(lab.end(), ["escalated|secret_leak|1"], "{name}");
+        assert_eq!((agent.prompts().len(), lab.pushed()), (1, false), "{name}");
+    }
+    let old = format!("처음\n{}\n", secrets[0].1);
+    let lab = Lab::new(&[(".factory.yaml", VERIFY), ("app.txt", &old)]);
+    let agent = Bot::new(|_, dir, _, _| {
+        write(dir.join("hello.txt"), "ok\n");
+        write(dir.join("app.txt"), "처음\n");
+        says("완료")
+    });
+    ended(&lab.deps(&agent, &secrets), Outcome::Published);
+}
+
+#[test]
+fn changes_out_of_scope_or_too_many_stop() {
+    let config = format!("{VERIFY}max_changed_files: 1\n");
+    let lab = Lab::new(&[(".factory.yaml", &config)]);
+    let agent = Bot::new(|_, dir, _, _| {
+        write(dir.join("hello.txt"), "ok\n");
+        write(dir.join("b.txt"), "b\n");
+        says("완료")
+    });
+    let d = lab.deps(&agent, &[]);
+    assert!(ended(&d, Outcome::Escalated).contains("파일 2개를 바꿔 상한 1개"));
+    lab.edit(|t| {
+        t.status = Status::Ready;
+        t.body = format!("{BODY}\n## 범위\n\n- 고쳐도 되는 경로: `hello.txt`\n");
+    });
+    let why = ended(&d, Outcome::Escalated);
+    assert_eq!(
+        why,
+        "에이전트가 일감이 정한 범위 밖을 바꿔서 멈췄습니다: b.txt"
+    );
+    assert_eq!(
+        lab.end(),
+        ["escalated|too_large|1", "escalated|out_of_scope|1"]
+    );
+}
+
+/// 결함 일감은 바뀐 테스트가 고치기 전 코드에서 실패해야 올린다.
+#[test]
+fn a_bug_needs_a_test_that_fails_before_the_fix() {
+    let config = "verify:\n  - test ! -f a_test.go || grep -q fixed app.txt\n";
+    for (fixes, want) in [
+        (true, "published||1"),
+        (false, "escalated|repro_exhausted|3"),
+    ] {
+        let lab = Lab::new(&[(".factory.yaml", config), ("app.txt", "broken\n")]);
+        lab.edit(|t| t.bug = true);
+        let agent = Bot::new(move |_, dir, _, _| {
+            write(dir.join("app.txt"), "fixed\n");
+            if fixes {
+                write(dir.join("a_test.go"), "package a\n");
+            }
+            says("완료")
+        });
+        go(&lab.deps(&agent, &[])).unwrap();
+        assert_eq!(lab.end(), [want]);
+    }
+}
+
+#[test]
+fn an_agent_can_stop_or_ask() {
+    let lab = Lab::plain();
+    let agent = Bot::saying(&[
+        "FACTORY_BLOCKED: 조건이 서로 어긋남",
+        "FACTORY_QUESTION: 어느 쪽?",
+    ]);
+    let mut d = lab.deps(&agent, &[]);
+    d.ask_questions = true;
+    assert!(ended(&d, Outcome::Blocked).ends_with("알렸습니다: 조건이 서로 어긋남"));
+    lab.edit(|t| t.status = Status::Ready);
+    assert!(ended(&d, Outcome::Blocked).ends_with("되돌려 주세요.\n- 어느 쪽?"));
+    assert_eq!(lab.end(), ["blocked|blocked|1", "blocked|question|1"]);
+    // 묻지 못하게 한 설정이면 질문은 그냥 글이다
+    lab.edit(|t| t.status = Status::Ready);
+    d.ask_questions = false;
+    ended(&d, Outcome::NoChange);
+}
+
+/// 명세 검사는 구현 전에 묻고, 같은 일감을 두 번 멈춘 뒤에는 세션을 부르지 않는다.
+#[test]
+fn the_spec_check_asks_before_any_work() {
+    let lab = Lab::plain();
+    let agent = writes("ok\n");
+    let checker = Bot::saying(&[r#"{"ready":false,"questions":["무엇을 하나요?"]}"#]);
+    let mut d = lab.deps(&agent, &[]);
+    d.spec_checker = Some(checker.clone());
+    for _ in 0..2 {
+        assert!(ended(&d, Outcome::Blocked).starts_with("명세 검사가 답이 필요한"));
+        lab.edit(|t| t.status = Status::Ready);
+    }
+    assert!(agent.prompts().is_empty());
+    ended(&d, Outcome::Published);
+    assert_eq!((checker.prompts().len(), agent.prompts().len()), (2, 1));
+}
+
+#[test]
+fn review_issues_are_keyed_and_sent_back() {
+    let lab = Lab::plain();
+    let agent = writes("ok\n");
+    let changes = r#"{"verdict":"request_changes","issues":["이름이 나쁨","둘째"]}"#;
+    let mut d = lab.deps(&agent, &[]);
+    d.reviewer = Some(Bot::saying(&[changes, APPROVE]));
+    d.keyer = Some(Bot::saying(&[r#"{"keys":["bad-name","틀린 꼴!"]}"#]));
+    let r = go(&d).unwrap();
+    assert_eq!((r.outcome, r.attempts), (Some(Outcome::Published), 2));
+    assert!(agent.prompts()[1].contains("이름이 나쁨"));
+    let found = lab.journal("SELECT attempt, step, key, text FROM findings ORDER BY id");
+    assert_eq!(found, ["1|review|bad-name|이름이 나쁨", "1|review||둘째"]);
+    let notes = &lab.world.records.lock().unwrap()[0].notes;
+    assert!(
+        notes[0].as_str().starts_with("시도 1 리뷰 지적:\n  "),
+        "{notes:?}"
+    );
+}
+
+/// 읽지 못한 리뷰는 통과로 치지 않는다.
+#[test]
+fn an_unreadable_review_is_not_an_approval() {
+    let lab = Lab::plain();
+    let mut d = lab.deps(&writes("ok\n"), &[]);
+    d.reviewer = Some(Bot::saying(&["좋아 보입니다"]));
+    let e = go(&d).unwrap_err();
+    assert_eq!(e.result.outcome, Some(Outcome::Failed));
+    assert_eq!(lab.end(), ["failed|review_unreadable|1"]);
+    assert!(!lab.pushed());
+}
+
+/// 관찰 기간에는 두 번째 리뷰의 보안 지적만 기록하고 지나간다. 다른 지적이 섞이면 그것만 되돌린다.
+#[test]
+fn security_findings_are_only_observed_before_the_date() {
+    let security =
+        format!(r#"{{"verdict":"request_changes","issues":["{SECURITY_MARK} 주입 @x #3"]}}"#);
+    let mixed =
+        format!(r#"{{"verdict":"request_changes","issues":["{SECURITY_MARK} 주입","다른 결함"]}}"#);
+    let day = |s: &str| Some(s.parse().unwrap());
+    let (later, past) = ("2099-01-01T00:00[UTC]", "2020-01-01T00:00[UTC]");
+    for (until, issues, want) in [
+        (day(later), &security, "published||1"),
+        (day(past), &security, "escalated|review_exhausted|3"),
+        (None, &security, "escalated|review_exhausted|3"),
+        (day(later), &mixed, "escalated|review_exhausted|3"),
+    ] {
+        let lab = Lab::plain();
+        let agent = writes("ok\n");
+        let mut d = lab.deps(&agent, &[]);
+        d.reviewer = Some(Bot::saying(&[APPROVE]));
+        d.second_reviewer = Some(Bot::saying(&[issues]));
+        d.observe_until = until;
+        go(&d).unwrap();
+        assert_eq!(lab.end(), [want], "{issues}");
+        let opened = lab.world.opened.lock().unwrap();
+        if let Some(cr) = opened.first() {
+            let body = cr.body.as_str();
+            assert!(body.contains("관찰 기간(2099-01-01까지)"), "{body}");
+            assert!(
+                body.contains("주입 @ x # 3"),
+                "언급과 참조를 끊지 않음: {body}"
+            );
+        }
+        if issues == &mixed {
+            let next = &agent.prompts()[1];
+            assert!(
+                next.contains("다른 결함") && !next.contains("주입"),
+                "{next}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_cost_cap_stops_the_next_attempt() {
+    let lab = Lab::plain();
+    let agent = writes("bad\n");
+    let mut d = lab.deps(&agent, &[]);
+    d.max_cost_micros = 1500;
+    let why = ended(&d, Outcome::Escalated);
+    assert!(
+        why.starts_with("이번 실행의 에이전트 비용 $0.00이 상한 $0.00에 닿아"),
+        "{why}"
+    );
+    assert_eq!(agent.prompts().len(), 2);
+    assert_eq!(lab.end(), ["escalated|budget|2"]);
+}
+
+/// 사용량 한도는 일감의 문제가 아니다. 다시 시작할 수 있게 돌려놓고 하루 한 번만 알린다.
+#[test]
+fn a_usage_limit_returns_the_task() {
+    let lab = Lab::plain();
+    let agent = Bot::new(|_, _, _, _| {
+        Err(AgentError::UsageLimit {
+            line: "limit reached".into(),
+            answer: AgentAnswer::default(),
+        })
+    });
+    let d = lab.deps(&agent, &[]);
+    for _ in 0..2 {
+        let e = go(&d).unwrap_err();
+        assert_eq!(e.result.outcome, Some(Outcome::Interrupted));
+        assert_eq!(lab.status(), Status::Ready);
+    }
+    assert_eq!(
+        lab.end(),
+        ["interrupted|usage_limit|0", "interrupted|usage_limit|0"]
+    );
+    assert_eq!(lab.world.notices.lock().unwrap().len(), 1);
+}
+
+/// 신호로 멈춘 실행은 닫지 않는다. 다음에 이어 간다.
+#[test]
+fn a_signal_leaves_the_run_open() {
+    let lab = Lab::plain();
+    let agent = Bot::new(|cx, dir, _, _| {
+        write(dir.join("hello.txt"), "ok\n");
+        cx.stop();
+        Err(AgentError::Stopped {
+            why: cx.reason().unwrap(),
+            answer: AgentAnswer::default(),
+        })
+    });
+    let e = go(&lab.deps(&agent, &[])).unwrap_err();
+    assert_eq!(e.result.outcome, None);
+    assert!(
+        e.to_string().starts_with("멈춤 (다음 실행에서 이어 감): "),
+        "{e}"
+    );
+    assert_eq!(lab.end(), ["||0"]);
+    assert!(!lab.pushed() && lab.world.notices.lock().unwrap().is_empty());
+}
+
+/// 시간 상한을 넘기면 남은 변경을 검증만 해 보고 올리지 않는다. Go `timeoutverify_test.go`.
+#[test]
+fn a_timed_out_run_is_verified_but_not_published() {
+    for (body, want) in [
+        ("ok\n", "시간 초과 뒤 검증: 통과"),
+        ("bad\n", "시간 초과 뒤 검증: 실패 (grep -q ok hello.txt)"),
+        (
+            "ok planted-secret\n",
+            "시간 초과 뒤 검증: 실패 (비밀값이 들어 있음: KEY)",
+        ),
+    ] {
+        let lab = Lab::plain();
+        let agent = Bot::new(move |cx, dir, _, _| {
+            write(dir.join("hello.txt"), body);
+            let why = cx.sleep(Duration::from_secs(600)).unwrap_err();
+            let answer = AgentAnswer::default();
+            Err(AgentError::Stopped { why, answer })
+        });
+        let mut d = lab.deps(&agent, &[("KEY", "planted-secret")]);
+        d.max_duration = Duration::from_secs(8);
+        let why = ended(&d, Outcome::Escalated);
+        let limit = duration(8_000_000_000);
+        assert_eq!(why, format!("시간 상한 {limit}을 넘겨 멈췄습니다.\n{want}"));
+        assert_eq!(lab.end(), ["escalated|timeout|1"]);
+        assert!(!lab.pushed());
+    }
+}
+
+/// 올린 뒤의 실패는 실행을 열어 둔다. 올린 커밋이 저널에 있어 다시 올리지 않고 이어 갈 수 있다.
+#[test]
+fn a_failure_after_push_leaves_the_run_open() {
+    let lab = Lab::plain();
+    let d = lab.deps(&writes("ok\n"), &[]);
+    *lab.world.open_error.lock().unwrap() = Some("연결 실패".into());
+    let e = go(&d).unwrap_err();
+    assert_eq!(e.to_string(), "검토 요청 열기: 연결 실패");
+    assert_eq!(lab.end(), ["||0"]);
+    let sha = git(Path::new(&lab.remote), &["rev-parse", "factory/T-1"]);
+    assert_eq!(lab.journal("SELECT pushed_sha FROM runs"), [sha]);
+    assert!(lab
+        .steps()
+        .ends_with(&["push 1".into(), "open_cr 0".into()]));
+}
+
+// --- 가림 ---
+
+const SECRET: &str = "planted+secret/값";
+
+/// 비밀값을 일감 제목, 에이전트 답, 검증 출력, 리뷰 지적, 오류 글에 심고 바깥으로 나간 글을 모두 찾는다.
+/// 새 `Sink`를 더하면 아래 `match`가 컴파일되지 않는다.
+#[test]
+fn every_sink_masks_planted_secrets() {
+    let lab = Lab::new(&[(
+        ".factory.yaml",
+        "verify:\n  - \"echo planted+secret/값; test -f second.txt\"\n",
+    )]);
+    lab.edit(|t| t.title = format!("제목 {SECRET}"));
+    let agent = Bot::new(|_, dir, _, n| {
+        write(dir.join("hello.txt"), "ok\n");
+        if n > 1 {
+            write(dir.join("second.txt"), &format!("{n}\n"));
+        }
+        says(&format!("문서 불일치: 답 {SECRET}"))
+    });
+    let secrets = [("KEY", SECRET)];
+    let mut d = lab.deps(&agent, &secrets);
+    let issue = |text: &str| json!({"verdict": "request_changes", "issues": [text]}).to_string();
+    let review = [issue(&format!("지적 {SECRET}")), APPROVE.into()];
+    d.reviewer = Some(Bot::saying(&[&review[0], &review[1]]));
+    d.keyer = Some(Bot::new(|_, _, _, _| {
+        let message = format!("오류 {SECRET}");
+        let answer = AgentAnswer::default();
+        Err(AgentError::Failed { message, answer })
+    }));
+    d.prompts = Some(PromptDir {
+        dir: lab.state().join("prompts"),
+        max_bytes: 100_000,
+    });
+    assert_eq!(ended(&d, Outcome::Published), "");
+    // 접수하지 않은 일감의 사유는 `state.json`에 남는다
+    lab.edit(|t| {
+        t.status = Status::Ready;
+        t.author = SECRET.into();
+    });
+    d.allowed_authors = vec!["lee".into()];
+    ended(&d, Outcome::Skipped);
+    d.allowed_authors.clear();
+    // 검토 요청을 열지 못한 오류는 저널의 단계와 명령의 오류 글로 나간다
+    *lab.world.open_error.lock().unwrap() = Some(format!("연결 실패 {SECRET}"));
+    let failed = go(&d).unwrap_err().to_string();
+    assert!(failed.contains("연결 실패 ***"), "{failed}");
+
+    let project = Project::new("agent.sh", &format!("echo '{SECRET}'; exit 3"));
+    let mut command = project.command(&["run", "-json", &format!("T-1 {SECRET}")]);
+    let refused = command.env("GITHUB_TOKEN", SECRET).output().unwrap();
+    let skipped = Project::new("agent.sh", "true");
+    skipped.task(&format!(
+        "title: 헬로\nstatus: ready\nblocked_by: [T-2]\n---\n{BODY}"
+    ));
+    let from = format!("T-{SECRET}").replace('/', "-");
+    let other = SECRET.replace('/', "-");
+    write(
+        skipped.dir.0.join(format!("tasks/{from}.md")),
+        &format!("---\ntitle: 헬로\nstatus: ready\nblocked_by: [T-1]\n---\n{BODY}"),
+    );
+    let mut command = skipped.command(&["run", &from]);
+    let printed = command.env("GITHUB_TOKEN", &other).output().unwrap();
+
+    let world = &lab.world;
+    let requests = world.opened.lock().unwrap();
+    let files = |dir: PathBuf| -> String {
+        let entries = fs::read_dir(dir).unwrap();
+        entries.map(|e| read(e.unwrap().path())).collect()
+    };
+    for sink in Sink::ALL {
+        let text = match sink {
+            Sink::Journal => [
+                "SELECT title, detail, url, agent_version FROM runs",
+                "SELECT name, detail, model FROM steps",
+                "SELECT key, text FROM findings",
+                "SELECT page FROM context_pages",
+            ]
+            .map(|sql| lab.journal(sql).join("\n"))
+            .join("\n"),
+            Sink::Comment => world.comments.lock().unwrap().join("\n"),
+            Sink::ChangeTitle => requests[0].title.as_str().into(),
+            Sink::ChangeBody => requests[0].body.as_str().into(),
+            Sink::Commit => git(
+                Path::new(&lab.remote),
+                &["log", "--format=%B", "factory/T-1"],
+            ),
+            Sink::Notice => world.notices.lock().unwrap().join("\n"),
+            Sink::RunRecord => format!("{:?}", world.records.lock().unwrap()),
+            Sink::Reported => read(lab.state().join("state.json")),
+            Sink::Prompt => files(lab.state().join("prompts")),
+            Sink::Log => world.log.lock().unwrap().join("\n"),
+            Sink::Printed => String::from_utf8(printed.stdout.clone()).unwrap(),
+            Sink::Stderr => String::from_utf8(refused.stderr.clone()).unwrap(),
+        };
+        assert!(
+            text.contains("***"),
+            "{sink:?}에 심은 값이 닿지 않음: {text}"
+        );
+        for value in [SECRET, &other] {
+            assert!(!text.contains(value), "{sink:?}에 비밀값이 남음: {text}");
+        }
+    }
+    // 저널은 표가 아니라 파일로도 본다. WAL에 남은 것까지 찾는다
+    drop(requests);
+    drop(d);
+    for entry in fs::read_dir(lab.state()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            let raw = fs::read(&path).unwrap();
+            let found = raw.windows(SECRET.len()).any(|w| w == SECRET.as_bytes());
+            assert!(!found, "{}에 비밀값이 남음", path.display());
+        }
+    }
+}
+
+/// 남긴 지시 글은 상한에서 글자 단위로 자르고 잘랐다고 적는다. Go `TestSavePrompt`.
+#[test]
+fn saved_prompts_are_cut_at_a_character() {
+    let dir = Dir::new();
+    let prompts = PromptDir {
+        dir: dir.0.join("prompts"),
+        max_bytes: 4,
+    };
+    let text = |s: &str| Masker::new(&Secrets::default()).text(s);
+    prompts.save(1, 2, "agent", &text("가나다")).unwrap();
+    prompts.save(1, 2, "review", &text("abcd")).unwrap();
+    assert_eq!(read(prompts.dir.join("1-2-agent.txt")), "가\n…(잘림)");
+    assert_eq!(read(prompts.dir.join("1-2-review.txt")), "abcd");
+}
+
+// --- 설정 ---
+
+/// 오류 글과 읽은 값이 Go의 `loadConfig`와 `build`와 같다. Go 쪽은 `cmd/factory/sharedcases_test.go`다.
+#[test]
+fn project_config_matches_go() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/factory/judge/project-config.json");
+    let cases: Vec<Json> = serde_json::from_str(&read(path)).unwrap();
+    assert!(cases.len() > 60);
+    let mut diffs = Vec::new();
+    for case in &cases {
+        let text = case["text"].as_str().unwrap();
+        let env: Env = match &case["env"] {
+            Json::Null => Env::new(),
+            env => serde_json::from_value(env.clone()).unwrap(),
+        };
+        let (mut error, built) = match built(text, &env) {
+            Ok(built) => (String::new(), built),
+            Err(e) => (e, Json::Null),
+        };
+        if let Some(until) = case["same_until"].as_str() {
+            if let Some((head, _)) = error.split_once(until) {
+                error = format!("{head}{until}");
+            }
+        }
+        if case["error"] != error.as_str() || case["built"] != built {
+            let name = &case["name"];
+            let (error_go, built_go) = (&case["error"], &case["built"]);
+            diffs.push(format!(
+                "{name}\n  Rust {error:?} {built}\n  Go   {error_go} {built_go}"
+            ));
+        }
+    }
+    let diffs_text = diffs.join("\n");
+    assert!(diffs.is_empty(), "{}개 다름\n{diffs_text}", diffs.len());
+}
+
+/// 설정에서 나온 값을 Go 테스트의 `sharedProjectConfig`와 같은 이름으로 늘어놓는다.
+fn built(text: &str, env: &Env) -> Result<Json, String> {
+    let c = ProjectConfig::parse("factory.yaml", text).map_err(|e| e.to_string())?;
+    let checked = c.checked(env).map_err(|e| e.to_string())?;
+    let mut secrets: Vec<String> = c.secrets(env).map(|(name, _)| name).collect();
+    secrets.sort();
+    secrets.dedup();
+    let state = match c.work_dir.as_str() {
+        "" => "<폴더>/.factory".to_string(),
+        dir if dir.starts_with('/') => dir.to_string(),
+        dir => format!("<폴더>/{dir}"),
+    };
+    let nanos = |d: Duration| duration(i64::try_from(d.as_nanos()).unwrap());
+    let boxed = c.sandbox.kind == "docker";
+    // 적지 않으면 있어야 할 기본 정규식이 비어 있지 않아야 한다
+    assert!(!checked.limit_patterns.is_empty() && !checked.transient_patterns.is_empty());
+    Ok(json!({
+        "state_dir": state,
+        "secrets": secrets,
+        "max_attempts": checked.max_attempts,
+        "max_duration": nanos(checked.max_duration),
+        "max_cost_micros": checked.max_cost_micros,
+        "limit_patterns": c.agent.limit_patterns,
+        "transient_patterns": c.agent.transient_patterns,
+        "retries": checked.retries,
+        "retry_delay": nanos(checked.retry_delay),
+        "reviewers": checked.reviewers,
+        "observe_until": checked.observe_until.map_or(String::new(), |d| d.to_string()),
+        "memory": if boxed { c.sandbox.memory_limit() } else { "" },
+        "cpus": if boxed { c.sandbox.cpu_limit() } else { "" },
+        "claude": c.commands_named("claude"),
+        "codex": c.commands_named("codex"),
+    }))
+}
+
+// --- 명령줄 ---
+
+/// 로컬 일감, 로컬 결과물, 셸 스크립트 에이전트를 쓰는 프로젝트 폴더다.
+struct Project {
+    dir: Dir,
+}
+
+impl Project {
+    fn new(program: &str, script: &str) -> Project {
+        let dir = Dir::new();
+        lay_out(&dir.0, program, script);
+        Project { dir }
+    }
+
+    fn task(&self, text: &str) {
+        write(self.dir.0.join("tasks/T-1.md"), &format!("---\n{text}"));
+    }
+
+    fn add_config(&self, more: &str) {
+        let path = self.dir.0.join("factory.yaml");
+        write(&path, &(read(&path) + more));
+    }
+
+    /// `-c`로 이 프로젝트를 준 명령이다.
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = factory(&self.dir.0);
+        command.args(["-c", "factory.yaml"]).args(args);
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Said {
+        Said::of(self.command(args).output().unwrap())
+    }
+
+    fn started(&self) -> bool {
+        self.dir.0.join(".factory").exists()
+    }
+}
+
+fn lay_out(dir: &Path, program: &str, script: &str) {
+    let remote = make_remote(dir, &[(".factory.yaml", VERIFY)]);
+    let agent = dir.join("bin").join(program);
+    write(
+        &agent,
+        &format!(
+            "#!/bin/sh\n[ \"$1\" = --version ] && echo v1 && exit\ncat >/dev/null\n{script}\n"
+        ),
+    );
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+    write(
+        dir.join("tasks/T-1.md"),
+        &format!("---\ntitle: 헬로 추가\nstatus: ready\n---\n{BODY}"),
+    );
+    let config = format!(
+        "repo: {{url: {remote}, base: main}}\ntracker: {{kind: localmd}}\npublisher: {{kind: local}}\n\
+         notifier: {{kind: log}}\nsandbox: {{kind: host}}\nagent: {{command: [{}]}}\n",
+        agent.display()
+    );
+    write(dir.join("factory.yaml"), &config);
+}
+
+/// 비밀값과 사용자의 git 설정을 물려받지 않는 `factory`다.
+fn factory(dir: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_factory"));
+    command.current_dir(dir).env_clear();
+    command.env("PATH", std::env::var_os("PATH").unwrap());
+    command.env("HOME", dir);
+    command.envs(GIT_ENV.iter().copied());
+    command
+}
+
+#[derive(Debug)]
+struct Said {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+impl Said {
+    fn of(out: Output) -> Said {
+        Said {
+            code: out.status.code().unwrap(),
+            out: String::from_utf8(out.stdout).unwrap(),
+            err: String::from_utf8(out.stderr).unwrap(),
+        }
+    }
+}
+
+const WRITE_OK: &str = "echo ok > hello.txt";
+
+#[test]
+fn run_prints_one_result() {
+    let project = Project::new("agent.sh", WRITE_OK);
+    let said = project.run(&["run", "-json", "T-1"]);
+    let url = project.dir.0.join("changes/T-1.md");
+    let line = format!(
+        "{{\"task\":\"T-1\",\"outcome\":\"published\",\"attempts\":1,\"url\":\"{}\",\"detail\":\"\"}}\n",
+        url.display()
+    );
+    assert_eq!(
+        (said.code, said.out, said.err),
+        (0, line, "T-1 구현 1/3\n".into())
+    );
+    assert!(read(url).starts_with("# 헬로 추가\n"));
+
+    let said = project.run(&["run", "T-1"]);
+    let want = "오류: 일감 T-1의 상태가 review입니다 (ready만 시작)\n";
+    assert_eq!((said.code, said.err.as_str()), (1, want));
+}
+
+/// `SPEC.md` §2-4의 표다. 올라가지 않은 결과를 0으로 읽지 않는다.
+#[test]
+fn exit_codes_tell_outcomes_apart() {
+    let blocked = "echo 'FACTORY_BLOCKED: 못함'";
+    let failed = "exit 3";
+    let escalated = "echo bad > hello.txt";
+    let ready = |more: &str, body: &str| format!("title: 헬로\nstatus: ready\n{more}---\n{body}");
+    for (script, text, want) in [
+        (WRITE_OK, ready("", BODY), 0),
+        ("true", ready("", BODY), 10),
+        (WRITE_OK, ready("", "설명뿐"), 11),
+        (WRITE_OK, ready("blocked_by: [T-2]\n", BODY), 12),
+        (escalated, ready("", BODY), 13),
+        (blocked, ready("", BODY), 14),
+        // 결과를 내지 못한 실패는 오류라 글과 함께 1이다. Go와 같다
+        (failed, ready("", BODY), 1),
+    ] {
+        let project = Project::new("agent.sh", script);
+        project.task(&text);
+        let waiting = format!("---\n{}", ready("", BODY));
+        write(project.dir.0.join("tasks/T-2.md"), &waiting);
+        let said = project.run(&["run", "-exit-code", "T-1"]);
+        assert_eq!(said.code, want, "{said:?}");
+        assert_eq!(said.err.contains("오류:"), want == 1, "{said:?}");
+        if want == 0 || want == 1 {
+            continue;
+        }
+        project.task(&text);
+        let plain = project.run(&["run", "T-1"]);
+        assert_eq!(
+            plain.code, 0,
+            "-exit-code 없이는 결과가 나오면 0이다: {plain:?}"
+        );
+    }
+}
+
+/// 가리지 못하는 값을 쥐고 시작하지 않는다. 늘 비밀값인 이름과 설정에 적은 이름 모두다.
+#[test]
+fn non_utf8_secret_refuses_to_start() {
+    let raw = OsStr::from_bytes(b"planted-\xff-secret");
+    let project = Project::new("agent.sh", WRITE_OK);
+    project.add_config("heartbeat: {url_env: BEAT_URL}\n");
+    for name in ["GITHUB_TOKEN", "BEAT_URL"] {
+        let mut command = project.command(&["run", "T-1"]);
+        command.env("BEAT_URL", "https://beat.example.com");
+        let said = Said::of(command.env(name, raw).output().unwrap());
+        let want = format!("오류: 환경변수 {name}의 값이 UTF-8이 아닙니다\n");
+        assert_eq!((said.code, said.out.as_str(), said.err), (1, "", want));
+        assert!(!project.started(), "{name}");
+    }
+    let mut version = project.command(&["version"]);
+    let said = Said::of(version.env("GITHUB_TOKEN", raw).output().unwrap());
+    assert_eq!(said.code, 1);
+    // 버전은 비밀값을 읽지 않는다
+    let mut version = factory(&project.dir.0);
+    let version = version.arg("version").env("GITHUB_TOKEN", raw).output();
+    let said = Said::of(version.unwrap());
+    let commit = said.out.trim_end().strip_prefix("rs-").unwrap();
+    assert!(said.code == 0 && !commit.is_empty(), "{said:?}");
+}
+
+/// Go가 쓰는 저널은 넘겨받기 전에 쓰지 않는다. 폴더로 돌 때는 오류가 아니라 건너뛴다.
+#[test]
+fn a_go_journal_is_left_alone_until_adopted() {
+    let dir = Dir::new();
+    let home = dir.0.join("ours");
+    lay_out(&home, "agent.sh", WRITE_OK);
+    let ours = |args: &[&str]| Said::of(factory(&home).args(args).output().unwrap());
+    let all = |args: &[&str]| {
+        let mut command = factory(&dir.0);
+        Said::of(command.args(["-C", "."]).args(args).output().unwrap())
+    };
+    let missing = ours(&["journal", "adopt"]);
+    assert_eq!(missing.code, 1, "없는 저널을 넘겨받음: {missing:?}");
+
+    assert_eq!(ours(&["run", "T-1"]).code, 0);
+    let journal = home.join(".factory/journal.db");
+    let said = ours(&["journal", "release"]);
+    let want = format!("돌려줌\t{}\n", journal.display());
+    assert_eq!((said.code, said.out), (0, want), "{}", said.err);
+
+    let before = rows(&journal, "SELECT count(*) FROM runs");
+    let said = ours(&["run", "T-1"]);
+    assert_eq!(said.code, 1);
+    assert!(
+        said.err.contains("먼저 넘겨받아야 함(journal adopt)"),
+        "{said:?}"
+    );
+    let skipped = "건너뜀\tours\tGo factory가 쓰는 저널\n";
+    let said = all(&["run", "T-1"]);
+    assert_eq!((said.code, said.err.as_str()), (0, skipped));
+    {
+        // Go가 도는 중이어도 잠금 오류가 아니라 건너뜀이다
+        let _held = host::lock(&home.join(".factory")).unwrap();
+        let said = all(&["run", "T-1"]);
+        assert_eq!((said.code, said.err.as_str()), (0, skipped));
+        let said = ours(&["journal", "adopt"]);
+        assert!(
+            said.code == 1 && said.err.contains("다른 factory가"),
+            "{said:?}"
+        );
+    }
+    assert_eq!(rows(&journal, "SELECT count(*) FROM runs"), before);
+
+    assert_eq!(ours(&["journal", "adopt"]).code, 0);
+    let said = ours(&["run", "T-1"]);
+    assert!(said.err.contains("ready만 시작"), "{said:?}");
+    let _held = host::lock(&home.join(".factory")).unwrap();
+    let said = ours(&["run", "T-1"]);
+    assert!(
+        said.code == 1 && said.err.contains("다른 factory가"),
+        "{said:?}"
+    );
+    assert_eq!(all(&["journal", "adopt"]).code, 1);
+}
+
+/// 여러 프로젝트를 함께 돌려도 이름순으로 찍고, 하나가 틀려도 나머지를 돌린다.
+#[test]
+fn projects_run_together_and_print_in_order() {
+    for jobs in ["1", "3"] {
+        let dir = Dir::new();
+        for (name, script) in [("a", "sleep 1; echo ok > hello.txt"), ("c", WRITE_OK)] {
+            lay_out(&dir.0.join(name), "agent.sh", script);
+        }
+        write(dir.0.join("b/factory.yaml"), "nope: 1\n");
+        write(dir.0.join("d/other.yaml"), "");
+        let mut command = factory(&dir.0);
+        let args = ["-C", ".", "-j", jobs, "run", "T-1"];
+        let said = Said::of(command.args(args).output().unwrap());
+        assert_eq!(said.code, 1, "{said:?}");
+        let heads: Vec<&str> = said
+            .out
+            .lines()
+            .map(|l| l.split(" (").next().unwrap())
+            .collect();
+        assert_eq!(
+            heads,
+            ["== a", "T-1: published", "== b", "== c", "T-1: published"]
+        );
+        assert!(
+            said.err.contains("a: T-1 구현 1/3") && said.err.contains("b 오류: "),
+            "{said:?}"
+        );
+        assert!(said.err.contains("\n오류: b: "), "{said:?}");
+    }
+}
+
+#[test]
+fn bad_commands_are_refused_before_anything_opens() {
+    let project = Project::new("agent.sh", WRITE_OK);
+    for (args, want) in [
+        (vec![], "오류: 명령이 없습니다"),
+        (vec!["poll"], "오류: 명령 \"poll\"를 모릅니다"),
+        (vec!["run"], "오류: run에는 일감 ID 하나가 필요합니다"),
+        (
+            vec!["run", "-x", "T-1"],
+            "오류: run에는 일감 ID 하나가 필요합니다",
+        ),
+        (vec!["journal", "drop"], "오류: journal 뒤에는"),
+    ] {
+        let said = project.run(&args);
+        assert_eq!((said.code, said.out.as_str()), (1, ""), "{args:?}");
+        assert!(said.err.contains(want), "{args:?}: {}", said.err);
+    }
+    let mut command = factory(&project.dir.0);
+    let said = Said::of(command.args(["-j", "둘", "run", "T-1"]).output().unwrap());
+    let want = "오류: invalid value \"둘\" for flag -j: parse error";
+    assert!(said.code == 1 && said.err.contains(want), "{said:?}");
+    assert!(!project.started());
+}
+
+/// 구독으로만 돌리게 한 설정이면 명령이 실제로 고르는 인증을 묻고, 계정이나 키는 오류에 넣지 않는다.
+#[test]
+fn a_subscription_login_is_checked_before_the_run() {
+    let status =
+        |json: &str| format!("if [ \"$1\" = auth ]; then echo '{json}'; else {WRITE_OK}; fi");
+    for (program, script, want) in [
+        (
+            "claude",
+            status(r#"{"authMethod":"claude.ai","email":"who"}"#),
+            None,
+        ),
+        (
+            "claude",
+            status(r#"{"authMethod":"api_key","email":"who"}"#),
+            Some("인증 방식이 api_key입니다"),
+        ),
+        (
+            "claude",
+            status(r#"{"loggedIn":false}"#),
+            Some("로그인돼 있지 않습니다"),
+        ),
+        (
+            "claude",
+            status(r#"["claude.ai"]"#),
+            Some("JSON으로 읽지 못했습니다"),
+        ),
+        (
+            "codex",
+            format!("echo 'Logged in using ChatGPT'; {WRITE_OK}"),
+            None,
+        ),
+        (
+            "codex",
+            "echo 'Logged in using an API key - who'".into(),
+            Some("ChatGPT 로그인이 아닙니다"),
+        ),
+    ] {
+        let project = Project::new(program, &script);
+        let path = project.dir.0.join("factory.yaml");
+        let config = read(&path).replace("]}\n", "], auth: subscription}\n");
+        write(&path, &config);
+        let said = project.run(&["run", "T-1"]);
+        assert_eq!(said.code, i32::from(want.is_some()), "{said:?}");
+        let want = want.unwrap_or_default();
+        assert!(
+            said.err.contains(want) && !said.err.contains("who"),
+            "{said:?}"
+        );
+        let left = fs::read_dir(project.dir.0.join(".factory")).unwrap();
+        let left = left.filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .as_bytes()
+                .starts_with(b"auth-")
+        });
+        assert_eq!(left.count(), 0, "확인용 폴더가 남음");
+    }
+}

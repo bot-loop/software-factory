@@ -481,6 +481,21 @@ impl Decoder {
         })
     }
 
+    /// 실수(Go `float64`). 정수도 받는다. null은 `None`이다.
+    pub fn float(&mut self, n: &Node) -> Option<f64> {
+        self.scalar(n, "float64", |tag, value| {
+            let plain = value.replace('_', "");
+            match tag {
+                "!!int" => match parse_int(&plain) {
+                    Some(v) => Some(v as f64),
+                    None => plain.parse().ok(),
+                },
+                "!!float" => parse_float(&plain),
+                _ => None,
+            }
+        })
+    }
+
     /// 논리값. YAML 1.1의 `yes`, `off` 같은 글도 받는다. null은 `None`이다.
     pub fn boolean(&mut self, n: &Node) -> Option<bool> {
         self.scalar(n, "bool", |tag, value| match (tag, value) {
@@ -830,6 +845,29 @@ mod tests {
         assert_eq!(
             d.errors,
             vec!["line 1: cannot unmarshal !!str `이것\u{FFFD}...` into []string"]
+        );
+    }
+
+    #[test]
+    fn floats_take_integers_and_refuse_text() {
+        let n = root("a: [1.5, 2, 1_000.25, -3, .inf, 열]\n");
+        let Kind::Map(pairs) = &n.kind else { panic!() };
+        let Kind::Seq(items) = &pairs[0].1.kind else {
+            panic!()
+        };
+        let mut d = Decoder::default();
+        let got: Vec<Option<f64>> = items.iter().map(|i| d.float(i)).collect();
+        assert_eq!(
+            got,
+            [1.5, 2.0, 1000.25, -3.0, f64::INFINITY]
+                .map(Some)
+                .into_iter()
+                .chain([None])
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            d.errors,
+            ["line 1: cannot unmarshal !!str `열` into float64"]
         );
     }
 

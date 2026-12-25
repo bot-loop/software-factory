@@ -19,6 +19,10 @@ enum Layer {
     Roles,
     /// 어댑터. 파일, 프로세스, 네트워크를 만진다
     Io,
+    /// 일감 하나의 흐름. 바깥은 `io`로만 만진다
+    Pipeline,
+    /// 명령줄. 환경변수, 표준 출력, 종료 코드를 안다
+    Cli,
 }
 
 /// `src` 아래의 파일과 그 층이다.
@@ -50,6 +54,12 @@ const LAYERS: &[(&str, Layer)] = &[
     ("io/runner.rs", Layer::Io),
     ("io/state.rs", Layer::Io),
     ("io/workspace.rs", Layer::Io),
+    ("pipeline/mod.rs", Layer::Pipeline),
+    ("pipeline/publish.rs", Layer::Pipeline),
+    ("pipeline/recorder.rs", Layer::Pipeline),
+    ("pipeline/run.rs", Layer::Pipeline),
+    ("cli/mod.rs", Layer::Cli),
+    ("main.rs", Layer::Cli),
 ];
 
 /// 순수한 층의 소스에 나오면 안 되는 이름이다. 주석과 공백을 지운 소스에서 찾는다.
@@ -240,6 +250,68 @@ fn judge_modules_have_no_io() {
     }
 }
 
+/// 흐름과 명령줄도 파일, 프로세스, 네트워크를 직접 열지 않는다. 흐름은 환경변수와 시계도 모른다.
+#[test]
+fn upper_layers_touch_the_outside_only_through_io() {
+    for file in files_in(Layer::Pipeline) {
+        let found = forbidden_names(&read(file));
+        assert!(found.iter().all(|n| *n == "crate::io"), "{file}: {found:?}");
+    }
+    assert_eq!(
+        forbidden_names(&read("cli/mod.rs")),
+        [
+            "std::process",
+            "std::env",
+            "std::thread",
+            "std::io",
+            "crate::io",
+            "crate::pipeline"
+        ]
+    );
+    assert_eq!(forbidden_names(&read("main.rs")), ["std::process"]);
+}
+
+/// 저널은 `Masked`를 모르므로 거기에 글을 적는 길을 한 파일로 묶는다. 그 파일의 함수는 글을 `Masked`로만 받는다.
+#[test]
+fn only_the_recorder_writes_text() {
+    found_only_in(
+        "pipeline/recorder.rs",
+        &["CoreJournal", "StepRecord", "Finish{"],
+    );
+    // 이름을 숨기는 꼴로도 가져오지 않는다
+    for file in sources(&root()) {
+        let hidden = found_names(&read(&file), &["journal::*", "usejournalas", "usejournal;"]);
+        assert!(hidden.is_empty(), "{file}: {hidden:?}");
+    }
+    // 글(`&str`, `String`)을 그대로 받는 자리는 글이 이름이나 해시인 것뿐이다
+    let packed: String = code(&read("pipeline/recorder.rs"))
+        .split_whitespace()
+        .collect();
+    let plain: Vec<&str> = packed
+        .split("fn")
+        .skip(1)
+        .filter_map(|f| f.split('{').next())
+        .filter(|head| head.contains("&self") && head.contains("str"))
+        .collect();
+    assert_eq!(
+        plain,
+        [
+            // 일감 ID
+            "start(&self,task:&str,title:&Masked,bug:bool)->Result<i64>",
+            // 단계 이름은 소스에 적힌 글이다
+            "findings(&self,run:i64,attempt:i64,step:&'staticstr,found:&[(Masked,Masked)],)->Result<()>",
+            // 이 바이너리의 버전
+            "versions(&self,run:i64,factory:&str,agent:&Masked)->Result<()>",
+            "base_sha(&self,run:i64,sha:&str)->Result<()>",
+            "pushed(&self,run:i64,sha:&str)->Result<()>",
+            "done(&self,run:i64,name:&str)->Result<Option<String>>",
+            "spec_blocks(&self,task:&str)->Result<i64>",
+            // 진행 로그. 받은 뒤에 가린다
+            "line(&self,text:&str)",
+        ]
+    );
+}
+
 /// `names`가 `only`에만 나오는지 본다. 심은 글로 찾기가 헛돌지 않는지도 본다.
 fn found_only_in(only: &str, names: &[&'static str]) {
     let mut using = Vec::new();
@@ -361,6 +433,10 @@ fn every_source_file_belongs_to_a_layer() {
         assert_eq!(in_judge, *layer == Layer::Judge, "{name}의 층이 {layer:?}");
         let in_io = name.starts_with("io/");
         assert_eq!(in_io, *layer == Layer::Io, "{name}의 층이 {layer:?}");
+        let in_pipeline = name.starts_with("pipeline/");
+        assert_eq!(in_pipeline, *layer == Layer::Pipeline, "{name}: {layer:?}");
+        let in_cli = name.starts_with("cli/") || *name == "main.rs";
+        assert_eq!(in_cli, *layer == Layer::Cli, "{name}: {layer:?}");
     }
 }
 

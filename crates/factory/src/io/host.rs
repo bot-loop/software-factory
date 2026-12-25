@@ -3,8 +3,9 @@
 use std::fmt;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::thread;
 
 use gocompat::gofmt::path_error;
@@ -12,7 +13,10 @@ use jiff::Zoned;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
-use crate::roles::Cancel;
+use super::runner::unique;
+use super::workspace::remove_all;
+use super::{failed, make_dir, read_file};
+use crate::roles::{Cancel, RoleError};
 
 /// 지금 시각을 주는 것. 테스트가 정해진 때로 바꿔 끼운다.
 pub type Clock = fn() -> Zoned;
@@ -36,6 +40,73 @@ pub fn free_bytes(dir: &Path) -> io::Result<u64> {
     let st = rustix::fs::statfs(dir)?;
     // 블록 크기의 형이 운영체제마다 달라 `as`로 맞춘다. 음수일 수 없다
     Ok(st.f_bavail.saturating_mul(st.f_bsize as u64))
+}
+
+/// 설정 파일의 글이다.
+pub fn read_config(path: &Path) -> Result<String, RoleError> {
+    let not_text = |_| RoleError::Local(format!("{}: UTF-8이 아닙니다", path.display()));
+    String::from_utf8(read_file(path)?).map_err(not_text)
+}
+
+/// `dir` 바로 아래의 폴더에 있는 `factory.yaml`들이다. 이름순이다.
+pub fn project_configs(dir: &Path) -> Result<Vec<PathBuf>, RoleError> {
+    let why = |e: &io::Error| failed("open", dir, e);
+    let mut found = Vec::new();
+    for entry in dir.read_dir().map_err(|e| why(&e))? {
+        let config = entry.map_err(|e| why(&e))?.path().join("factory.yaml");
+        if config.exists() {
+            found.push(config);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// 상태 폴더가 없으면 만든다.
+pub fn make_state_dir(dir: &Path) -> Result<(), RoleError> {
+    make_dir(dir)
+}
+
+/// Go `filepath.Abs`다. 지금 폴더를 셸이 준 `PWD`의 꼴로 쓰고 `.`과 `..`을 지운다.
+/// 상태 폴더의 경로로 컨테이너의 임자 표를 만들므로, 링크를 거친 폴더에서도 Go와 같은 글이어야 Go가 남긴 것을 찾는다.
+pub fn absolute(path: &Path) -> io::Result<PathBuf> {
+    let mut out = PathBuf::new();
+    let full = working_dir()?.join(path);
+    for part in full.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            part => out.push(part),
+        }
+    }
+    Ok(out)
+}
+
+fn working_dir() -> io::Result<PathBuf> {
+    let place = |path: &Path| path.metadata().map(|m| (m.dev(), m.ino()));
+    let named = std::env::var_os("PWD").map(PathBuf::from);
+    let here = place(Path::new("."))?;
+    // PWD는 물려받은 값이라 지금 폴더가 아닐 수 있다. 읽지 못하면 쓰지 않는다
+    let named = named.filter(|p| p.is_absolute() && place(p).is_ok_and(|p| p == here));
+    named.map_or_else(std::env::current_dir, Ok)
+}
+
+/// `parent` 안에 빈 폴더를 만들어 `f`에 주고, 끝나면 지운다. 지우지 못한 것도 오류다.
+pub fn in_fresh_dir(
+    parent: &Path,
+    prefix: &str,
+    f: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let dir = parent.join(format!("{prefix}{}", unique()));
+    make_dir(&dir).map_err(|e| e.to_string())?;
+    let done = f(&dir);
+    let removed = remove_all(&dir).map_err(|e| e.to_string());
+    match (done, removed) {
+        (Err(first), Err(cleanup)) => Err(format!("{first}\n{cleanup}")),
+        (done, removed) => done.and(removed),
+    }
 }
 
 /// 상태 폴더의 잠금. 버리거나 프로세스가 끝나면 풀린다.
@@ -114,6 +185,18 @@ mod tests {
         std::env::set_var("FACTORY_TEST_HOST_RAW", raw);
         let why = env("FACTORY_TEST_HOST_RAW").unwrap_err();
         assert!(why.contains("FACTORY_TEST_HOST_RAW") && !why.contains("secret"));
+    }
+
+    #[test]
+    fn absolute_paths_are_cleaned_like_go() {
+        let here = working_dir().unwrap();
+        for (path, want) in [
+            ("a/../b/./c", here.join("b/c")),
+            (".", here.clone()),
+            ("/x/../../y/", PathBuf::from("/y")),
+        ] {
+            assert_eq!(absolute(Path::new(path)).unwrap(), want, "{path}");
+        }
     }
 
     #[test]

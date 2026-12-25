@@ -588,7 +588,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `daemon_samples`: 데몬의 메모리 표본. 적은 때, 데몬이 시작한 때, pid, RSS 바이트, 버전
   - `hook_events`: 훅 한 번에 한 줄. 받은 때, 세션, 이벤트, 도구 이름, 판정, 걸린 밀리초. 도구 인자, 결과, 오류 글, 작업 폴더는 적지 않음
   - 시각은 Go 표와 같은 유닉스 밀리초
-- 저널 파일은 Go `Open`과 `CoreJournal::create`만 만듦. 이미 있는 파일을 여는 Rust 쪽은 파일이 없거나, `runs` 표가 없거나, WAL이 아니면 쓰지 않고 오류를 냄. 있는 저널의 `journal_mode`를 바꾸지 않음
+- 저널 파일은 Go `Open`과 `CoreJournal::create`만 만듦. Rust `run`은 저널이 없을 때만, 상태 폴더의 `lock`을 쥔 채 만듦. 이미 있는 파일을 여는 Rust 쪽은 파일이 없거나, `runs` 표가 없거나, WAL이 아니면 쓰지 않고 오류를 냄. 있는 저널의 `journal_mode`를 바꾸지 않음
 - 잠금
   - 두 쪽 모두 `busy_timeout`이 5초임
   - Rust의 쓰기는 모두 `BEGIN IMMEDIATE`임. `Writer`는 하나에 1,000줄까지이고 배치마다 연결을 열고 닫음. `CoreJournal`은 상태 폴더의 `lock`을 쥔 동안 연결 하나를 씀
@@ -604,7 +604,10 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 넘겨받기(`CoreJournal::adopt`): 없는 표와 열을 Go `Open`과 같게 채우고 `core` 줄을 적음. 트랜잭션 하나임
 - 돌려주기(`CoreJournal::release`): `core` 줄만 지움. 실행 표의 모양과 줄은 그대로라 Go가 이어서 씀
 - 둘 다 닫히지 않은 실행이 있으면 거절하고 저널을 바꾸지 않음. 이어 가기가 다른 구현의 실행을 닫지 않게 하기 위해서임
-- 둘 다 상태 폴더의 `lock`을 쥐고 부름. 부르는 명령(`journal adopt`, `journal release`)은 아직 없음
+- 부르는 명령은 Rust `factory`의 `journal adopt`와 `journal release`임
+  - 둘 다 상태 폴더의 `lock`을 쥐고 돎. 쥐지 못하면 종료 코드 1
+  - `-c`로 프로젝트 하나에만 돌림. `-C`와 함께 주면 오류임
+  - 성공하면 `넘겨받음\t<저널>`, `돌려줌\t<저널>` 한 줄을 표준 출력에 냄
 - Rust가 새로 만든 저널(`CoreJournal::create`)에는 처음부터 `core` 줄이 있음
 - Go `factory`가 `core` 줄이 있는 저널을 만나면
 
@@ -615,6 +618,9 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
   - `lock`을 쥔 뒤에 봄. Rust가 도는 중이라 `lock`을 쥐지 못했을 때도 잠금 오류가 아니라 위와 같이 함
   - 살아 있음 신호(`heartbeat.url_env`)를 보내지 않음. Go가 성공을 보내면 Rust가 멈춘 것이 가려지기 때문임
+- Rust `factory run`이 `core` 줄이 없는 저널을 만나면 아무것도 적지 않음
+  - `-C`면 `건너뜀\t<프로젝트>\tGo factory가 쓰는 저널` 한 줄을 표준 오류에 내고 성공으로 침. `-c`면 오류와 종료 코드 1
+  - Go와 같이 `lock`을 쥐려고 해 본 뒤에 보고, 쥐지 못했어도 위와 같이 함
 - 이 검사가 생기기 전에 빌드한 Go 바이너리는 `core` 줄을 보지 않음. 넘기기 전에 Go 바이너리를 새로 깔아야 함
 
 ### 멈춘 원인
@@ -946,6 +952,16 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 ### Rust 구현의 알려진 차이
 
 - 저널: 없는 실행 번호에 단계, 결과, 커밋 같은 것을 적으려 하면 Rust `CoreJournal`은 오류를 내고 아무것도 적지 않음. Go는 `context_pages`에서만 오류를 냄
+- 비밀값
+  - `GITHUB_TOKEN`처럼 비밀값으로 치는 환경변수가 UTF-8이 아니면 시작하지 않고 종료 코드 1로 끝남. 바꿔 읽은 값으로는 원래 값을 가리지 못함. `version`만 예외임
+  - 실행의 제목(`runs.title`), 커밋 메시지, 검토 요청의 제목과 본문 전체, 표준 출력의 결과, `오류:` 줄도 가림. Go는 이 자리들을 가리지 않음
+  - 패닉은 소스의 자리만 표준 오류에 적고 종료 코드 1로 끝남
+- 파일 이름: 바뀐 파일의 이름이 UTF-8이 아니면 실행을 `failed`로 닫음. Go는 깨진 이름 그대로 이어 감
+- 저널의 `factory_version`과 `factory version`은 `rs-<커밋>`임. 작업 트리가 더러웠으면 `-dirty`가 붙음
+- 설정 검사와 `lock`을 지난 뒤에 저널을 엶. Go는 저널을 먼저 열어서, 설정이 틀려도 빈 저널을 만듦
+- 명령과 그 인자는 프로젝트를 열기 전에 봄. Go는 설정과 저널을 연 뒤에 봄
+- `agent.limit_patterns`와 `agent.transient_patterns`는 Rust `regex`로 읽음. 틀린 정규식의 까닭 글이 Go와 다르고, `\B`는 유니코드 글자를 봄. `\b`, `\d`, `\s`, `\w`는 Go처럼 ASCII만 봄
+- `run -exit-code`는 §2-4의 표대로 끝남. 지금의 Go 바이너리는 `-c`로 돌 때도 올라가지 않은 결과를 모두 `오류:` 줄과 1로 끝냄. `projectRun`이 결과를 저널 닫기 오류와 `errors.Join`으로 묶어 `exitFor`가 알아보지 못함
 
 ## 5. 숨은 글 지우기
 
