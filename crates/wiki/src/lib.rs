@@ -10,4 +10,5 @@ pub mod fsio;
 pub mod lint;
 pub mod pystr;
 pub mod rules;
+pub mod search;
 pub mod store;

@@ -74,6 +74,12 @@ impl Site {
         self
     }
 
+    fn wiki_file(&self, rel: &str, text: &str) {
+        let path = self.dir.join("wiki").join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
     fn start(&self) -> Daemon {
         let config = self.dir.join("factoryd.toml");
         let text = format!(
@@ -196,7 +202,12 @@ fn every_tool_is_marked_read_only() {
     let tools = site.start().tools();
     assert_eq!(
         names(&tools),
-        BTreeSet::from(["journal_status", "ontology_query"])
+        BTreeSet::from([
+            "journal_status",
+            "ontology_query",
+            "wiki_check",
+            "wiki_search"
+        ])
     );
     for t in tools {
         assert_eq!(t["annotations"]["readOnlyHint"], true, "{t}");
@@ -230,7 +241,7 @@ struct ToolCase {
     fails: bool,
 }
 
-/// 심은 비밀값이 결과나 오류 글에 실리는 호출들. 저널은 [`planted`]의 것이다.
+/// 심은 비밀값이 결과나 오류 글에 실리는 호출들. 저널과 위키는 [`planted`]의 것이다.
 fn cases(daemon: &Daemon) -> Vec<ToolCase> {
     let case = |tool, args, fails| ToolCase { tool, args, fails };
     let cases = vec![
@@ -246,6 +257,15 @@ fn cases(daemon: &Daemon) -> Vec<ToolCase> {
         case("journal_status", json!({}), false),
         case("journal_status", json!({"project": SECRET}), true),
         case("journal_status", json!({"project": SHAPED}), true),
+        case("wiki_check", json!({"check": "conflicts"}), false),
+        // 읽지 못한 원본의 이름에 비밀값이 있다
+        case("wiki_check", json!({"check": "repeated_findings"}), true),
+        case("wiki_search", json!({"query": "심은 앞"}), false),
+        case(
+            "wiki_search",
+            json!({"query": format!("1 2 3 4 5 6 7 8 {SECRET} {SHAPED}")}),
+            true,
+        ),
     ];
     let tools = daemon.tools();
     for fails in [false, true] {
@@ -263,7 +283,7 @@ fn cases(daemon: &Daemon) -> Vec<ToolCase> {
     cases
 }
 
-/// 제목과 주소에 비밀값이 든 저널. 하나는 사람 차례, 하나는 도는 중이다.
+/// 제목과 주소에 비밀값이 든 저널과 본문과 파일 이름에 비밀값이 든 위키. 일감 하나는 사람 차례, 하나는 도는 중이다.
 fn planted(name: &str) -> Site {
     let site = Site::new(name).with_journal("app", "");
     let conn = Connection::open(site.journal("app")).unwrap();
@@ -280,6 +300,15 @@ fn planted(name: &str) -> Site {
         )
         .unwrap();
     }
+    site.wiki_file(
+        "wiki/심은 글.md",
+        &format!("---\ntitle: 심은 글\n---\n## 어긋나는 것\n- 앞 {SECRET} 가운데 {SHAPED} 뒤\n"),
+    );
+    // 등록하지 않은 원본이라 --add-raw가 돌면 목록이 생긴다
+    site.wiki_file("raw/2026-12-01-원본.md", "원본\n");
+    let broken = format!("raw/2026-12-01-실행-{SECRET}-{SHAPED}.md");
+    site.wiki_file(&broken, "");
+    fs::write(site.dir.join("wiki").join(broken), b"\xff").unwrap();
     site
 }
 
@@ -426,6 +455,40 @@ fn secrets_are_masked_before_cutting() {
     assert!(!text.contains("ghp_"), "비밀값의 앞부분이 남음");
     assert!(text.contains("가***"), "비밀값이 자르는 자리에 없음");
     assert!(text.chars().count() <= MAX_CHARS);
+}
+
+/// 점검과 검색은 글을 옮겨 적으며 자른다. 비밀값이 그 자리에 걸치면 읽을 때 가려야 앞부분이 남지 않는다.
+#[test]
+fn wiki_text_is_masked_before_cutting() {
+    let site = Site::new("wiki-cut");
+    let daemon = site.start();
+    for (check, limit) in [
+        ("conflicts", 80),
+        ("candidates", 80),
+        ("repeated_findings", 300),
+        ("search", 200),
+    ] {
+        let line = format!("{} {SHAPED}", "가".repeat(limit - 10));
+        for n in [1, 2] {
+            site.wiki_file(
+                &format!("wiki/글 {n}.md"),
+                &format!("---\nsources: [raw/{n}.md]\n---\n## 어긋나는 것\n- {line}\n## 규범 후보\n- {line}\n\n{line}\n"),
+            );
+            site.wiki_file(
+                &format!("raw/2026-12-0{n}-실행-T-{n}.md"),
+                &format!("### 2026-12-0{n} 실행\n시도 1 리뷰 지적:\n  - [some-key] {line}\n"),
+            );
+        }
+        let out = if check == "search" {
+            daemon.ok("wiki_search", json!({"query": "가가"}))
+        } else {
+            daemon.ok("wiki_check", json!({ "check": check }))
+        };
+        assert_masked(check, &out);
+    }
+    // 비밀값의 조각으로 찾아서 있는지 알아낼 수 없다
+    let found = daemon.ok("wiki_search", json!({"query": &SHAPED[..8]}));
+    assert_eq!(found["total"], 0, "{found}");
 }
 
 #[test]
@@ -661,11 +724,239 @@ fn wrong_calls_are_tool_errors() {
             json!({"args": ["types"], "format": "csv"}),
         ),
         ("journal_status", json!({"projects": "app"})),
+        ("wiki_check", json!({})),
+        ("wiki_check", json!({"check": "add_raw"})),
+        ("wiki_check", json!({"check": "orphans", "root": "/etc"})),
+        ("wiki_search", json!({"query": "글", "in": "raw"})),
     ] {
         assert_eq!(daemon.call(tool, args.clone())["isError"], true, "{args}");
     }
     let unknown = daemon.rpc("tools/call", json!({"name": "nope", "arguments": {}}));
     assert!(unknown["error"]["code"].is_i64(), "{unknown}");
+}
+
+#[test]
+fn wrong_wiki_calls_are_tool_errors() {
+    let site = Site::new("wiki-wrong");
+    let daemon = site.start();
+    for (tool, args) in [
+        ("wiki_check", json!({"check": "orphans", "days": 3})),
+        ("wiki_check", json!({"check": "cold", "days": 0})),
+        ("wiki_search", json!({"query": ""})),
+        ("wiki_search", json!({"query": "가".repeat(201)})),
+        ("wiki_search", json!({"query": "글", "limit": 0})),
+        ("wiki_search", json!({"query": "글", "limit": 51})),
+    ] {
+        assert_eq!(daemon.err(tool, args.clone()).0, "bad_input", "{args}");
+    }
+    // 폴더가 없어지면 찾은 것이 없다고 답하지 않는다
+    fs::remove_dir_all(site.dir.join("wiki")).unwrap();
+    for (tool, args) in [
+        ("wiki_check", json!({"check": "orphans"})),
+        ("wiki_search", json!({"query": "글"})),
+    ] {
+        assert_eq!(daemon.err(tool, args).0, "wiki_unavailable", "{tool}");
+    }
+}
+
+/// 점검마다 `lint.py`의 옵션. 도구가 바꾼 인자와 따로 적는다.
+const CHECKS: [(&str, &[&str]); 16] = [
+    ("structure", &[]),
+    ("uncited", &["--uncited"]),
+    ("stale_norms", &["--stale-norms"]),
+    ("repeated_findings", &["--repeated-findings"]),
+    ("retire_candidates", &["--retire-candidates"]),
+    ("conflicts", &["--conflicts"]),
+    ("candidates", &["--candidates"]),
+    ("compression", &["--compression"]),
+    ("similar", &["--similar"]),
+    ("orphans", &["--orphans"]),
+    ("cold", &["--cold"]),
+    ("newer_sources", &["--newer-sources"]),
+    ("superseded", &["--superseded"]),
+    ("weak_norms", &["--weak-norms"]),
+    ("overdue", &["--overdue"]),
+    ("co_trigger", &["--co-trigger"]),
+];
+
+/// `lint.py`와 대조한 `wiki::cli::cli`와 점검마다 결과를 견준다. 폴더는 그 대조의 사례다.
+#[test]
+fn wiki_check_matches_the_wiki_cli() {
+    use wiki::cli::{cli, Env};
+    let golden: Value =
+        serde_json::from_str(&fs::read_to_string(testdata("wiki/golden.json")).unwrap()).unwrap();
+    let site = Site::new("wiki-cli");
+    let daemon = site.start();
+    let root = site.dir.join("wiki");
+    let redactor = redact::Redactor::new([SECRET]);
+    let mut found: BTreeMap<&str, usize> = BTreeMap::new();
+    let (mut ran, mut failed) = (0, 0);
+    for case in golden["cases"].as_array().unwrap() {
+        let planted = case["files"].as_object().unwrap();
+        // 글로 적힌 사례만 고른다
+        if !planted.values().all(Value::is_string) {
+            continue;
+        }
+        fs::remove_dir_all(&root).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        for (rel, text) in planted {
+            match rel.strip_suffix('/') {
+                Some(dir) => fs::create_dir_all(root.join(dir)).unwrap(),
+                None => site.wiki_file(rel, text.as_str().unwrap()),
+            }
+        }
+        let mut before = BTreeMap::new();
+        files(&root, &mut before);
+        let extra: [(&str, Value, &[&str]); 2] = [
+            (
+                "cold",
+                json!({"check": "cold", "days": 1}),
+                &["--cold", "1"],
+            ),
+            (
+                "co_trigger",
+                json!({"check": "co_trigger", "max_bytes": 10}),
+                &["--co-trigger", "--max-bytes", "10"],
+            ),
+        ];
+        let runs = CHECKS
+            .iter()
+            .map(|(name, args)| (*name, json!({ "check": name }), *args))
+            .chain(extra);
+        for (name, input, args) in runs {
+            let mut argv = vec!["--root".to_string(), root.display().to_string()];
+            argv.extend(args.iter().map(|a| a.to_string()));
+            let mut env = Env {
+                today: wiki::date::today(),
+                stdin: &mut || Ok(Vec::new()),
+            };
+            let (out, err, code) = cli(&argv, &mut wiki::fsio::Disk, &mut env);
+            let what = format!("{} {input}", case["name"]);
+            ran += 1;
+            if !err.is_empty() {
+                failed += 1;
+                let (code, message) = daemon.err("wiki_check", input);
+                assert_eq!(
+                    (code.as_str(), message.as_str()),
+                    ("wiki_unavailable", err.trim()),
+                    "{what}"
+                );
+                continue;
+            }
+            let lines: Vec<String> = out
+                .split_terminator('\n')
+                .map(|l| redactor.text(l))
+                .collect();
+            *found.entry(name).or_default() += usize::from(!lines.is_empty());
+            let got = daemon.ok("wiki_check", input);
+            let want = json!({"found": code == 1, "lines": lines, "truncated": false});
+            assert_eq!(got, want, "{what}");
+        }
+        let mut after = BTreeMap::new();
+        files(&root, &mut after);
+        assert!(after == before, "{}: 위키가 바뀜", case["name"]);
+    }
+    println!("{ran}번 견줌. 읽지 못한 것 {failed}번. 줄이 있던 것 {found:?}");
+    assert!(ran > 1000, "{ran}");
+    for (name, _) in CHECKS {
+        assert!(
+            found.get(name).is_some_and(|n| *n > 0),
+            "{name}: 줄이 나온 사례가 없음"
+        );
+    }
+}
+
+#[test]
+fn wiki_search_answers_with_pages() {
+    let site = Site::new("search");
+    site.wiki_file(
+        "wiki/셸 스크립트.md",
+        &format!(
+            "---\ntitle: 셸 스크립트\nsuperseded_by: 새 셸\n---\n{}\n",
+            "셸".repeat(300)
+        ),
+    );
+    site.wiki_file("wiki/index.md", "[[셸 스크립트]]\n");
+    site.wiki_file("norms/dash.md", "셸은 dash로 씀\n");
+    site.wiki_file("raw/2026-12-01-셸.md", "셸\n");
+    fs::write(site.dir.join("wiki/norms/깨짐.md"), b"\xff").unwrap();
+    let daemon = site.start();
+    let shell = json!({
+        "path": "wiki/셸 스크립트.md", "title": "셸 스크립트", "superseded": true, "hits": 302,
+        "lines": [
+            {"line": 2, "text": "title: 셸 스크립트"},
+            {"line": 3, "text": "superseded_by: 새 셸"},
+            {"line": 5, "text": "셸".repeat(200)},
+        ],
+    });
+    let dash = json!({
+        "path": "norms/dash.md", "title": "dash", "superseded": false, "hits": 1,
+        "lines": [{"line": 1, "text": "셸은 dash로 씀"}],
+    });
+    for (args, matches, skipped) in [
+        (
+            json!({"query": "셸"}),
+            json!([shell, dash]),
+            json!(["norms/깨짐.md"]),
+        ),
+        (
+            json!({"query": "셸", "in": "wiki"}),
+            json!([shell]),
+            json!([]),
+        ),
+        (
+            json!({"query": "셸", "in": "norms"}),
+            json!([dash]),
+            json!(["norms/깨짐.md"]),
+        ),
+    ] {
+        let out = daemon.ok("wiki_search", args.clone());
+        let total = matches.as_array().unwrap().len();
+        let want =
+            json!({"total": total, "matches": matches, "skipped": skipped, "truncated": false});
+        assert_eq!(out, want, "{args}");
+    }
+    // 수는 전체이고 페이지는 limit까지, 안 적으면 10개다
+    for n in 0..12 {
+        site.wiki_file(&format!("wiki/적음 {n}.md"), "글\n");
+    }
+    let default = daemon.ok("wiki_search", json!({"query": "적음"}));
+    assert_eq!(
+        (
+            &default["total"],
+            default["matches"].as_array().unwrap().len()
+        ),
+        (&json!(12), 10)
+    );
+    for n in 0..60 {
+        let line = "\u{1}".repeat(300);
+        site.wiki_file(
+            &format!("wiki/많음 {n:02}.md"),
+            &format!("많음 {line}\n많음 {line}\n많음 {line}\n"),
+        );
+        fs::write(
+            site.dir
+                .join(format!("wiki/wiki/{}{n:02}.md", "깨".repeat(70))),
+            b"\xff",
+        )
+        .unwrap();
+    }
+    let few = daemon.ok("wiki_search", json!({"query": "많음", "limit": 2}));
+    assert_eq!(
+        (&few["total"], few["matches"].as_array().unwrap().len()),
+        (&json!(60), 2)
+    );
+    let short = daemon.ok("wiki_search", json!({"query": "셸"}));
+    assert_eq!(short["matches"].as_array().unwrap().len(), 2);
+    assert_eq!(short["truncated"], true, "읽지 못한 목록이 잘림");
+    let many = daemon.ok("wiki_search", json!({"query": "많음", "limit": 50}));
+    assert_eq!(
+        (&many["total"], &many["truncated"]),
+        (&json!(60), &json!(true))
+    );
+    let shown = many["matches"].as_array().unwrap().len();
+    assert!(shown > 0 && shown < 50, "{shown}");
+    assert!(many.to_string().chars().count() <= MAX_CHARS + 100);
 }
 
 /// 도구로 적을 수 있게 바꾼 골든 사례.

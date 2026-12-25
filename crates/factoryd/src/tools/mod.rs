@@ -2,6 +2,7 @@
 
 pub mod ontology;
 pub mod status;
+pub mod wiki;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -30,6 +31,7 @@ const LIMIT: Duration = Duration::from_secs(10);
 pub struct ReadState {
     pub projects_dir: PathBuf,
     pub schema: PathBuf,
+    pub wiki: PathBuf,
     pub redactor: Arc<Redactor>,
     pub daemon: DaemonView,
 }
@@ -78,6 +80,7 @@ pub enum Code {
     UnknownProject,
     QueryFailed,
     JournalUnavailable,
+    WikiUnavailable,
     Busy,
     Timeout,
 }
@@ -90,6 +93,7 @@ impl Code {
             Code::UnknownProject => "unknown_project",
             Code::QueryFailed => "query_failed",
             Code::JournalUnavailable => "journal_unavailable",
+            Code::WikiUnavailable => "wiki_unavailable",
             Code::Busy => "busy",
             Code::Timeout => "timeout",
         }

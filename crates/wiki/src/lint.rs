@@ -92,7 +92,7 @@ fn sha256(st: &dyn Store, path: &Path) -> R<String> {
 }
 
 /// `d/` 바로 아래의 `*.md` 항목 이름(정렬). 폴더나 깨진 링크도 이름이 맞으면 든다.
-fn glob_md(st: &dyn Store, root: &Path, d: &str) -> Vec<String> {
+pub(crate) fn glob_md(st: &dyn Store, root: &Path, d: &str) -> Vec<String> {
     let mut names: Vec<String> = st
         .list(&root.join(d))
         .into_iter()
