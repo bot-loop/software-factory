@@ -402,6 +402,7 @@ impl Lab {
             shadow_merge: false,
             ask_questions: false,
             review_criteria: false,
+            rejected: Vec::new(),
             control: false,
             factory_version: "rs-test".into(),
             agent_program: None,

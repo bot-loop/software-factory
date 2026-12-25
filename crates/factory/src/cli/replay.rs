@@ -22,7 +22,7 @@ use crate::io::host;
 use crate::io::replay::{self as files, Place, ResultsFile};
 use crate::io::workspace;
 use crate::judge::outgoing::Masker;
-use crate::judge::prompt::InstructionOptions;
+use crate::judge::prompt::{InstructionOptions, RejectedKey};
 use crate::judge::replay::{self, Case, Cell, FileSha, Results, BASE_BRANCH, DEV, TASK_ID, TEST};
 use crate::roles::{Cancel, Phase};
 
@@ -198,7 +198,18 @@ fn run(cx: &Cancel, o: &RunOptions, out: &mut dyn Write, masker: &Masker) -> Res
     let picked = replay::select(&cases, &o.split, &o.only).map_err(|e| fail(&e))?;
     let project = Project::read(&o.config, &Opening::default()).map_err(|e| fail(&e))?;
     // 여기부터의 글은 설정에 적힌 비밀값까지 가린다
-    let replayed = Replay { cx, o, project };
+    let rejected = project.rejected();
+    let rejected = rejected.map_err(|e| Failure::Error(project.masker.text(&e)))?;
+    if project.config.reviewer.rejected_keys && rejected.is_empty() {
+        let notice = "알림: reviewer.rejected_keys를 켰지만 이 프로젝트의 저널에 기각한 지문이 없어 리뷰 지시가 끈 때와 같습니다";
+        print(out, notice, &project.masker)?;
+    }
+    let replayed = Replay {
+        cx,
+        o,
+        project,
+        rejected,
+    };
     let ended = replayed.run(&cases, &picked, out);
     ended.map_err(|e| e.masked(&replayed.project.masker))
 }
@@ -231,6 +242,8 @@ struct Replay<'a> {
     cx: &'a Cancel,
     o: &'a RunOptions,
     project: Project,
+    /// 견줄 설정의 저널에서 한 번 읽은 기각한 지문. 재생 저널은 비어 있어 칸마다 이것을 준다
+    rejected: Vec<RejectedKey>,
 }
 
 /// 끝난 칸 하나의 결과다.
@@ -383,7 +396,7 @@ impl Replay<'_> {
             .into_iter()
             .map(|(name, raw)| FileSha::of(name.into_encoded_bytes(), &raw))
             .collect();
-        replay::identity(&text, options, &memory)
+        replay::identity(&text, options, &memory, &self.rejected)
     }
 
     /// 사례의 일감 글과 해시다.
@@ -468,6 +481,7 @@ impl Replay<'_> {
             head: format!("{} {}: ", o.label, p.name),
             control: o.control,
             quiet: o.test(),
+            rejected: Some(self.rejected.clone()),
             ..Opening::default()
         };
         let command = Command::Run {

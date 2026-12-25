@@ -1087,17 +1087,19 @@ impl<'a> Making<'a> {
         } else {
             Vec::new()
         };
+        let rejected = prompt::rejected_note(&d.rejected);
         let mut passes = vec![ReviewPass {
             name: step::REVIEW,
             agent: reviewer,
-            prompt: prompt::review(input(), &criteria),
+            prompt: prompt::review(input(), &criteria) + &rejected,
             criteria,
         }];
         if let Some(second) = &d.second_reviewer {
             passes.push(ReviewPass {
                 name: step::REVIEW2,
                 agent: second,
-                prompt: prompt::second_review(input(), &self.ws().threat_model, observing),
+                prompt: prompt::second_review(input(), &self.ws().threat_model, observing)
+                    + &rejected,
                 criteria: Vec::new(),
             });
         }

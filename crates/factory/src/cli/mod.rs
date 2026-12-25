@@ -6,6 +6,7 @@
 mod digest;
 mod doctor;
 mod extract;
+mod findings;
 mod init;
 mod replay;
 mod status;
@@ -42,6 +43,7 @@ use crate::io::workspace::RepoRef;
 use crate::io::{github, jira, localmd, notify};
 use crate::judge::outgoing::{Masked, Masker, Secrets};
 use crate::judge::plan::parse_since;
+use crate::judge::prompt::RejectedKey;
 use crate::pipeline::{self, Cycle, Deps, Log, Recorder, RunResult, TIMEOUT_VERIFY};
 use crate::roles::{Agent, Cancel, Notifier, Phase, Publisher, Runner, Stop, Tracker};
 
@@ -61,6 +63,9 @@ const USAGE: &str =
   digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   journal adopt    Go factory가 쓰던 저널을 넘겨받는다. 그 뒤로 Go는 그 프로젝트를 건너뛴다 (-c로만)
   journal release  넘겨받은 저널을 Go factory에 돌려준다 (-c로만)
+  findings [-key 지문]   리뷰 지적의 지문마다 나온 실행과 일감의 수, 사람의 판정. -key면 그 지문의 지적과 판정을 모두 (읽기만)
+  findings judge -verdict confirmed|needs_check|rejected [-reason 글] <지문>   지문에 판정을 적는다. rejected는 사유가 있어야 한다 (-c로만)
+  findings rate [-base 기준 폴더] <재생 작업 폴더>   재생 한 벌(<작업>/<이름표>)에서 기각한 지문이 다시 나온 비율과 확인한 지문이 다시 나온 비율 (-c로만, 읽기만)
   replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out CSV] [-work 폴더]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다. 끝난 칸은 건너뛴다 (실제 일감 창구에는 닿지 않는다)
   replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 유의 수준] <결과 CSV>      두 설정(이름표나 정체의 앞부분)의 성공 수, 거짓 성공, 시도 수, 비용, Fisher 정확 검정. 후보가 유의하게 나쁘면 3으로 끝난다
   replay extract [-out 폴더] [-since 7d|4w|2026-12-01]   사람이 수정을 요청했거나 병합 없이 닫은 팩토리 PR을 사례 초안으로 꺼낸다 (저널, PR, 일감은 읽기만)
@@ -268,6 +273,11 @@ fn run_command() -> Result<(), Failure> {
             "journal은 -C와 함께 쓰지 않습니다 (-c로 프로젝트 하나를 줍니다)",
         ));
     }
+    if matches!(command, Command::Judge(_) | Command::Rate(_)) {
+        return Err(fail(
+            "findings judge와 findings rate는 -C와 함께 쓰지 않습니다 (-c로 프로젝트 하나를 줍니다)",
+        ));
+    }
     let configs = folder_configs()?;
     with_heartbeats(|beats| run_projects(&cx, &configs, &command, jobs, &masker, beats))
 }
@@ -339,6 +349,12 @@ enum Command {
     Doctor,
     Adopt,
     Release,
+    Findings {
+        /// 적지 않았으면 빈 글
+        key: String,
+    },
+    Judge(findings::Judgement),
+    Rate(findings::RateOptions),
 }
 
 /// 명령을 읽지 못한 까닭이다.
@@ -387,6 +403,7 @@ impl Command {
                     false,
                 )),
             },
+            "findings" => findings::read(rest).map_err(|e| bad(&e, false)),
             name => Err(bad(&format!("명령 {}를 모릅니다", quote(name)), true)),
         }
     }
@@ -518,6 +535,8 @@ struct Opening {
     control: bool,
     /// 진행 로그를 버린다. 재생의 test 묶음에서 쓴다
     quiet: bool,
+    /// 재생이 견줄 설정의 저널에서 읽어 온 기각한 지문. 없으면 이 프로젝트의 저널에서 읽는다
+    rejected: Option<Vec<RejectedKey>>,
 }
 
 /// 설정 하나로 명령 하나를 돌린다. 결과는 `out`에, 진행 로그는 표준 오류에 쓴다.
@@ -546,6 +565,9 @@ fn run_project(
         Command::Doctor => project.doctor(cx, out),
         Command::Adopt => project.hand_over(Recorder::adopt, "넘겨받음", out),
         Command::Release => project.hand_over(Recorder::release, "돌려줌", out),
+        Command::Findings { key } => project.findings(key, out),
+        Command::Judge(judgement) => project.judge(judgement, out),
+        Command::Rate(options) => project.rate(options, out),
     };
     done.map_err(|e| e.masked(&project.masker))
 }
@@ -1053,6 +1075,7 @@ impl Project {
             shadow_merge: c.shadow_merge,
             ask_questions: c.agent.ask_questions,
             review_criteria: c.reviewer.criteria,
+            rejected: self.rejected()?,
             control: self.how.control,
             factory_version: VERSION.into(),
             agent_program: c.agent.command.first().cloned(),

@@ -169,8 +169,8 @@ pub struct Table {
 /// 읽기 전용으로 연 저널. 쓰는 메서드가 없다.
 #[derive(Debug)]
 pub struct Reader {
-    path: PathBuf,
-    conn: Connection,
+    pub(crate) path: PathBuf,
+    pub(crate) conn: Connection,
 }
 
 impl Reader {
