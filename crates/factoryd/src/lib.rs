@@ -1,6 +1,8 @@
 //! 상시 데몬 `factoryd`. 계약은 `SPEC.md` §9, 설계는 `docs/design/rust-stage3.md`에 있다.
 
 pub mod config;
+pub mod guard;
+pub mod hooks;
 pub mod http;
 pub mod lock;
 pub mod mcp;
@@ -28,6 +30,7 @@ use tokio::sync::oneshot;
 use tokio::time::{interval, timeout, MissedTickBehavior};
 
 use config::{Config, ConfigError};
+use hooks::Hooks;
 use recorder::{Recorder, Worker};
 use tools::{DaemonView, ReadState};
 
@@ -202,6 +205,12 @@ fn serve(cfg: &Config, token: &str, log: &Log) -> Result<(), Failure> {
                 started_at,
                 status: daemon.recorder.status(),
             },
+        },
+        Hooks {
+            projects_dir: cfg.projects_dir.clone(),
+            checkouts: cfg.checkouts.clone(),
+            redactor: log.0.clone(),
+            recorder: daemon.recorder.clone(),
         },
     );
     let served = runtime.block_on(daemon.serve(listener, router, log));

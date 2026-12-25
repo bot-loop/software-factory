@@ -491,7 +491,7 @@ pub enum Verdict { NoOpinion, Deny(&'static str) }
 pub fn decide(target: &Path, state_dirs: &[PathBuf]) -> Verdict;
 ```
 
-1. 경로를 실제 위치로 풂: 있는 폴더까지 `canonicalize`하고 아직 없는 나머지를 붙임. 상대 경로거나 나머지에 `..`이 있으면 거절
+1. 경로에 `..`이 있으면 풀지 않고 거절. 없으면 실제 위치로 풂: 있는 폴더까지 `canonicalize`하고 아직 없는 나머지를 붙임. 상대 경로면 거절
 2. `projects_dir/*/.factory`를 모두 `canonicalize`해 `state_dirs`로 둠
 3. 상태 폴더 자체이거나 그 아래면 거절. 다만 `.factory/work/` 아래는 의견 없음. 에이전트가 일하는 폴더임
 4. 그 밖은 의견 없음
@@ -505,6 +505,13 @@ pub fn decide(target: &Path, state_dirs: &[PathBuf]) -> Verdict;
 
 - 이유 글은 고정임. 요청의 경로나 내용을 되돌려 주지 않음
 - `Bash`로 저널을 고치는 것, 상태 폴더 밖에서 저널에 건 하드 링크는 막지 못함
+- 아래는 단위 7에서 정함
+  - 경로를 푸는 일은 `hooks.rs`가 하고 `guard.rs`는 푼 경로만 견줌. `guard`를 순수 함수로 두기 위해서임
+  - 풀 수 없는 경로는 이유 글을 따로 둠. 상대 경로 말고도 끊어진 링크, 읽지 못하는 폴더, 목록을 읽지 못하는 `projects_dir`이 여기에 듦. 끊어진 링크에 쓰면 링크가 가리키는 자리에 파일이 생김
+  - `..`은 처음에 없는 폴더 뒤의 것만 거절하려 했으나 모두 거절함. `canonicalize`는 링크를 따라간 뒤 `..`을 처리하고 편집 도구는 글자로 먼저 정리할 수 있음. 링크 뒤에 `..`이 오면 둘이 다른 파일이라 판정이 저널을 놓침. Claude Code가 어느 쪽으로 여는지는 확인하지 않음 [미확인]
+  - `..`의 이유 글은 `..` 없는 절대 경로로 다시 부르라고 적음. 설정의 `projects_dir`에 든 `..`은 풀어서 씀
+  - 아직 없는 `.factory`도 지킴. `file_path`와 `notebook_path`가 모두 있으면 둘 다 봄
+  - 판정할 도구는 `HOOKS` 표의 matcher에서 읽음. matcher를 넓힌 설정에서 온 다른 도구는 의견 없이 기록함. `tool_name`이 없으면 400
 
 ### 기록
 
@@ -523,6 +530,8 @@ pub fn decide(target: &Path, state_dirs: &[PathBuf]) -> Verdict;
 | 503 | 큐가 가득 참, 끝내는 중(`PreToolUse`는 끝내는 중일 때만) |
 
 - `Content-Type`은 보지 않고 본문을 JSON으로 읽음
+- 400과 503의 본문은 MCP 도구 오류와 같은 `{"error": {"code", "message", "truncated"}}`임. `unknown_event`만 받은 이벤트 이름을 가려서 옮겨 적음(단위 7에서 정함)
+- `closing`은 큐를 닫은 뒤에만 나옴. 신호를 받고 도는 요청을 기다리는 5초 동안은 평소대로 판정하고 기록함(단위 7에서 정함)
 
 ### 설정 예시와 두는 곳
 
@@ -596,7 +605,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | 다른 `Host`나 `Origin`을 거절 | `foreign_host_and_origin_are_refused`(`/mcp`와 `/hooks` 둘 다) |
 | 훅 종류마다 실패 때 동작이 정해져 있음 | `settings_example_matches_the_hook_table`(예시 JSON의 이벤트, `timeout`, `onFailure`를 코드의 `HOOKS` 표와 견줌. 한쪽에만 있는 이벤트도 실패) |
 | 판정하지 못한 편집 훅이 2xx로 나가지 않음 | `unjudged_edit_is_not_a_success`(깨진 JSON, 경로 없음, 토큰 없음, 끝내는 중) |
-| 상태 폴더 편집을 거절 | `edits_under_a_state_dir_are_denied`(심볼릭 링크, `..`, 아직 없는 파일, `.factory/work/`는 의견 없음) |
+| 상태 폴더 편집을 거절 | `edits_under_a_state_dir_are_denied`(심볼릭 링크, 링크 뒤의 것을 포함한 `..`, 아직 없는 파일, `.factory/work/`는 의견 없음) |
 | 데몬이 `allow`를 내지 않음 | `hook_never_answers_allow` |
 | MCP 결과에 비밀값이 남지 않음 | `every_tool_masks_planted_secrets`(저널의 제목·주소, 위키 페이지, 스키마 오류에 심음. `tools/list`의 이름마다 사례가 없으면 실패) |
 | 훅 응답과 기록에 비밀값이 남지 않음 | `hooks_mask_planted_secrets`(`tool_name`, 경로, `session_id`에 심고 응답 본문과 `hook_events`를 봄) |
@@ -650,12 +659,12 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `cmd/factory/secrets_test.go` | 3, 4 | `TestSecretNames_MatchRustList`, `TestSecrets_IncludesFactorydToken` |
 | `cmd/factory/main.go` | 4 | `secretNames`에 `FACTORYD_TOKEN` |
 | `crates/factoryd/Cargo.toml` | 4, 5, 6 | 새 크레이트. `rmcp`와 `ontology`는 5, `wiki`는 6에서 더함 |
-| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘기고 6이 위키 경로를 더함 |
+| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4, 5, 6, 7 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘기고 6이 위키 경로, 7이 훅이 쓸 것을 더함 |
 | `crates/factoryd/src/config.rs`, `crates/factoryd/src/projects.rs`, `crates/factoryd/src/lock.rs` | 4 | 설정, 프로젝트 찾기, 잠금 |
 | `crates/factoryd/src/http.rs` | 4, 5, 7 | 라우터와 거르기. 5가 `/mcp`, 7이 `/hooks`를 더함 |
 | `crates/factoryd/src/outgoing.rs` | 4 | 나가는 글의 입구 |
 | `crates/factoryd/src/recorder.rs`, `crates/factoryd/src/rss.rs` | 4 | 쓰기 큐, 표본, 지우기. 5가 `recorder.rs`에 기다리는 수를 더함 |
-| `crates/factoryd/tests/serve.rs` | 4 | 시작 거절, 토큰, 잠금, 끝내기, 표본. 5에서 `/mcp`의 404가 406(`Accept` 없음)이 됨 |
+| `crates/factoryd/tests/serve.rs` | 4, 5, 7 | 시작 거절, 토큰, 잠금, 끝내기, 표본. 5에서 `/mcp`의 404가 406(`Accept` 없음), 7에서 `/hooks`의 404가 400(JSON이 아님)이 됨 |
 | `examples/personal/factoryd/factoryd.toml`, `examples/personal/systemd/factoryd.service` | 4 | 설정 예시, 사용자 서비스 |
 | `crates/factoryd/src/mcp.rs` | 5, 6 | 서버와 도구 목록 |
 | `crates/factoryd/src/tools/mod.rs`, `crates/factoryd/src/tools/ontology.rs`, `crates/factoryd/src/tools/status.rs` | 5, 6 | 공통(자르기, 동시 실행 수, 오류)과 도구 둘. 6이 `mod.rs`에 위키 경로와 `wiki_unavailable`을 더함 |

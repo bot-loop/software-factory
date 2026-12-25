@@ -1077,7 +1077,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 ## 9. 상시 데몬(`factoryd`)
 
 - `crates/factoryd`의 실행 파일. 사람의 Claude Code가 부르는 상시 데몬이고 `factory`는 이 데몬 없이 그대로 돎
-- 지금 답하는 경로는 `GET /healthz`와 `/mcp`(읽기 도구)임. `/hooks`(훅)는 아직 없어 404
+- 답하는 경로는 `GET /healthz`, `/mcp`(읽기 도구), `POST /hooks`(훅)임. 나머지는 404
 - 명령
   - `factoryd serve -c <설정 파일>`: 데몬을 앞에서 돌림. 준비가 끝나면 표준 오류에 듣는 주소 한 줄
   - `factoryd check -c <설정 파일>`: 설정, 토큰, 폴더를 확인하고 읽은 값을 찍음. 소켓과 잠금을 열지 않고 토큰 값을 찍지 않음
@@ -1142,6 +1142,39 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 | `wiki_unavailable` | 위키를 읽지 못함 |
 | `busy` | 네 자리가 다 찼거나 저널의 잠금을 얻지 못함 |
 | `timeout` | 10초를 넘김 |
+
+### Claude Code 훅
+
+- `POST /hooks`는 사람의 Claude Code가 보내는 훅을 받음. 상태 폴더의 편집을 막고 도구 호출을 저널의 `hook_events`에 적음. 요구 버전은 Claude Code 2.1.295 이상
+- 설정 예시는 `examples/personal/factoryd/claude-settings.json`. `crates/factoryd/src/hooks.rs`의 `HOOKS` 표와 다르면 테스트가 실패함
+
+| 이벤트 | matcher | `timeout` | `onFailure` | `decision` |
+|---|---|---|---|---|
+| `PreToolUse` | `Edit\|Write\|NotebookEdit` | 5초 | `block` | `none`, `deny` |
+| `PostToolUse` | 없음(모두) | 2초 | `continue` | `ok` |
+| `PostToolUseFailure` | 없음(모두) | 2초 | `continue` | `failed` |
+| `SessionEnd` | 없음(모두) | 1초 | `continue` | 빈 값 |
+
+- 편집의 판정
+  - `tool_input`의 `file_path`와 `notebook_path`를 심볼릭 링크까지 따라간 실제 위치로 풀고, 하나라도 막을 것이면 막음
+  - `projects_dir/*/.factory`와 그 아래는 거절함. `.factory/work/` 아래는 의견 없음
+  - 경로에 `..`이 있으면 어디로 가든 풀지 않고 거절함. 이유에 `..` 없는 절대 경로로 다시 부르라고 적음
+  - 실제 위치를 풀 수 없는 경로도 거절함: 상대 경로, 끊어진 링크, 읽지 못하는 폴더
+  - matcher에 없는 도구는 판정하지 않고 기록만 함
+- 답
+  - 의견이 없으면 200과 빈 본문, 거절이면 200과 `permissionDecision: "deny"`. `allow`는 내지 않음. 거절하는 이유는 고정한 글임
+  - 처리하지 못하면 `{"error": {"code", "message", "truncated"}}`
+
+| 상태 | 코드 | 언제 |
+|---|---|---|
+| 400 | `bad_input` | JSON이 아니거나 읽는 필드의 모양이 틀림. `PreToolUse`에 `tool_name`이 없음 |
+| 400 | `unknown_event` | 표에 없는 이벤트 |
+| 400 | `no_path` | 편집 도구인데 경로가 없음 |
+| 503 | `queue_full` | 큐가 가득 참. `PreToolUse`는 기록하지 못해도 판정을 냄 |
+| 503 | `closing` | 끝내는 중이라 큐가 닫힘 |
+
+- 기록할 프로젝트는 `cwd`가 든 `checkouts`의 경로로 정함. 겹치면 가장 긴 경로이고, 맞는 것이 없으면 적지 않음
+- `session_id`는 64자, `tool_name`은 200자까지 가린 뒤 자름. 200은 큐에 넣었다는 뜻이고 쓰기 실패는 `journal_status`의 `write_errors`로 봄
 
 ### 데몬의 기록과 끝내기
 
