@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [{"matcher": "Edit|Write|NotebookEdit", "hooks": [{
+      "type": "http", "url": "http://127.0.0.1:7410/hooks", "timeout": 5, "onFailure": "block",
+      "headers": {"Authorization": "Bearer $FACTORYD_TOKEN"}, "allowedEnvVars": ["FACTORYD_TOKEN"]}]}],
+    "PostToolUse": [{"hooks": [{
+      "type": "http", "url": "http://127.0.0.1:7410/hooks", "timeout": 2, "onFailure": "continue",
+      "headers": {"Authorization": "Bearer $FACTORYD_TOKEN"}, "allowedEnvVars": ["FACTORYD_TOKEN"]}]}],
+    "PostToolUseFailure": [{"hooks": [{
+      "type": "http", "url": "http://127.0.0.1:7410/hooks", "timeout": 2, "onFailure": "continue",
+      "headers": {"Authorization": "Bearer $FACTORYD_TOKEN"}, "allowedEnvVars": ["FACTORYD_TOKEN"]}]}],
+    "SessionEnd": [{"hooks": [{
+      "type": "http", "url": "http://127.0.0.1:7410/hooks", "timeout": 1, "onFailure": "continue",
+      "headers": {"Authorization": "Bearer $FACTORYD_TOKEN"}, "allowedEnvVars": ["FACTORYD_TOKEN"]}]}]
+  }
+}

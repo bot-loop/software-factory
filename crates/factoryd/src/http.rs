@@ -4,28 +4,37 @@ use std::net::Ipv6Addr;
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::header::{HeaderMap, HeaderName, AUTHORIZATION, HOST, ORIGIN, WWW_AUTHENTICATE};
 use axum::http::{Method, StatusCode};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use subtle::ConstantTimeEq;
 
+use crate::hooks::{self, Hooks};
 use crate::mcp;
 use crate::tools::ReadState;
 
 const HEALTH: &str = "/healthz";
 const MCP: &str = "/mcp";
+const HOOKS: &str = "/hooks";
 const MIB: usize = 1024 * 1024;
 
-pub fn router(token: &str, state: ReadState) -> Router {
+pub fn router(token: &str, state: ReadState, hooks: Hooks) -> Router {
     let token: Arc<[u8]> = token.as_bytes().into();
     Router::new()
         .route(HEALTH, get(|| async { "ok" }))
         .route_service(MCP, mcp::service(state))
+        .route(
+            HOOKS,
+            // 상한은 filter가 본다. axum의 기본 상한은 2MiB다
+            post(hooks::receive)
+                .layer(DefaultBodyLimit::disable())
+                .with_state(Arc::new(hooks)),
+        )
         .fallback(|| async { StatusCode::NOT_FOUND })
         // 앞에 더한 경로에만 걸리므로 맨 끝에 둔다
         .layer(from_fn_with_state(token, filter))
@@ -58,7 +67,7 @@ async fn filter(State(token): State<Arc<[u8]>>, req: Request, next: Next) -> Res
 /// 훅의 `PostToolUse`에는 도구 결과가 통째로 실린다.
 fn body_limit(path: &str) -> usize {
     match path {
-        "/hooks" => 8 * MIB,
+        HOOKS => 8 * MIB,
         _ => MIB,
     }
 }
