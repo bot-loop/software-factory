@@ -1,0 +1,74 @@
+[
+  {
+    "name": "꺼짐",
+    "published": "2026-12-01T09:00:00Z",
+    "reminded": null,
+    "every_hours": 0,
+    "now": "2026-12-08T09:00:00Z",
+    "days": null
+  },
+  {
+    "name": "기간 전",
+    "published": "2026-12-05T09:00:01Z",
+    "reminded": null,
+    "every_hours": 72,
+    "now": "2026-12-08T09:00:00Z",
+    "days": null
+  },
+  {
+    "name": "기간이 됨",
+    "published": "2026-12-05T09:00:00Z",
+    "reminded": null,
+    "every_hours": 72,
+    "now": "2026-12-08T09:00:00Z",
+    "days": 3
+  },
+  {
+    "name": "알린 지 얼마 안 됨",
+    "published": "2026-12-01T09:00:00Z",
+    "reminded": "2026-12-07T09:00:00Z",
+    "every_hours": 72,
+    "now": "2026-12-08T09:00:00Z",
+    "days": null
+  },
+  {
+    "name": "다시 알릴 때",
+    "published": "2026-12-01T08:00:00Z",
+    "reminded": "2026-12-05T09:00:00Z",
+    "every_hours": 72,
+    "now": "2026-12-08T09:00:00Z",
+    "days": 7
+  },
+  {
+    "name": "알린 뒤 다시 올림",
+    "published": "2026-12-07T09:00:00Z",
+    "reminded": "2026-12-01T09:00:00Z",
+    "every_hours": 72,
+    "now": "2026-12-08T09:00:00Z",
+    "days": null
+  },
+  {
+    "name": "하루가 안 된 기간",
+    "published": "2026-12-07T10:00:00Z",
+    "reminded": null,
+    "every_hours": 5,
+    "now": "2026-12-08T09:00:00Z",
+    "days": 0
+  },
+  {
+    "name": "날수는 버림",
+    "published": "2026-12-04T09:00:01Z",
+    "reminded": null,
+    "every_hours": 72,
+    "now": "2026-12-08T09:00:00Z",
+    "days": 3
+  },
+  {
+    "name": "음수 기간",
+    "published": "2026-12-01T09:00:00Z",
+    "reminded": null,
+    "every_hours": -24,
+    "now": "2026-12-08T09:00:00Z",
+    "days": null
+  }
+]

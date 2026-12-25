@@ -1,0 +1,124 @@
+[
+  {
+    "name": "언급",
+    "text": "@someone 봐 주세요. a@b.com과 @팀 @@",
+    "masked": "@someone 봐 주세요. a@b.com과 @팀 @@",
+    "line": "@ someone 봐 주세요. a@ b.com과 @ 팀 @ @",
+    "cut": "@ someone 봐 주세요. a@ b.com과 @ 팀 @ @ "
+  },
+  {
+    "name": "이슈 번호",
+    "text": "Closes #12, bot-loop/x#3, #a, # 4, ##5",
+    "masked": "Closes #12, bot-loop/x#3, #a, # 4, ##5",
+    "line": "Closes # 12, bot-loop/x# 3, #a, # 4, ## 5",
+    "cut": "Closes # 12, bot-loop/x# 3, #a, # 4, ## 5"
+  },
+  {
+    "name": "GH 참조",
+    "text": "GH-12 gh-3 Gh-4 GH-a xGH-5 _GH-6 9GH-7 -GH-8",
+    "masked": "GH-12 gh-3 Gh-4 GH-a xGH-5 _GH-6 9GH-7 -GH-8",
+    "line": "GH- 12 gh- 3 Gh- 4 GH-a xGH-5 _GH-6 9GH-7 -GH- 8",
+    "cut": "GH- 12 gh- 3 Gh- 4 GH-a xGH-5 _GH-6 9GH-7 -GH- 8"
+  },
+  {
+    "name": "한글에 붙은 GH 참조",
+    "text": "참고GH-12 (GH-13)GH-14",
+    "masked": "참고GH-12 (GH-13)GH-14",
+    "line": "참고GH- 12 (GH- 13)GH- 14",
+    "cut": "참고GH- 12 (GH- 13)GH- 14"
+  },
+  {
+    "name": "ASCII 아닌 숫자",
+    "text": "#١٢ GH-٣ #１ #१",
+    "masked": "#١٢ GH-٣ #１ #१",
+    "line": "#١٢ GH-٣ #１ #१",
+    "cut": "#١٢ GH-٣ #１ #१"
+  },
+  {
+    "name": "이슈와 PR 주소",
+    "text": "https://github.com/o/r/issues/12 https://github.com/o/r/PULL/3#issuecomment-9 /pulls/4 /issues/x",
+    "masked": "https://github.com/o/r/issues/12 https://github.com/o/r/PULL/3#issuecomment-9 /pulls/4 /issues/x",
+    "line": "https://github.com/o/r/issues/ 12 https://github.com/o/r/PULL/ 3#issuecomment-9 /pulls/4 /issues/x",
+    "cut": "https://github.com/o/r/issues/ 12 https://github.com/o/r/PULL/ 3#issuecomment-9 /pulls/4 /issues/x"
+  },
+  {
+    "name": "대소문자를 접는 글자",
+    "text": "/iſſues/12 /ISSUES/3",
+    "masked": "/iſſues/12 /ISSUES/3",
+    "line": "/iſſues/ 12 /ISSUES/ 3",
+    "cut": "/iſſues/ 12 /ISSUES/ 3"
+  },
+  {
+    "name": "이어진 참조",
+    "text": "#1#2 @a#3 GH-GH-4",
+    "masked": "#1#2 @a#3 GH-GH-4",
+    "line": "# 1# 2 @ a# 3 GH-GH- 4",
+    "cut": "# 1# 2 @ a# 3 GH-GH- 4"
+  },
+  {
+    "name": "공백 줄이기",
+    "text": "  앞\t\t뒤\r\n\n  다음 줄　끝x  ",
+    "masked": "  앞\t\t뒤\r\n\n  다음 줄　끝x  ",
+    "line": "앞 뒤 다음 줄 끝x",
+    "cut": "  앞\t\t뒤\r\n\n  다음 줄　끝x  "
+  },
+  {
+    "name": "여러 줄",
+    "text": " 첫 줄 @a\n\n    들여 쓴 줄  #12\n- 목록   GH-3\n",
+    "masked": " 첫 줄 @a\n\n    들여 쓴 줄  #12\n- 목록   GH-3\n",
+    "line": "첫 줄 @ a 들여 쓴 줄 # 12 - 목록 GH- 3",
+    "cut": " 첫 줄 @ a\n\n    들여 쓴 줄  # 12\n- 목록   GH- 3\n"
+  },
+  {
+    "name": "숨은 글",
+    "text": "보이는<!-- @숨은 #1 --> 글​ #​12",
+    "masked": "보이는<!-- @숨은 #1 --> 글​ #​12",
+    "line": "보이는 글 # 12",
+    "cut": "보이는<!-- @ 숨은 # 1 --> 글​ #​12"
+  },
+  {
+    "name": "닫지 않은 주석",
+    "text": "앞 #1 <!-- 뒤 #2",
+    "masked": "앞 #1 <!-- 뒤 #2",
+    "line": "앞 # 1",
+    "cut": "앞 # 1 <!-- 뒤 # 2"
+  },
+  {
+    "name": "빈 글",
+    "text": "",
+    "masked": "",
+    "line": "",
+    "cut": ""
+  },
+  {
+    "name": "문서 불일치 두 줄",
+    "text": "문서 불일치: `AGENTS.md`의 @owner와 다릅니다. Closes #5\n문서 불일치: README의   명령 이름, 참고GH-12",
+    "masked": "문서 불일치: `AGENTS.md`의 @owner와 다릅니다. Closes #5\n문서 불일치: README의   명령 이름, 참고GH-12",
+    "line": "문서 불일치: `AGENTS.md`의 @ owner와 다릅니다. Closes # 5 문서 불일치: README의 명령 이름, 참고GH- 12",
+    "cut": "문서 불일치: `AGENTS.md`의 @ owner와 다릅니다. Closes # 5\n문서 불일치: README의   명령 이름, 참고GH- 12"
+  },
+  {
+    "name": "탭과 CRLF",
+    "text": "\t#1\r\n\t@a \r\n",
+    "masked": "\t#1\r\n\t@a \r\n",
+    "line": "# 1 @ a",
+    "cut": "\t# 1\r\n\t@ a \r\n"
+  },
+  {
+    "name": "비밀값을 가린 뒤에 끊음",
+    "secrets": [
+      "pw@host#12-x"
+    ],
+    "text": "pw@host#12-x\n  @me  #3",
+    "masked": "***\n  @me  #3",
+    "line": "*** @ me # 3",
+    "cut": "***\n  @ me  # 3"
+  },
+  {
+    "name": "치환 글자",
+    "text": "$1 #2 ${1} $$ @$2",
+    "masked": "$1 #2 ${1} $$ @$2",
+    "line": "$1 # 2 ${1} $$ @ $2",
+    "cut": "$1 # 2 ${1} $$ @ $2"
+  }
+]

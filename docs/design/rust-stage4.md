@@ -209,7 +209,8 @@ impl Masker {
     pub fn text(&self, s: &str) -> Masked;        // Go Redact
     pub fn body_line(&self, s: &str) -> Masked;   // Go bodyLine: 숨은 글, 가림, 언급과 이슈 참조 끊기, 공백 줄이기
     pub fn cut_refs(&self, s: &Masked) -> Masked; // Go cutRefs: 언급과 이슈 참조만 끊음. 줄바꿈과 공백은 그대로
-    pub fn clip(&self, s: &str, max: usize) -> Masked;   // 가린 뒤에 자름
+    pub fn clip(&self, s: &str, max: usize) -> Masked;   // Go clipNote: 가린 뒤에 앞의 max글자
+    pub fn tail(&self, s: &str, max: usize) -> Masked;   // Go tail: 가린 뒤에 끝의 max바이트
 }
 impl Masked {
     pub fn literal(s: &'static str) -> Masked;    // 소스에 적힌 고정 글
@@ -265,8 +266,10 @@ impl Workspace {
     pub fn run_verify_on_base(&self, cx: &Cancel, overlay: &[String]) -> Result<Ran3, WorkspaceError>;
     pub fn commit_and_push(&self, cx: &Cancel, message: &Masked) -> Result<String, WorkspaceError>;
 }
-/// 규칙 판정은 judge::paths가 함
-pub fn protected<'a>(rules: &Rules, files: &'a [String]) -> Vec<&'a str>;
+/// 규칙 판정은 judge::paths가 함. 보호 경로, require_tests_for, 점검의 paths가 같은 판정(inside)을 씀
+pub fn inside<'a>(rules: &Rules, files: &'a [String]) -> Vec<&'a str>;
+/// 일감이 정한 고쳐도 되는 경로 밖
+pub fn outside<'a>(rules: &Rules, files: &'a [String]) -> Vec<&'a str>;
 ```
 
 ### 저널(`journal::core`)
@@ -462,6 +465,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | 에이전트 답의 JSON에서 같은 열쇠가 되풀이되고 뒤 목록에 `null`이 있음 | 앞 목록의 같은 자리 값이 남음(`"criteria":[true],"criteria":[null]`이 `true`) | `null` 자리는 빈 글이나 `false` | Go가 배열 메모리를 다시 써서 생기는 값임. 남은 `true`를 충족으로 읽지 않게 함 |
 | 에이전트 출력의 비용이나 턴 수가 64비트를 넘침 | 음수로 돎 | 최댓값에 멈춤 | 비용 상한을 피해 가지 않게 함. 실제로 나올 수 없는 값임 |
 | 에이전트 답의 JSON이 만 겹 넘게 겹침 | 읽지 못함 | 읽음 | `serde_json`이 읽지 않는 값의 깊이를 세지 않음 |
+| 유니코드 17에 새로 든 글자가 의존성 파일의 경로에 있음 | 검토 요청 본문에 그대로 적음 | `\u088f`처럼 이스케이프해 적음 | Go 1.27은 유니코드 17, `regex` 1.13은 16의 표를 씀. 모르는 글자를 보이지 않는 글자로 침 |
 | HTTP 요청 중 신호 | 바로 끊음 | 그 요청이 끝난 뒤(60초까지) | blocking 클라이언트의 한계 |
 
 - `factory_version`은 `NORMALIZED`에 있어 허용 차이 파일에 적지 않음
@@ -775,6 +779,7 @@ cargo test --locked -p factory -p redact
 go test ./internal/pipeline ./internal/workspace -run 'SharedCases' -count=1 -v
 ```
 
+- 요약 글과 `init`의 제안은 Go 함수가 `cmd/factory`에 있어 이 단위에 공유 사례가 없음. Go의 출력을 옮겨 적은 `digest_message_has_counts_before_lists`, `init_drafts_follow_the_build_tool`로 보고, 명령 대조는 단위 12가 함
 - 안전장치: `path_rules_match_go`, `values_only_matches_go`, `body_lines_match_go`, `cut_refs_matches_go`, `masking_happens_before_clipping`, `masked_literal_takes_only_source_text`. diff의 비밀값 검사는 `secret_scan_matches_go`(실행까지 막는 것은 단위 9)
 
 ### 단위 4

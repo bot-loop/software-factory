@@ -5,6 +5,10 @@
 //! 기대값은 Go가 쓴 `testdata/factory/judge/*.json`이고 `tests/shared.rs`가 견준다.
 
 pub mod answer;
+pub mod diff;
+pub mod outgoing;
+pub mod paths;
+pub mod plan;
 pub mod prompt;
 pub mod spec;
 

@@ -1,0 +1,78 @@
+[
+  {
+    "name": "꺼짐",
+    "max": 0,
+    "failed": 2,
+    "heads": [],
+    "verdict": "nothing"
+  },
+  {
+    "name": "음수 상한",
+    "max": -1,
+    "failed": 2,
+    "heads": [],
+    "verdict": "nothing"
+  },
+  {
+    "name": "실패 없음",
+    "max": 2,
+    "failed": 0,
+    "heads": [],
+    "verdict": "nothing"
+  },
+  {
+    "name": "처음",
+    "max": 2,
+    "failed": 2,
+    "heads": [],
+    "verdict": "start"
+  },
+  {
+    "name": "같은 커밋",
+    "max": 2,
+    "failed": 1,
+    "heads": [
+      "now"
+    ],
+    "verdict": "nothing"
+  },
+  {
+    "name": "다른 커밋",
+    "max": 2,
+    "failed": 1,
+    "heads": [
+      "old"
+    ],
+    "verdict": "start"
+  },
+  {
+    "name": "상한",
+    "max": 2,
+    "failed": 1,
+    "heads": [
+      "a",
+      "b"
+    ],
+    "verdict": "limit"
+  },
+  {
+    "name": "상한이어도 같은 커밋이면 알리지 않음",
+    "max": 2,
+    "failed": 1,
+    "heads": [
+      "a",
+      "now"
+    ],
+    "verdict": "nothing"
+  },
+  {
+    "name": "상한 넘음",
+    "max": 1,
+    "failed": 1,
+    "heads": [
+      "a",
+      "b"
+    ],
+    "verdict": "limit"
+  }
+]

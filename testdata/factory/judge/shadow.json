@@ -1,0 +1,336 @@
+[
+  {
+    "name": "의존성",
+    "files": [
+      "sub/go.mod"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "테스트 약화",
+    "files": [
+      "a_test.go"
+    ],
+    "added": 1,
+    "removed": 0,
+    "skips": 1,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "sql",
+    "files": [
+      "db/a.sql"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "migrations 폴더",
+    "files": [
+      "db/migrations/1.go"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "맨 위 migrations",
+    "files": [
+      "migrations/x/1.go"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "이름이 migrations인 파일",
+    "files": [
+      "db/migrations"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": false,
+    "risk": "medium",
+    "merge": false,
+    "reason": "no_second_review"
+  },
+  {
+    "name": "Dockerfile",
+    "files": [
+      "img/Dockerfile.dev"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "파일 21개",
+    "files": [],
+    "more": 21,
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "파일 20개",
+    "files": [],
+    "more": 20,
+    "added": 400,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "medium",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "줄 401",
+    "files": [
+      "a.go"
+    ],
+    "added": 1,
+    "removed": 400,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "줄 400",
+    "files": [
+      "a.go"
+    ],
+    "added": 0,
+    "removed": 400,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "medium",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "문서만",
+    "files": [
+      "a.md",
+      "docs/b.md"
+    ],
+    "added": 400,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": false,
+    "risk": "low",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "테스트만",
+    "files": [
+      "a_test.go"
+    ],
+    "added": 400,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": false,
+    "risk": "low",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "테스트가 함께",
+    "files": [
+      "a.go",
+      "b.go",
+      "a_test.go"
+    ],
+    "added": 50,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": false,
+    "risk": "low",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "51줄",
+    "files": [
+      "a.go",
+      "a_test.go"
+    ],
+    "added": 51,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "medium",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "파일 4개",
+    "files": [
+      "a.go",
+      "b.go",
+      "c.go",
+      "a_test.go"
+    ],
+    "added": 5,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "medium",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "테스트 없음",
+    "files": [
+      "a.go"
+    ],
+    "added": 5,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "medium",
+    "merge": true,
+    "reason": ""
+  },
+  {
+    "name": "두 번째 리뷰 없음",
+    "files": [
+      "a.go"
+    ],
+    "added": 5,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": false,
+    "risk": "medium",
+    "merge": false,
+    "reason": "no_second_review"
+  },
+  {
+    "name": "낮음, 까닭 셋",
+    "files": [
+      "a.md"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 2,
+    "flaky": true,
+    "reviewed": false,
+    "second": true,
+    "risk": "low",
+    "merge": false,
+    "reason": "no_review,retried,flaky"
+  },
+  {
+    "name": "중간, 까닭 넷",
+    "files": [
+      "a.go"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 3,
+    "flaky": true,
+    "reviewed": false,
+    "second": false,
+    "risk": "medium",
+    "merge": false,
+    "reason": "no_review,no_second_review,retried,flaky"
+  },
+  {
+    "name": "높음은 다른 까닭을 적지 않음",
+    "files": [
+      "go.mod"
+    ],
+    "added": 1,
+    "removed": 0,
+    "attempt": 2,
+    "flaky": false,
+    "reviewed": false,
+    "second": true,
+    "risk": "high",
+    "merge": false,
+    "reason": "high_risk"
+  },
+  {
+    "name": "바뀐 파일 없음",
+    "files": [],
+    "added": 1,
+    "removed": 0,
+    "attempt": 1,
+    "flaky": false,
+    "reviewed": true,
+    "second": true,
+    "risk": "low",
+    "merge": true,
+    "reason": ""
+  }
+]
