@@ -21,6 +21,14 @@ pub enum Kind {
 /// 읽기와 쓰기 입구.
 pub trait Store {
     fn read(&self, path: &Path) -> Result<Vec<u8>, String>;
+    /// 파일에 적힌 그대로의 바이트. 해시와 바이트 수를 구할 때만 쓴다. `read`가 글을 바꾸는 저장소에서 둘이 갈린다.
+    fn original(&self, path: &Path) -> Result<Vec<u8>, String> {
+        self.read(path)
+    }
+    /// 파일 이름처럼 `read`를 거치지 않은 글을 읽은 글과 견주거나 내보낼 때의 꼴.
+    fn shown(&self, text: &str) -> String {
+        text.to_string()
+    }
     fn is_file(&self, path: &Path) -> bool;
     fn is_dir(&self, path: &Path) -> bool;
     fn exists(&self, path: &Path) -> bool;
@@ -44,6 +52,12 @@ pub struct ReadOnly<S>(pub S);
 impl<S: Store> Store for ReadOnly<S> {
     fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
         self.0.read(path)
+    }
+    fn original(&self, path: &Path) -> Result<Vec<u8>, String> {
+        self.0.original(path)
+    }
+    fn shown(&self, text: &str) -> String {
+        self.0.shown(text)
     }
     fn is_file(&self, path: &Path) -> bool {
         self.0.is_file(path)

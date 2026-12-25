@@ -1,13 +1,14 @@
 //! `wiki_check`와 `wiki_search`: 위키 저장소를 읽기만 한다. 원본을 등록하는 점검과 파일을 받는 점검은 열지 않는다.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use ::wiki::cli::{cli, Env};
 use ::wiki::date;
 use ::wiki::fsio::Disk;
 use ::wiki::pystr;
 use ::wiki::search::{self as pages, Page, Query};
-use ::wiki::store::{Entry, ReadOnly, Store};
+use ::wiki::store::{Entry, Kind, ReadOnly, Store};
 use redact::Redactor;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -21,6 +22,8 @@ const LINE_CHARS: usize = 200;
 const MAX_LIMIT: i64 = 50;
 /// 검색에서 읽지 않은 파일의 목록이 쓰는 글자 수. 나머지는 찾은 페이지가 쓴다.
 const SKIPPED_CHARS: usize = 4_000;
+/// 읽는 파일의 크기 상한. 넘으면 점검은 오류를, 검색은 `skipped`를 낸다.
+const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 /// 점검의 종류. 쓰는 점검과 파일을 받는 점검은 넣지 않는다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -107,25 +110,20 @@ fn default_limit() -> i64 {
 
 pub fn check(state: &ReadState, input: &CheckInput) -> Result<Outgoing, ToolError> {
     let options = options(input)?;
-    require_wiki(state)?;
+    let mut st = Confined::open(state)?;
     let mut args = vec!["--root".to_string(), state.wiki.display().to_string()];
     args.extend(options);
 
-    let mut plain = ReadOnly(Disk);
-    let mut masked = Masked::new(&state.redactor);
-    let st: &mut dyn Store = if quotes(input.check) {
-        &mut masked
-    } else {
-        &mut plain
-    };
     let mut env = Env {
         today: date::today(),
         stdin: &mut || Err("표준 입력을 받지 않음".to_string()),
     };
-    let (out, err, code) = cli(&args, st, &mut env);
+    let (out, err, code) = cli(&args, &mut st, &mut env);
     if !err.is_empty() {
         return Err(unavailable(err.trim()));
     }
+    // 파일 이름에 줄바꿈이 있으면 여러 줄 비밀값이 줄로 나뉜다. 나누기 전에 가린다
+    let out = state.redactor.text(&out);
     let lines: Vec<&str> = out.split_terminator('\n').collect();
     let answer = json!({"found": code == 1, "lines": lines});
     Ok(Outgoing::new(&state.redactor, answer).cut("lines", MAX_CHARS))
@@ -185,30 +183,20 @@ fn options(input: &CheckInput) -> Result<Vec<String>, ToolError> {
     Ok(out)
 }
 
-/// 본문을 옮겨 적으며 자르는 점검. 잘린 비밀값은 찾을 수 없어 읽을 때 가린다.
-/// 나머지는 바이트 수와 해시를 보는 것이 있어 파일 그대로 읽는다.
-fn quotes(check: Check) -> bool {
-    matches!(
-        check,
-        Check::RepeatedFindings | Check::Conflicts | Check::Candidates
-    )
-}
-
 pub fn search(state: &ReadState, input: &SearchInput) -> Result<Outgoing, ToolError> {
     let bad = |message| ToolError::new(Code::BadInput, message);
     if !(1..=MAX_LIMIT).contains(&input.limit) {
         return Err(bad(format!("limit은 1~{MAX_LIMIT}임: {}", input.limit)));
     }
     let query = Query::parse(&input.query).map_err(bad)?;
-    require_wiki(state)?;
+    let st = Confined::open(state)?;
     let scope = match input.scope {
         Scope::All => pages::Scope::All,
         Scope::Wiki => pages::Scope::Wiki,
         Scope::Norms => pages::Scope::Norms,
     };
     let redactor = &state.redactor;
-    // 가린 글에서 찾는다. 그대로 찾으면 비밀값의 조각을 넣어 보며 값을 알아낼 수 있다
-    let found = pages::search(&Masked::new(redactor), &state.wiki, &query, scope);
+    let found = pages::search(&st, &state.wiki, &query, scope);
     let shown = found.pages.iter().take(input.limit as usize);
     let matches: Vec<Value> = shown.map(page).collect();
 
@@ -247,57 +235,120 @@ fn unavailable(message: &str) -> ToolError {
     ToolError::new(Code::WikiUnavailable, message)
 }
 
-/// 폴더가 없으면 점검과 검색이 빈 저장소로 보고 찾은 것이 없다고 답한다.
-fn require_wiki(state: &ReadState) -> Result<(), ToolError> {
-    std::fs::read_dir(&state.wiki)
-        .map(drop)
-        .map_err(|e| unavailable(&format!("{}: {e}", state.wiki.display())))
-}
-
-/// 글을 가려서 읽는 저장소. 줄 번호는 파일과 같다.
-struct Masked<'a> {
+/// 데몬이 위키를 읽는 유일한 길. 저장소 안의 파일만 읽고 글과 이름을 가려서 준다. 줄 번호는 파일과 같다.
+///
+/// 점검이 본문을 자르거나 이스케이프한 뒤에는 비밀값을 찾을 수 없고, 가리지 않은 글에서 검색하면 조각을 넣어 보며
+/// 값을 알아낼 수 있다. 그래서 읽을 때 가린다.
+struct Confined<'a> {
     inner: ReadOnly<Disk>,
+    /// 링크를 모두 따라간 저장소의 위치
+    root: PathBuf,
     redactor: &'a Redactor,
 }
 
-impl Masked<'_> {
-    fn new(redactor: &Redactor) -> Masked<'_> {
-        Masked {
+impl Confined<'_> {
+    /// 저장소나 그 아래 폴더를 읽을 수 없으면 오류다. 점검과 검색은 없는 폴더를 빈 폴더로 보고 찾은 것이 없다고 답한다.
+    fn open(state: &ReadState) -> Result<Confined<'_>, ToolError> {
+        let wiki = &state.wiki;
+        let root = fs::read_dir(wiki)
+            .and_then(|_| fs::canonicalize(wiki))
+            .map_err(|e| unavailable(&format!("{}: {e}", wiki.display())))?;
+        let st = Confined {
             inner: ReadOnly(Disk),
-            redactor,
+            root,
+            redactor: &state.redactor,
+        };
+        for dir in ["wiki", "norms", "raw"] {
+            let dir = wiki.join(dir);
+            if dir.is_symlink() && st.real(&dir).is_none() {
+                return Err(unavailable(&outside(&dir)));
+            }
         }
+        Ok(st)
+    }
+
+    /// 링크와 `..`를 모두 따라간 위치. 저장소 밖이거나 없으면 None이고, 부르는 쪽은 둘을 구분하지 못한다.
+    fn real(&self, path: &Path) -> Option<PathBuf> {
+        let real = fs::canonicalize(path).ok()?;
+        real.starts_with(&self.root).then_some(real)
     }
 }
 
-impl Store for Masked<'_> {
+fn outside(path: &Path) -> String {
+    format!(
+        "{}: 없거나 저장소 밖으로 나가는 경로라 읽지 않음",
+        path.display()
+    )
+}
+
+impl Store for Confined<'_> {
     /// UTF-8이 아닌 글은 그대로 넘긴다. 점검과 검색이 읽지 못한 글로 다룬다.
     fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
-        let bytes = self.inner.read(path)?;
+        let bytes = self.original(path)?;
         Ok(match std::str::from_utf8(&bytes) {
-            Ok(text) => mask_keeping_lines(self.redactor, text).into_bytes(),
+            Ok(text) => self.redactor.text_keeping_lines(text).into_bytes(),
             Err(_) => bytes,
         })
     }
+    fn original(&self, path: &Path) -> Result<Vec<u8>, String> {
+        let real = self.real(path).ok_or_else(|| outside(path))?;
+        if self.inner.is_file(&real) {
+            let size = self.inner.size(&real)?;
+            if size > MAX_FILE_BYTES {
+                return Err(format!(
+                    "{}: {size}바이트라 읽지 않음 (상한 {MAX_FILE_BYTES}바이트)",
+                    path.display()
+                ));
+            }
+        } else if !self.inner.is_dir(&real) {
+            // 이름 있는 파이프는 읽으면 멈춘다
+            return Err(format!("{}: 파일이 아니라 읽지 않음", path.display()));
+        }
+        // 확인한 위치를 읽는다. 적힌 경로를 다시 따라가면 그 사이에 바뀐 링크를 탈 수 있다
+        self.inner.read(&real).map_err(|e| {
+            let from = format!("{}: ", real.display());
+            format!(
+                "{}: {}",
+                path.display(),
+                e.strip_prefix(&from).unwrap_or(&e)
+            )
+        })
+    }
+    fn shown(&self, text: &str) -> String {
+        self.redactor.text(text)
+    }
     fn is_file(&self, path: &Path) -> bool {
-        self.inner.is_file(path)
+        self.real(path).is_some_and(|p| self.inner.is_file(&p))
     }
     fn is_dir(&self, path: &Path) -> bool {
-        self.inner.is_dir(path)
+        self.real(path).is_some_and(|p| self.inner.is_dir(&p))
     }
     fn exists(&self, path: &Path) -> bool {
-        self.inner.exists(path)
+        self.real(path).is_some()
     }
     fn is_link(&self, path: &Path) -> bool {
         self.inner.is_link(path)
     }
-    fn escapes(&self, root: &Path, path: &Path) -> bool {
-        self.inner.escapes(root, path)
+    /// 없는 경로도 참이다.
+    fn escapes(&self, _: &Path, path: &Path) -> bool {
+        self.real(path).is_none()
     }
     fn size(&self, path: &Path) -> Result<u64, String> {
-        self.inner.size(path)
+        self.inner
+            .size(&self.real(path).ok_or_else(|| outside(path))?)
     }
+    /// 밖으로 나가는 링크는 끊긴 링크처럼 파일이 아닌 것으로 적는다. 이름을 빼면 그 페이지를 점검한 것처럼 보인다.
     fn list(&self, dir: &Path) -> Vec<Entry> {
-        self.inner.list(dir)
+        let Some(real) = self.real(dir) else {
+            return Vec::new();
+        };
+        let mut entries = self.inner.list(&real);
+        for e in &mut entries {
+            if e.kind == Kind::File && self.real(&real.join(&e.name)).is_none() {
+                e.kind = Kind::Other;
+            }
+        }
+        entries
     }
     fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
         self.inner.write(path, data)
@@ -305,38 +356,6 @@ impl Store for Masked<'_> {
     fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String> {
         self.inner.append(path, data)
     }
-}
-
-/// 가린 글. 여러 줄이 `***` 하나로 바뀐 자리에는 빈 줄을 넣어 뒤의 줄 번호를 지킨다.
-fn mask_keeping_lines(redactor: &Redactor, text: &str) -> String {
-    let masked = redactor.text(text);
-    let before: Vec<&str> = text.split('\n').collect();
-    let after: Vec<&str> = masked.split('\n').collect();
-    if before.len() == after.len() {
-        return masked;
-    }
-    let mut out = String::new();
-    // before[at..]를 가린 것이 늘 아직 옮기지 않은 줄들이다
-    let mut at = 0;
-    for (i, line) in after.iter().enumerate() {
-        let rest = &after[i + 1..];
-        let mut next = at + 1;
-        if rest.is_empty() {
-            next = before.len();
-        } else if before[at] != *line {
-            while before.len() - next > rest.len()
-                && redactor.text(&before[next..].join("\n")) != rest.join("\n")
-            {
-                next += 1;
-            }
-        }
-        out.push_str(line);
-        out.push_str(&"\n".repeat(next - at));
-        at = next;
-    }
-    // 마지막 줄 뒤에는 줄바꿈이 없다
-    out.pop();
-    out
 }
 
 #[cfg(test)]
@@ -443,7 +462,7 @@ mod tests {
             ),
             (KEY, "***\n\n\n".to_string()),
         ] {
-            let got = mask_keeping_lines(&redactor, text);
+            let got = redactor.text_keeping_lines(text);
             assert_eq!(got, want);
             assert_eq!(got.matches('\n').count(), text.matches('\n').count());
         }

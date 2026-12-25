@@ -2,6 +2,7 @@
 //!
 //! 찾는 모양은 `wiki::rules::secret_hits`와 같다. `tests/shared.rs`가 가린 글에 남는 것이 없는지 견준다.
 
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -53,7 +54,16 @@ static EXAMPLE_HOST: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn mask(text: &str) -> String {
-    let text = PRIVATE_KEY.replace_all(text, REDACTED);
+    mask_lines(&PRIVATE_KEY.replace_all(text, REDACTED))
+}
+
+/// 개인 키의 자리. 모양 가운데 이것만 여러 줄에 걸친다.
+pub fn private_keys(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    PRIVATE_KEY.find_iter(text).map(|m| m.range())
+}
+
+/// 한 줄 안의 모양을 가린다. 줄 수는 바뀌지 않는다.
+pub fn mask_lines(text: &str) -> String {
     text.split('\n')
         .map(mask_line)
         .collect::<Vec<_>>()

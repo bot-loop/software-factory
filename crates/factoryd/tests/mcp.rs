@@ -22,6 +22,8 @@ const TOKEN: &str = "test-token_0123456789-abcdefghijklmnop";
 const SECRET: &str = "planted-\"secret\"  value";
 /// 데몬이 값을 모르고 모양으로 찾는 비밀값.
 const SHAPED: &str = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
+/// 여러 줄이고 두 따옴표가 모두 든 비밀값. 짧은 줄은 혼자서는 찾지 못하고, `repr` 꼴은 어느 쪽도 모른다.
+const LINES: &str = "planted-'multi'-\"one\"\nzq7\nplanted-'multi'-\"two\"";
 /// 다른 빌드가 도는 컴퓨터에서도 넘기지 않게 넉넉히 둔다.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -92,7 +94,9 @@ impl Site {
         for name in redact::base_env_names() {
             cmd.env_remove(name);
         }
-        cmd.env("FACTORYD_TOKEN", TOKEN).env("GH_TOKEN", SECRET);
+        cmd.env("FACTORYD_TOKEN", TOKEN)
+            .env("GH_TOKEN", SECRET)
+            .env("JIRA_API_TOKEN", LINES);
         // 골든을 쓴 때와 시간대(crates/ontology/tests/parity.rs)
         cmd.env("TZ", "Asia/Seoul")
             .env("ONTOLOGY_NOW", "2026-12-18T12:00:00+09:00");
@@ -260,7 +264,14 @@ fn cases(daemon: &Daemon) -> Vec<ToolCase> {
         case("wiki_check", json!({"check": "conflicts"}), false),
         // 읽지 못한 원본의 이름에 비밀값이 있다
         case("wiki_check", json!({"check": "repeated_findings"}), true),
+        case("wiki_check", json!({"check": "retire_candidates"}), true),
+        // 머리말과 읽은 방식의 줄을 따옴표로 싸서 옮겨 적는다
+        case("wiki_check", json!({"check": "structure"}), false),
+        case("wiki_check", json!({"check": "weak_norms"}), false),
         case("wiki_search", json!({"query": "심은 앞"}), false),
+        // 비밀값이 파일 이름에만 있다
+        case("wiki_search", json!({"query": "열쇠"}), false),
+        case("wiki_search", json!({"query": "여러줄"}), false),
         case(
             "wiki_search",
             json!({"query": format!("1 2 3 4 5 6 7 8 {SECRET} {SHAPED}")}),
@@ -304,6 +315,15 @@ fn planted(name: &str) -> Site {
         "wiki/심은 글.md",
         &format!("---\ntitle: 심은 글\n---\n## 어긋나는 것\n- 앞 {SECRET} 가운데 {SHAPED} 뒤\n"),
     );
+    for secret in [SECRET, SHAPED, LINES] {
+        site.wiki_file(&format!("wiki/열쇠 {secret}.md"), "글\n");
+    }
+    site.wiki_file(
+        "wiki/머리말.md",
+        &format!("---\ntitle: 머리말\n앞 {LINES} 뒤\n---\n본문\n"),
+    );
+    site.wiki_file("wiki/여러 줄.md", &format!("여러줄 {LINES} 뒤\n"));
+    site.wiki_file("raw-reading.txt", &format!("앞 {LINES} 뒤\n"));
     // 등록하지 않은 원본이라 --add-raw가 돌면 목록이 생긴다
     site.wiki_file("raw/2026-12-01-원본.md", "원본\n");
     let broken = format!("raw/2026-12-01-실행-{SECRET}-{SHAPED}.md");
@@ -316,7 +336,7 @@ fn planted(name: &str) -> Site {
 fn assert_masked(what: &str, answer: &Value) {
     let text = answer.to_string();
     assert!(text.contains("***"), "{what}: 비밀값이 실리지 않음: {text}");
-    for piece in ["planted", "secret", "ghp_", "ABCDEFGHIJ"] {
+    for piece in ["planted", "secret", "ghp_", "ABCDEFGHIJ", "multi", "zq7"] {
         assert!(!text.contains(piece), "{what}: {piece}가 남음: {text}");
     }
 }
@@ -489,6 +509,193 @@ fn wiki_text_is_masked_before_cutting() {
     // 비밀값의 조각으로 찾아서 있는지 알아낼 수 없다
     let found = daemon.ok("wiki_search", json!({"query": &SHAPED[..8]}));
     assert_eq!(found["total"], 0, "{found}");
+}
+
+/// 파일 이름에 든 비밀값은 조각으로도 전체로도 찾아지지 않는다. `total`이 갈리면 한 글자씩 알아낼 수 있다.
+#[test]
+fn names_do_not_reveal_secrets_to_search() {
+    let site = Site::new("wiki-names");
+    for secret in [SHAPED, SECRET, LINES] {
+        site.wiki_file(&format!("wiki/이름 {secret}.md"), "글\n");
+        site.wiki_file(&format!("norms/{secret}.md"), "글\n");
+    }
+    let daemon = site.start();
+    for query in [
+        "ghp_0123",
+        "HIJ012345",
+        "ghp_9",
+        SHAPED,
+        "planted-",
+        "value",
+        "zq7",
+        "multi",
+        SECRET,
+    ] {
+        let found = daemon.ok("wiki_search", json!({ "query": query }));
+        assert_eq!(found["total"], 0, "{query}: {found}");
+    }
+    let found = daemon.ok("wiki_search", json!({"query": "이름"}));
+    assert_eq!(found["total"], 3, "{found}");
+    for page in found["matches"].as_array().unwrap() {
+        assert_eq!(page["title"], "이름 ***", "{page}");
+        assert_eq!(page["path"], "wiki/이름 ***.md", "{page}");
+    }
+}
+
+/// 저장소 밖의 글, 크기, 있는지 여부가 어느 점검과 검색에서도 나오지 않는다.
+#[cfg(unix)]
+#[test]
+fn wiki_tools_stay_inside_the_repository() {
+    use std::os::unix::fs::symlink;
+    const LEAK: &str = "OUTSIDE-TEXT-LEAK";
+    let site = Site::new("wiki-outside");
+    let root = site.dir.join("wiki");
+    let outside = site.dir.join("밖.md");
+    let page = format!(
+        "---\ntitle: x\nsources: [raw/{LEAK}.md]\nupdated: 2020-01-01\n---\n## 어긋나는 것\n- {LEAK}\n## 규범 후보\n- {LEAK}\n"
+    );
+    fs::write(&outside, &page).unwrap();
+    let daemon = site.start();
+    let every_answer = || {
+        let checks = CHECKS.iter().map(|(name, _)| {
+            let answer = daemon.call("wiki_check", json!({ "check": name }));
+            (name.to_string(), answer)
+        });
+        let found = daemon.call("wiki_search", json!({"query": "x"}));
+        let search = ("검색".to_string(), found);
+        let answers: BTreeMap<String, Value> = checks.chain([search]).collect();
+        for (name, answer) in &answers {
+            assert!(!answer.to_string().contains(LEAK), "{name}: {answer}");
+        }
+        answers
+    };
+
+    // 페이지가 밖으로 나가는 링크면 점검은 까닭을 적은 오류, 검색은 skipped다
+    fs::create_dir_all(root.join("wiki")).unwrap();
+    symlink(&outside, root.join("wiki/x.md")).unwrap();
+    let linked = every_answer();
+    let conflicts = &linked["conflicts"];
+    assert_eq!(conflicts["isError"], true, "{conflicts}");
+    let error = &conflicts["structuredContent"]["error"];
+    assert_eq!(error["code"], "wiki_unavailable");
+    assert!(error["message"].as_str().unwrap().contains("wiki/x.md"));
+    let search = &linked["검색"]["structuredContent"];
+    assert_eq!(
+        (&search["total"], &search["skipped"]),
+        (&json!(0), &json!(["wiki/x.md"]))
+    );
+    // 가리키는 파일이 없을 때와 답이 같아 밖에 무엇이 있는지 알 수 없다
+    fs::remove_file(&outside).unwrap();
+    assert_eq!(every_answer(), linked);
+    fs::remove_file(root.join("wiki/x.md")).unwrap();
+
+    // 근거의 `..`, 원본과 목록의 링크
+    site.wiki_file(
+        "wiki/안.md",
+        "---\ntitle: 안\nsources: [raw/../../밖.md, raw/2026-12-01-실행-T-1.md]\nupdated: 2026-12-01\n---\n글\n",
+    );
+    fs::create_dir_all(root.join("raw")).unwrap();
+    for name in ["raw/2026-12-01-실행-T-1.md", "raw/MANIFEST", "README.md"] {
+        symlink(&outside, root.join(name)).unwrap();
+    }
+    let missing = every_answer();
+    let run = format!("### 2026-12-01 실행\n시도 1 리뷰 지적:\n  - [some-key] {LEAK} 안\n");
+    fs::write(&outside, run).unwrap();
+    assert_eq!(every_answer(), missing);
+
+    // 폴더째 밖으로 나가면 빈 폴더로 보지 않고 오류다
+    let elsewhere = site.dir.join("밖 폴더");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::write(elsewhere.join("x.md"), &page).unwrap();
+    fs::remove_dir_all(root.join("wiki")).unwrap();
+    symlink(&elsewhere, root.join("wiki")).unwrap();
+    for (name, answer) in every_answer() {
+        assert_eq!(answer["isError"], true, "{name}: {answer}");
+    }
+}
+
+/// 상한을 넘는 파일은 읽지 않고 알린다.
+#[test]
+fn huge_wiki_files_are_reported_not_read() {
+    const LIMIT: usize = 1024 * 1024;
+    let site = Site::new("wiki-huge");
+    let daemon = site.start();
+    let text = |len: usize| format!("---\n---\n낱말{}", "x".repeat(len - 14));
+    site.wiki_file("wiki/큰 글.md", &text(LIMIT));
+    let found = daemon.ok("wiki_search", json!({"query": "낱말"}));
+    assert_eq!(
+        (&found["total"], &found["skipped"]),
+        (&json!(1), &json!([]))
+    );
+    site.wiki_file("wiki/큰 글.md", &text(LIMIT + 1));
+    let found = daemon.ok("wiki_search", json!({"query": "낱말"}));
+    assert_eq!(
+        (&found["total"], &found["skipped"]),
+        (&json!(0), &json!(["wiki/큰 글.md"]))
+    );
+    let (code, message) = daemon.err("wiki_check", json!({"check": "conflicts"}));
+    assert_eq!(code, "wiki_unavailable");
+    assert!(
+        message.contains("큰 글.md") && message.contains("상한"),
+        "{message}"
+    );
+}
+
+/// 이름 있는 파이프를 읽으면 쓰는 쪽을 기다리느라 자리가 영영 돌아오지 않는다.
+#[cfg(unix)]
+#[test]
+fn wiki_pipes_are_reported_not_read() {
+    let site = Site::new("wiki-pipe");
+    site.wiki_file("wiki/글.md", "낱말\n");
+    let pipe = site.dir.join("wiki/wiki/파이프.md");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let daemon = site.start();
+    let found = daemon.ok("wiki_search", json!({"query": "낱말"}));
+    assert_eq!(
+        (&found["total"], &found["skipped"]),
+        (&json!(1), &json!(["wiki/파이프.md"]))
+    );
+    let (code, message) = daemon.err("wiki_check", json!({"check": "conflicts"}));
+    assert_eq!(code, "wiki_unavailable");
+    assert!(message.contains("파이프.md"), "{message}");
+}
+
+/// 글은 가려서 읽어도 해시와 바이트 수는 파일의 것이다.
+#[test]
+fn hashes_and_sizes_come_from_the_file() {
+    let site = Site::new("wiki-bytes");
+    let raw = format!("{SHAPED}\n");
+    site.wiki_file("raw/2026-12-01-가.md", &raw);
+    // sha256sum으로 구한 `raw`의 해시
+    site.wiki_file(
+        "raw/MANIFEST",
+        "4bad3331acfd87b11dc1df6103137cc29edf7e1cd4580f7b11ef04ee703d6a96  raw/2026-12-01-가.md\n",
+    );
+    let page = format!(
+        "---\ntitle: 가\nsources: [raw/2026-12-01-가.md]\nupdated: 2026-12-02\n---\n{SHAPED}\n"
+    );
+    site.wiki_file("wiki/가.md", &page);
+    let norm = |title: &str| {
+        let text = format!("---\ntitle: {title}\n---\n{SHAPED}");
+        site.wiki_file(&format!("norms/{title}.md"), &format!("{text}\n"));
+        format!("## {title}.md\n\n{text}\n\n").len()
+    };
+    let together = norm("배포 규범") + norm("새 배포 규범");
+    let daemon = site.start();
+    let lines = |args: Value| daemon.ok("wiki_check", args)["lines"].to_string();
+    let structure = lines(json!({"check": "structure"}));
+    assert!(!structure.contains("내용이 바뀌었습니다"), "{structure}");
+    let compression = lines(json!({"check": "compression"}));
+    for want in [
+        format!("페이지가 {}바이트", page.len()),
+        format!("합({}바이트)", raw.len()),
+    ] {
+        assert!(compression.contains(&want), "{want}: {compression}");
+    }
+    let co_trigger = lines(json!({"check": "co_trigger", "max_bytes": 10}));
+    let want = format!("합이 {together}바이트");
+    assert!(co_trigger.contains(&want), "{want}: {co_trigger}");
 }
 
 #[test]

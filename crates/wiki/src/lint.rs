@@ -86,7 +86,7 @@ pub fn stem(name: &str) -> &str {
 }
 
 fn sha256(st: &dyn Store, path: &Path) -> R<String> {
-    let bytes = st.read(path).map_err(io_err)?;
+    let bytes = st.original(path).map_err(io_err)?;
     let digest = Sha256::digest(&bytes);
     Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
@@ -123,8 +123,9 @@ fn name_of(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)
 }
 
-fn page_stem(rel: &str) -> String {
-    nfc(stem(name_of(rel)))
+/// 페이지의 제목. 읽은 글의 제목이나 링크와 견주므로 이름도 읽은 글과 같은 꼴로 바꾼다.
+pub(crate) fn page_stem(st: &dyn Store, rel: &str) -> String {
+    stem(name_of(&st.shown(&nfc(rel)))).to_string()
 }
 
 fn walk(st: &dyn Store, root: &Path, dir: &str, out: &mut Vec<(Vec<String>, Kind)>) {
@@ -800,10 +801,10 @@ pub fn compression(st: &dyn Store, root: &Path) -> R<(Vec<String>, String)> {
         if meta.superseded() || present.is_empty() {
             continue;
         }
-        let size = st.read(&path).map_err(io_err)?.len() as u64;
+        let size = st.original(&path).map_err(io_err)?.len() as u64;
         let mut raw = 0u64;
         for src in &present {
-            raw += st.read(&root.join(src)).map_err(io_err)?.len() as u64;
+            raw += st.original(&root.join(src)).map_err(io_err)?.len() as u64;
         }
         pages += 1;
         page_bytes += size;
@@ -818,7 +819,7 @@ pub fn compression(st: &dyn Store, root: &Path) -> R<(Vec<String>, String)> {
     }
     let mut raw_bytes = 0u64;
     for src in &used {
-        raw_bytes += st.read(&root.join(src)).map_err(io_err)?.len() as u64;
+        raw_bytes += st.original(&root.join(src)).map_err(io_err)?.len() as u64;
     }
     let ratio = if raw_bytes > 0 {
         page_bytes as f64 / raw_bytes as f64
@@ -842,7 +843,7 @@ pub fn similar_pages(st: &dyn Store, root: &Path) -> R<Vec<String>> {
                 continue;
             };
             if !meta.superseded() {
-                pages.push((nfc(&rel), page_stem(&rel), grams(&body, 3)));
+                pages.push((nfc(&rel), page_stem(st, &rel), grams(&body, 3)));
             }
         }
     }
@@ -874,7 +875,7 @@ fn linked_titles(st: &dyn Store, root: &Path) -> R<HashSet<String>> {
                 continue;
             };
             if !meta.superseded() {
-                let me = page_stem(&rel);
+                let me = page_stem(st, &rel);
                 found.extend(links(&body).into_iter().filter(|n| *n != me));
             }
         }
@@ -889,7 +890,7 @@ pub fn orphans(st: &dyn Store, root: &Path) -> R<Vec<String>> {
         let Some((meta, _)) = load(st, &root.join(&rel))? else {
             continue;
         };
-        let title = page_stem(&rel);
+        let title = page_stem(st, &rel);
         if !meta.superseded() && !linked.contains(&title) {
             found.push(format!(
                 "{}: 목차 말고 이 페이지를 가리키는 페이지가 없습니다. 관련 페이지에서 [[{title}]]로 잇거나 superseded_by로 대체 표시를 하세요",
@@ -917,7 +918,7 @@ pub fn cold(st: &dyn Store, root: &Path, today: Date, days: i128) -> R<Vec<Strin
         };
         let nrel = nfc(&rel);
         let updated = meta.text("updated");
-        if meta.superseded() || linked.contains(&page_stem(&rel)) || cited.contains(&nrel) {
+        if meta.superseded() || linked.contains(&page_stem(st, &rel)) || cited.contains(&nrel) {
             continue;
         }
         if !(is_date_shape(updated) && on_calendar(updated)) {
@@ -954,7 +955,7 @@ pub fn newer_sources(st: &dyn Store, root: &Path) -> R<Vec<String>> {
         let Some((meta, _)) = load(st, &root.join(&rel))? else {
             continue;
         };
-        let (title, updated) = (page_stem(&rel), meta.text("updated"));
+        let (title, updated) = (page_stem(st, &rel), meta.text("updated"));
         if meta.superseded()
             || pystr::len(&title) < MIN_NORM_TITLE
             || !(is_date_shape(updated) && on_calendar(updated))
@@ -983,7 +984,7 @@ pub fn superseded(st: &dyn Store, root: &Path) -> R<(Vec<String>, Vec<String>)> 
             let Some((meta, body)) = load(st, &root.join(&rel))? else {
                 continue;
             };
-            let title = page_stem(&rel);
+            let title = page_stem(st, &rel);
             if !pages.iter().any(|p| p.0 == title) {
                 pages.push((title, nfc(&rel), meta, body));
             }
@@ -1026,14 +1027,13 @@ pub fn co_trigger(st: &dyn Store, root: &Path, max_bytes: i128) -> R<Vec<String>
         let Some((meta, _)) = load(st, &path)? else {
             continue;
         };
-        let title = page_stem(&rel);
+        let title = page_stem(st, &rel);
         if meta.superseded() || pystr::len(&title) < MIN_NORM_TITLE {
             continue;
         }
-        let text = read_utf8(st, &path).map_err(|e| match e {
-            ReadErr::Front(m) => Fatal(m),
-            ReadErr::Decode(f) | ReadErr::Io(f) => f,
-        })?;
+        // load가 같은 파일을 UTF-8로 읽었다
+        let bytes = st.original(&path).map_err(io_err)?;
+        let text = String::from_utf8_lossy(&bytes);
         let text = text.trim_matches(char::is_whitespace);
         sizes.insert(
             title,
@@ -1162,9 +1162,9 @@ pub fn check(st: &dyn Store, root: &Path) -> R<Vec<String>> {
                 continue;
             }
             present.insert(rel.clone());
-            let stem_ = page_stem(&rel0);
+            let stem_ = page_stem(st, &rel0);
             let raw_stem = stem(name_of(&rel0));
-            if stem_ != raw_stem {
+            if nfc(raw_stem) != raw_stem {
                 problems.push(format!("{rel}: {DECOMPOSED}"));
             }
             let (meta, body) = match read_page_raw(st, &root.join(&rel0)) {
@@ -1287,7 +1287,7 @@ pub fn check(st: &dyn Store, root: &Path) -> R<Vec<String>> {
                 ));
             }
             if kind == "norms" && !meta.superseded() {
-                let size = st.read(&root.join(&rel0)).map_err(io_err)?.len() as u64;
+                let size = st.original(&root.join(&rel0)).map_err(io_err)?.len() as u64;
                 if size > MAX_NORM_BYTES {
                     problems.push(format!("{rel}: 파일이 {size}바이트입니다 (상한 {MAX_NORM_BYTES}바이트). software-factory의 문맥 상한(max_bytes)을 넘겨 지시에서 빠질 수 있습니다. 나누거나 줄이세요"));
                 }

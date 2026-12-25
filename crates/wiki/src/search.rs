@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 use std::path::Path;
 
-use crate::lint::{glob_md, stem};
+use crate::lint::{glob_md, page_stem};
 use crate::pystr::{go_lower, len, nfc, universal_newlines};
 use crate::rules::{parse_page, INDEX};
 use crate::store::Store;
@@ -109,15 +109,17 @@ pub fn search(st: &dyn Store, root: &Path, q: &Query, scope: Scope) -> Found {
     let mut pages = Vec::new();
     for dir in scope.dirs() {
         for name in glob_md(st, root, dir) {
-            let path = nfc(&format!("{dir}/{name}"));
-            if path == INDEX {
+            let rel = format!("{dir}/{name}");
+            if nfc(&rel) == INDEX {
                 continue;
             }
+            // 이름도 글처럼 저장소가 보여 주는 꼴에서만 찾는다
+            let path = st.shown(&nfc(&rel));
             let Some(text) = read(st, root, &root.join(dir).join(&name)) else {
                 skipped.push(path);
                 continue;
             };
-            let title = nfc(stem(&name));
+            let title = page_stem(st, &rel);
             pages.extend(look(q, path, title, &text));
         }
     }
