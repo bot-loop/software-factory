@@ -3,6 +3,8 @@
 //! 환경변수와 표준 출력을 읽고 쓰는 곳은 여기이고, 파일은 `io`로만 만진다.
 //! 표준 출력과 표준 오류로 나가는 글은 모두 가림을 거친다.
 
+mod replay;
+
 use std::fmt;
 use std::io::{self, Write};
 use std::panic::{self, AssertUnwindSafe};
@@ -43,36 +45,31 @@ const USAGE: &str =
   run [-json] [-exit-code] <ID>   일감 하나 처리. -json이면 결과를 JSON 한 줄로, -exit-code면 결과마다 다른 종료 코드로
   journal adopt    Go factory가 쓰던 저널을 넘겨받는다. 그 뒤로 Go는 그 프로젝트를 건너뛴다 (-c로만)
   journal release  넘겨받은 저널을 Go factory에 돌려준다 (-c로만)
+  replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out CSV] [-work 폴더]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다. 끝난 칸은 건너뛴다 (실제 일감 창구에는 닿지 않는다)
+  replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 유의 수준] <결과 CSV>      두 설정(이름표나 정체의 앞부분)의 성공 수, 거짓 성공, 시도 수, 비용, Fisher 정확 검정. 후보가 유의하게 나쁘면 3으로 끝난다
   version          빌드한 커밋 (-c, -C와 무관)
 
 -C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
 -j를 주면 그만큼의 프로젝트를 함께 돌린다. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍고, 진행 로그에는 프로젝트 이름이 붙는다.";
 
-const GLOBAL: &[Def] = &[
-    Def {
-        name: "c",
-        is_bool: false,
-    },
-    Def {
-        name: "C",
-        is_bool: false,
-    },
-    Def {
-        name: "j",
-        is_bool: false,
-    },
-];
+const GLOBAL: &[Def] = &[value("c"), value("C"), value("j")];
+const RUN: &[Def] = &[switch("json"), switch("exit-code")];
 
-const RUN: &[Def] = &[
+/// 값을 받는 옵션이다.
+const fn value(name: &'static str) -> Def {
     Def {
-        name: "json",
-        is_bool: true,
-    },
+        name,
+        is_bool: false,
+    }
+}
+
+/// 켜고 끄는 옵션이다.
+const fn switch(name: &'static str) -> Def {
     Def {
-        name: "exit-code",
+        name,
         is_bool: true,
-    },
-];
+    }
+}
 
 /// `claude auth status`와 `codex login status` 하나의 상한이다.
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
@@ -85,7 +82,7 @@ const CODEX_CHATGPT: &str = "Logged in using ChatGPT";
 #[derive(Debug)]
 enum Failure {
     Error(Masked),
-    /// `run -exit-code`에서 올라가지 않은 결과. 결과는 이미 찍었다
+    /// `run -exit-code`에서 올라가지 않은 결과, `replay compare`의 나쁜 후보. 결과는 이미 찍었다
     Outcome {
         code: u8,
         outcome: &'static str,
@@ -103,7 +100,7 @@ impl fmt::Display for Failure {
     }
 }
 
-/// 프로세스의 처음과 끝. 종료 코드는 0, 1, `run -exit-code`의 10~17이다.
+/// 프로세스의 처음과 끝. 종료 코드는 0, 1, `replay compare`의 3, `run -exit-code`의 10~17이다.
 pub fn main() -> ExitCode {
     // 패닉 글에는 다루던 값이 섞일 수 있어 자리만 적는다
     panic::set_hook(Box::new(|info| {
@@ -169,23 +166,35 @@ fn run_command() -> Result<(), Failure> {
     if parsed.arg(0) == "version" {
         return print(&mut io::stdout(), VERSION, &masker);
     }
+    let folder = parsed.string("C");
+    let config = Path::new(match parsed.string("c") {
+        "" if !parsed.is_set("c") => "factory.yaml",
+        path => path,
+    });
+    let cx = Cancel::new();
+    let listen = || {
+        let heard = host::stop_on_signals(&cx);
+        heard.map_err(|e| fail(&format!("신호를 받지 못함: {e}")))
+    };
+    if parsed.arg(0) == "replay" {
+        if !folder.is_empty() {
+            return Err(fail(
+                "replay는 -C와 함께 쓰지 않습니다 (-c로 견줄 설정 하나를 줍니다)",
+            ));
+        }
+        listen()?;
+        return replay::command(&cx, config, &parsed.args[1..], &mut io::stdout(), &masker);
+    }
     let command = Command::read(&parsed.args).map_err(|e| {
         if e.usage {
             diag.write_line(USAGE);
         }
         fail(&e.why)
     })?;
-    let cx = Cancel::new();
-    host::stop_on_signals(&cx).map_err(|e| fail(&format!("신호를 받지 못함: {e}")))?;
-
-    let folder = parsed.string("C");
+    listen()?;
     if folder.is_empty() {
-        let path = match parsed.string("c") {
-            "" if !parsed.is_set("c") => "factory.yaml",
-            path => path,
-        };
-        let path = Path::new(path);
-        return run_project(&cx, path, &command, &mut io::stdout(), None, &masker);
+        let how = Opening::default();
+        return run_project(&cx, config, &command, &mut io::stdout(), &how, &masker);
     }
     if !matches!(command, Command::Run { .. }) {
         return Err(fail(
@@ -300,7 +309,12 @@ fn run_projects(
             return Err(Failure::Error(masker.text(&Stop::Signal.to_string())));
         }
         let name = project_name(path);
-        let run = || run_project(cx, path, command, out, Some(&name), masker);
+        let how = Opening {
+            head: format!("{name}: "),
+            folder: Some(name),
+            ..Opening::default()
+        };
+        let run = || run_project(cx, path, command, out, &how, masker);
         // 한 프로젝트의 결함이 다른 프로젝트를 멈추지 않게 한다
         panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Err(panicked()))
     };
@@ -371,17 +385,29 @@ fn written(wrote: io::Result<()>) -> Result<(), Failure> {
     })
 }
 
+/// 설정 파일에 적을 수 없는 여는 방법이다.
+#[derive(Clone, Debug, Default)]
+struct Opening {
+    /// 진행 로그 줄마다 붙일 머리
+    head: String,
+    /// `-C`로 돌 때 이 프로젝트의 이름. 넘겨받지 않은 저널을 오류 없이 건너뛴다
+    folder: Option<String>,
+    /// 대조 지시로 구현한다(`replay run -control`)
+    control: bool,
+    /// 진행 로그를 버린다. 재생의 test 묶음에서 쓴다
+    quiet: bool,
+}
+
 /// 설정 하나로 명령 하나를 돌린다. 결과는 `out`에, 진행 로그는 표준 오류에 쓴다.
-/// `folder`는 `-C`로 돌 때 이 프로젝트의 이름이고 진행 로그의 머리가 된다.
 fn run_project(
     cx: &Cancel,
     path: &Path,
     command: &Command,
     out: &mut dyn Write,
-    folder: Option<&str>,
+    how: &Opening,
     base: &Masker,
 ) -> Result<(), Failure> {
-    let project = Project::read(path, folder).map_err(|e| Failure::Error(base.text(&e)))?;
+    let project = Project::read(path, how).map_err(|e| Failure::Error(base.text(&e)))?;
     let done = match command {
         Command::Run {
             json,
@@ -391,16 +417,22 @@ fn run_project(
         Command::Adopt => project.hand_over(Recorder::adopt, "넘겨받음", out),
         Command::Release => project.hand_over(Recorder::release, "돌려줌", out),
     };
-    done.map_err(|e| match e {
-        Ended::Failure(failure) => failure,
-        Ended::Error(why) => Failure::Error(project.masker.text(&why)),
-    })
+    done.map_err(|e| e.masked(&project.masker))
 }
 
 /// 프로젝트 안에서 난 오류. 글은 아직 가리지 않았다.
 enum Ended {
     Failure(Failure),
     Error(String),
+}
+
+impl Ended {
+    fn masked(self, masker: &Masker) -> Failure {
+        match self {
+            Ended::Failure(failure) => failure,
+            Ended::Error(why) => Failure::Error(masker.text(&why)),
+        }
+    }
 }
 
 impl From<String> for Ended {
@@ -424,11 +456,11 @@ struct Project {
     secrets: Secrets,
     masker: Arc<Masker>,
     log: Log,
-    folder: Option<String>,
+    how: Opening,
 }
 
 impl Project {
-    fn read(path: &Path, folder: Option<&str>) -> Result<Project, String> {
+    fn read(path: &Path, how: &Opening) -> Result<Project, String> {
         let text = host::read_config(path).map_err(|e| e.to_string())?;
         let config = ProjectConfig::parse(&path.to_string_lossy(), &text);
         let config = config.map_err(|e| e.to_string())?;
@@ -442,10 +474,14 @@ impl Project {
         let secrets: Secrets = config.secrets(&env).collect();
         let masker = Arc::new(Masker::new(&secrets));
         // 머리는 `Log`가 가린 줄에 붙으므로 따로 가린다
-        let head = folder.map_or_else(Masked::default, |name| masker.text(&format!("{name}: ")));
+        let (head, quiet) = (masker.text(&how.head), how.quiet);
         let log = Log::new(
             Arc::clone(&masker),
-            Arc::new(move |line| say_err(&format!("{}{line}", head.as_str()))),
+            Arc::new(move |line| {
+                if !quiet {
+                    say_err(&format!("{}{line}", head.as_str()));
+                }
+            }),
         );
         Ok(Project {
             config,
@@ -454,7 +490,7 @@ impl Project {
             secrets,
             masker,
             log,
-            folder: folder.map(str::to_string),
+            how: how.clone(),
         })
     }
 
@@ -502,7 +538,7 @@ impl Project {
         let state = self.state_dir();
         host::make_state_dir(&state).map_err(|e| e.to_string())?;
         let Some((_held, recorder)) = self.open_journal(&state)? else {
-            let name = self.folder.as_deref().unwrap_or_default();
+            let name = self.how.folder.as_deref().unwrap_or_default();
             // 줄의 머리에 프로젝트 이름을 붙이지 않는다. Go가 내는 줄과 같은 모양이다
             let line = format!("건너뜀\t{name}\tGo factory가 쓰는 저널");
             say_err(self.masker.text(&line).as_str());
@@ -531,7 +567,7 @@ impl Project {
             Ok(_) => Recorder::open_or_create(&journal, host::now),
             Err(_) => Recorder::open(&journal, host::now),
         };
-        if let (Err(JournalError::NotHandedOver(_)), Some(_)) = (&opened, &self.folder) {
+        if let (Err(JournalError::NotHandedOver(_)), Some(_)) = (&opened, &self.how.folder) {
             return Ok(None);
         }
         if let Err(e @ JournalError::NotHandedOver(_)) = &opened {
@@ -555,23 +591,41 @@ impl Project {
 
     /// 명령을 돌릴 곳이다. 컨테이너면 이 상태 폴더의 죽은 실행이 남긴 것을 먼저 치운다. 잠금을 쥔 뒤에만 부른다.
     fn runner(&self, cx: &Cancel, state: &Path) -> Result<Arc<dyn Runner>, String> {
-        let sandbox = &self.config.sandbox;
-        if sandbox.kind == "docker" {
-            let owner = Sha256::digest(state.to_string_lossy().as_bytes());
-            let docker = Docker {
-                memory: sandbox.memory_limit().into(),
-                cpus: sandbox.cpu_limit().into(),
-                agent_network: sandbox.agent_network,
-                agent_env: sandbox.agent_env.clone(),
-                agent_allow: sandbox.agent_allow.clone(),
-                proxy_image: sandbox.proxy_image.clone(),
-                owner: format!("{owner:x}")[..16].to_string(),
-                log: Some(self.log.as_io()),
-                ..Docker::new(sandbox.image.as_str())
-            };
-            docker.sweep(cx).map_err(|e| e.to_string())?;
-            return Ok(Arc::new(docker));
+        let Some(docker) = self.docker(state) else {
+            return Ok(self.host());
+        };
+        docker.sweep(cx).map_err(|e| e.to_string())?;
+        Ok(Arc::new(docker))
+    }
+
+    /// 치우지 않고 명령만 돌릴 곳이다.
+    fn plain_runner(&self, state: &Path) -> Arc<dyn Runner> {
+        match self.docker(state) {
+            Some(docker) => Arc::new(docker),
+            None => self.host(),
         }
+    }
+
+    fn docker(&self, state: &Path) -> Option<Docker> {
+        let sandbox = &self.config.sandbox;
+        if sandbox.kind != "docker" {
+            return None;
+        }
+        let owner = Sha256::digest(state.to_string_lossy().as_bytes());
+        Some(Docker {
+            memory: sandbox.memory_limit().into(),
+            cpus: sandbox.cpu_limit().into(),
+            agent_network: sandbox.agent_network,
+            agent_env: sandbox.agent_env.clone(),
+            agent_allow: sandbox.agent_allow.clone(),
+            proxy_image: sandbox.proxy_image.clone(),
+            owner: format!("{owner:x}")[..16].to_string(),
+            log: Some(self.log.as_io()),
+            ..Docker::new(sandbox.image.as_str())
+        })
+    }
+
+    fn host(&self) -> Arc<dyn Runner> {
         // 비밀값의 이름을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다
         let mut drop = self.config.secret_names();
         let mut keep = AGENT_AUTH_ENVS;
@@ -580,11 +634,11 @@ impl Project {
             drop.extend(ROUTE_ENVS.iter().map(|name| name.to_string()));
             keep = &[OAUTH_TOKEN_ENV];
         }
-        Ok(Arc::new(Host {
+        Arc::new(Host {
             drop,
             agent_keep: keep.iter().map(|name| name.to_string()).collect(),
-            offline: sandbox.verify_offline,
-        }))
+            offline: self.config.sandbox.verify_offline,
+        })
     }
 
     /// host 방식에서 `agent.auth: subscription`이면 명령마다 구독으로 인증하는지 본다.
@@ -692,7 +746,7 @@ impl Project {
             shadow_merge: c.shadow_merge,
             ask_questions: c.agent.ask_questions,
             review_criteria: c.reviewer.criteria,
-            control: false,
+            control: self.how.control,
             factory_version: VERSION.into(),
             agent_program: c.agent.command.first().cloned(),
         })

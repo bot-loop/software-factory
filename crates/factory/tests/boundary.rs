@@ -38,6 +38,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("judge/paths.rs", Layer::Judge),
     ("judge/plan.rs", Layer::Judge),
     ("judge/prompt.rs", Layer::Judge),
+    ("judge/replay.rs", Layer::Judge),
     ("judge/spec.rs", Layer::Judge),
     ("roles.rs", Layer::Roles),
     ("io/mod.rs", Layer::Io),
@@ -51,6 +52,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("io/localmd.rs", Layer::Io),
     ("io/notify.rs", Layer::Io),
     ("io/proc.rs", Layer::Io),
+    ("io/replay.rs", Layer::Io),
     ("io/runner.rs", Layer::Io),
     ("io/state.rs", Layer::Io),
     ("io/workspace.rs", Layer::Io),
@@ -59,6 +61,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("pipeline/recorder.rs", Layer::Pipeline),
     ("pipeline/run.rs", Layer::Pipeline),
     ("cli/mod.rs", Layer::Cli),
+    ("cli/replay.rs", Layer::Cli),
     ("main.rs", Layer::Cli),
 ];
 
@@ -267,6 +270,10 @@ fn upper_layers_touch_the_outside_only_through_io() {
             "crate::io",
             "crate::pipeline"
         ]
+    );
+    assert_eq!(
+        forbidden_names(&read("cli/replay.rs")),
+        ["std::io", "Instant::now", "crate::io"]
     );
     assert_eq!(forbidden_names(&read("main.rs")), ["std::process"]);
 }

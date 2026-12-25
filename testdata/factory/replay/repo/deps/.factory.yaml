@@ -1,0 +1,5 @@
+setup:
+  - sh setup.sh
+verify:
+  - sh sample/check.sh
+refresh_setup_on: [deps.txt, deps.lock]

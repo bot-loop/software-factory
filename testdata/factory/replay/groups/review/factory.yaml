@@ -1,0 +1,13 @@
+# 명세 검사, 리뷰 둘, 지적 지문, 비밀값, 비용 상한
+sandbox: {kind: host, verify_offline: true}
+agent:
+  command: ["@DIR@/agent.sh", implement, json]
+  ask_questions: true
+  retries: 1
+  retry_delay_seconds: 1
+reviewer: {command: ["@DIR@/agent.sh", review], criteria: true}
+second_reviewer: {command: ["@DIR@/agent.sh", review2]}
+spec_check: {command: ["@DIR@/agent.sh", spec]}
+shadow_merge: true
+limits: {max_attempts: 2, max_cost_usd: 1.5}
+record: {prompt_max_bytes: 20000}

@@ -348,6 +348,25 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
 - `io::state`에 `PromptDir`, `io::host`에 설정 읽기와 프로젝트 찾기, `gocompat::yaml`에 실수 읽기를 더함. `cli`와 `pipeline`은 파일을 직접 열지 않음
 - 이 단위의 명령에 없는 것(`poll`, `list` 등)은 모르는 명령으로 거절함
 
+단위 10을 구현하며 더하거나 바꾼 것은 아래임.
+
+- `crates/factory/src/io/replay.rs`를 더함. `cli`와 `judge`는 파일을 열지 못하므로 사례 폴더 읽기, 재생용 프로젝트 폴더, `holdout` 얹기, 결과 CSV를 여기에 둠. 얹기는 `cap-std`의 `Dir` 안에서만 써서 올라간 커밋의 링크가 폴더 밖을 가리켜도 따라가지 않음
+- 결과 CSV의 해석기는 직접 둠. `csv` 크레이트는 어긋난 따옴표를 받아들이고 Go `encoding/csv`는 줄과 열을 적은 오류로 거부함
+- Fisher 정확 검정은 `lgamma` 대신 로그의 누적합으로 셈. 표준 라이브러리에 `lgamma`가 없고, 화면에 나오는 세 자리까지 같음
+- `io::workspace::run_command`를 뽑아 `holdout` 명령이 검증 명령과 같은 자리에서 셸을 부름
+- `journal::Reader::table`이 표 하나를 통째로 읽음. 열 이름을 코드에 다시 적지 않아서 열이 늘면 대조에 바로 들어감
+- `context_pages`는 넣은 페이지를 앞에, 뺀 페이지를 뒤에 놓고 견줌. Go `ContextPages`가 맵을 돌며 적어 두 묶음의 앞뒤가 돌릴 때마다 다름 [실측]. 같은 묶음 안의 순서는 그대로 견줌
+- 파일은 정해 둔 목록 대신 사례의 프로젝트 폴더 전부를 견줌. `.git`과 저널만 빼고, `origin.git`은 브랜치마다의 커밋으로 견줌. 지시 글(`.factory/prompts`)과 검증 폴더에 남은 내용도 여기에 들어감
+- 보호 경로나 비밀값으로 멈춘 실행은 표, 파일, 결과 줄의 어느 차이도 목록으로 넘기지 못함
+- 한 구현이 쓴 결과 CSV를 다른 구현에 주면 모든 칸을 건너뛰는지도 봄. 정체나 사례 해시가 어긋나면 드러남
+- 가림의 시험에 쓰는 값은 host 방식이면 `GITHUB_TOKEN`, docker 방식이면 `agent_env`로 줌. host 방식은 `agent_env`를 받지 않음
+- `replay extract`는 단위 12가 더할 때까지 모르는 명령으로 거절함
+- 두 구현이 함께 가진 결함이 하나 있음. 견줄 설정의 `observe_until`을 따옴표 없이 적으면 재생용 설정에 시각(`2027-01-05T00:00:00Z`)으로 옮겨져 설정 오류로 끝남 [실측]. 정체를 같게 두려고 Go를 따랐고, 따옴표를 붙이면 됨
+- Go와 다르게 거절하는 것이 셋 있음
+  - 이름이 UTF-8이 아닌 사례 폴더
+  - `/`뿐인 `-label`. Go는 받아들여 작업 폴더의 뿌리에 씀
+  - `-split test`에서 `/x/.git/`처럼 빗금으로 끝나는 레포의 부모 폴더 안에 있는 사례. Go는 `.git` 안만 막음
+
 ## 저널
 
 ### 데몬을 거치지 않는 이유
@@ -481,6 +500,8 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | `runs.pushed_sha` | 커밋 시각이 들어 있어 달라짐. 그 커밋의 트리 해시, 부모, 글로 바꿔 견줌 |
 | CSV의 `seconds` | 수인지만 봄 |
 | `notify.log`, `memory/runs/`, 일감 코멘트의 시각 | 정해진 시각 꼴을 `<시각>`으로 바꿔 견줌 |
+| `context_pages`에서 넣은 묶음과 뺀 묶음의 앞뒤 | 넣은 것을 앞에 두고 견줌 |
+| 가짜 `docker`가 받은 컨테이너와 네트워크의 이름 | 이름 끝의 무작위 글자를 `<이름>`으로 바꿔 견줌 |
 
 - 여기에 구현이 달라서 다른 `factory_version` 하나를 더함. Go는 커밋, Rust는 `rs-커밋`임
 - 위 값의 목록은 `parity::journal::NORMALIZED`에 두고, 그 밖의 열은 줄 수와 순서까지 같아야 함
@@ -704,7 +725,7 @@ CREATE INDEX IF NOT EXISTS finding_verdicts_key ON finding_verdicts(key, id);
 | `crates/factory/src/pipeline/mod.rs`, `run.rs`, `publish.rs`, `recorder.rs` | 9 | 실행 하나의 흐름, 기록 |
 | `crates/factory/src/main.rs`, `crates/factory/src/cli/mod.rs`, `build.rs`, `crates/factory/build.rs` | 9 | 명령줄, 역할 채우기, 빌드 커밋. `cli/mod.rs`는 10~13도 명령을 더함 |
 | `crates/factory/tests/pipeline.rs` | 9, 11 | 실행 흐름, 비밀값 심기, 원인마다의 결과 |
-| `crates/factory/src/judge/replay.rs`, `crates/factory/src/cli/replay.rs` | 10 | 재생. `extract`는 12 |
+| `crates/factory/src/judge/replay.rs`, `crates/factory/src/io/replay.rs`, `crates/factory/src/cli/replay.rs` | 10 | 재생. `extract`는 12 |
 | `crates/parity/Cargo.toml`, `crates/parity/src/lib.rs`, `crates/parity/src/journal.rs`, `crates/parity/src/pair.rs` | 10 | 저널 견주기, 두 바이너리 차례로 돌리기, 허용 차이 |
 | `crates/factory/tests/replay_parity.rs` | 10, 11 | 재생 대조, 원인마다의 사례 |
 | `crates/factory/src/pipeline/poll.rs`, `resume.rs`, `rework.rs`, `settle.rs`, `scout.rs` | 11 | 주기 실행 |

@@ -1,0 +1,3 @@
+verify:
+  - sh sample/check.sh
+verfy: [x]

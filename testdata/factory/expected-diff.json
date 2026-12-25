@@ -1,0 +1,50 @@
+[
+  {
+    "case": "syntax",
+    "place": "stderr:1",
+    "go": "syntax 설정이 YAML이 아님: R-1 필수 절 검사를 건너뜀 (base의 .factory.yaml를 읽지 못함): 대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'",
+    "rust": "syntax 설정이 YAML이 아님: R-1 필수 절 검사를 건너뜀 (base의 .factory.yaml를 읽지 못함): 대상 레포 설정 오류: .factory.yaml: yaml: line 2: while parsing a flow sequence, expected ',' or ']'",
+    "reason": "library_text",
+    "why": "YAML 문법 오류의 문구와 줄 번호는 해석기가 정함. 오류라는 것, 결과, 원인은 같음"
+  },
+  {
+    "case": "syntax 설정이 YAML이 아님",
+    "place": "runs.detail[1]",
+    "go": "대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'",
+    "rust": "대상 레포 설정 오류: .factory.yaml: yaml: line 2: while parsing a flow sequence, expected ',' or ']'",
+    "reason": "library_text",
+    "why": "YAML 문법 오류의 문구와 줄 번호는 해석기가 정함. 오류라는 것, 결과, 원인은 같음"
+  },
+  {
+    "case": "syntax 설정이 YAML이 아님",
+    "place": ".factory/notify.log:2",
+    "go": "대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'",
+    "rust": "대상 레포 설정 오류: .factory.yaml: yaml: line 2: while parsing a flow sequence, expected ',' or ']'",
+    "reason": "library_text",
+    "why": "YAML 문법 오류의 문구와 줄 번호는 해석기가 정함. 오류라는 것, 결과, 원인은 같음"
+  },
+  {
+    "case": "syntax 설정이 YAML이 아님",
+    "place": "factory.log:1",
+    "go": "{\"task\":\"R-1\",\"outcome\":\"escalated\",\"attempts\":0,\"url\":\"\",\"detail\":\"대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'\"}",
+    "rust": "{\"task\":\"R-1\",\"outcome\":\"escalated\",\"attempts\":0,\"url\":\"\",\"detail\":\"대상 레포 설정 오류: .factory.yaml: yaml: line 2: while parsing a flow sequence, expected ',' or ']'\"}",
+    "reason": "library_text",
+    "why": "YAML 문법 오류의 문구와 줄 번호는 해석기가 정함. 오류라는 것, 결과, 원인은 같음"
+  },
+  {
+    "case": "syntax 설정이 YAML이 아님",
+    "place": "memory/runs/1--R-1.md:6",
+    "go": "대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'",
+    "rust": "대상 레포 설정 오류: .factory.yaml: yaml: line 2: while parsing a flow sequence, expected ',' or ']'",
+    "reason": "library_text",
+    "why": "YAML 문법 오류의 문구와 줄 번호는 해석기가 정함. 오류라는 것, 결과, 원인은 같음"
+  },
+  {
+    "case": "syntax 설정이 YAML이 아님",
+    "place": "tasks/R-1.md:14",
+    "go": "대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'",
+    "rust": "대상 레포 설정 오류: .factory.yaml: yaml: line 2: while parsing a flow sequence, expected ',' or ']'",
+    "reason": "library_text",
+    "why": "YAML 문법 오류의 문구와 줄 번호는 해석기가 정함. 오류라는 것, 결과, 원인은 같음"
+  }
+]

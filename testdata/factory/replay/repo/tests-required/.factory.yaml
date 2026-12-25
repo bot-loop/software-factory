@@ -1,0 +1,3 @@
+verify:
+  - sh sample/check.sh
+require_tests_for: [sample/]

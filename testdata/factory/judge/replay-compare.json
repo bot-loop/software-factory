@@ -1,0 +1,487 @@
+[
+  {
+    "name": "나쁜 후보는 3",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nx\t9/9\t4/9\n합계\t9/9\t4/9\n거짓 성공(올라갔지만 holdout 실패)\t0\t5\n시도 수 중앙값\t1\t2\n비용 합(USD)\t0.90\t1.80\nFisher 정확 검정(양쪽) p = 0.029\n판정: 후보가 기준보다 나쁩니다\n시도 분포\t1:9\t2:9\n경계 사례\tx\t9/9\t4/9\n안내: 두 설정 모두 replay run -only x -n 18 으로 경계 사례의 반복을 늘려 다시 견줍니다\n",
+    "stderr": "",
+    "code": 3
+  },
+  {
+    "name": "나은 후보는 0",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "cand",
+      "-b",
+      "base",
+      "{csv}"
+    ],
+    "stdout": "case\tcand\tbase\nx\t4/9\t9/9\n합계\t4/9\t9/9\n거짓 성공(올라갔지만 holdout 실패)\t5\t0\n시도 수 중앙값\t2\t1\n비용 합(USD)\t1.80\t0.90\nFisher 정확 검정(양쪽) p = 0.029\n판정: 후보가 기준보다 낫습니다\n시도 분포\t2:9\t1:9\n경계 사례\tx\t4/9\t9/9\n안내: 두 설정 모두 replay run -only x -n 18 으로 경계 사례의 반복을 늘려 다시 견줍니다\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "유의 수준을 낮춤",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "-alpha",
+      "0.01",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nx\t9/9\t4/9\n합계\t9/9\t4/9\n거짓 성공(올라갔지만 holdout 실패)\t0\t5\n시도 수 중앙값\t1\t2\n비용 합(USD)\t0.90\t1.80\nFisher 정확 검정(양쪽) p = 0.029\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.01)\n시도 분포\t1:9\t2:9\n경계 사례\tx\t9/9\t4/9\n안내: 두 설정 모두 replay run -only x -n 18 으로 경계 사례의 반복을 늘려 다시 견줍니다\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "유의 수준 1",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "base",
+      "-alpha=1",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tbase\nx\t9/9\t9/9\n합계\t9/9\t9/9\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.90\t0.90\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 1.00)\n시도 분포\t1:9\t1:9\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "유의 수준이 수가 아님",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "-alpha",
+      "x",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: invalid value \"x\" for flag -alpha: parse error\n",
+    "code": 1
+  },
+  {
+    "name": "모르는 옵션",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-x",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: flag provided but not defined: -x\n",
+    "code": 1
+  },
+  {
+    "name": "이름이 없음",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: 쓰는 법: factory replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 0.05] <결과 CSV>\n",
+    "code": 1
+  },
+  {
+    "name": "파일이 없음",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand"
+    ],
+    "stdout": "",
+    "stderr": "오류: 쓰는 법: factory replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 0.05] <결과 CSV>\n",
+    "code": 1
+  },
+  {
+    "name": "모르는 묶음",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "-split",
+      "all",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: 쓰는 법: factory replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 0.05] <결과 CSV>\n",
+    "code": 1
+  },
+  {
+    "name": "없는 이름표",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "\"없음\"",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: \"\\\"없음\\\"\"의 dev 결과가 없습니다\n",
+    "code": 1
+  },
+  {
+    "name": "옛 줄은 test가 아님",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds\nbase,x,1,1,published,,pass,1,100000,5\nbase,x,2,1,published,,pass,1,100000,5\nbase,x,3,1,published,,pass,1,100000,5\nbase,x,4,1,published,,pass,1,100000,5\nbase,x,5,1,published,,pass,1,100000,5\nbase,x,6,1,published,,pass,1,100000,5\nbase,x,7,1,published,,pass,1,100000,5\nbase,x,8,1,published,,pass,1,100000,5\nbase,x,9,1,published,,pass,1,100000,5\ncand,x,1,1,published,,pass,2,200000,5\ncand,x,2,1,published,,pass,2,200000,5\ncand,x,3,1,published,,pass,2,200000,5\ncand,x,4,1,published,,pass,2,200000,5\ncand,x,5,0,published,,fail,2,200000,5\ncand,x,6,0,published,,fail,2,200000,5\ncand,x,7,0,published,,fail,2,200000,5\ncand,x,8,0,published,,fail,2,200000,5\ncand,x,9,0,published,,fail,2,200000,5\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "-split",
+      "test",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: \"base\"의 test 결과가 없습니다\n",
+    "code": 1
+  },
+  {
+    "name": "정체가 섞임",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,0,1,1111111111111111111111111111111111111111111111111111111111111111,s-x,published,dev,3,v\nbase,x,1,0,escalated,,none,1,0,1,2222222222222222222222222222222222222222222222222222222222222222,s-x,published,dev,3,v\ncand,x,1,1,published,,none,1,0,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: \"base\"에 정체가 둘 이상 섞였습니다: 111111111111 1줄, 222222222222 1줄. -a, -b에 정체의 앞 8자 이상을 적어 고릅니다\n",
+    "code": 1
+  },
+  {
+    "name": "정체의 앞부분으로 고름",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,0,1,1111111111111111111111111111111111111111111111111111111111111111,s-x,published,dev,3,v\nbase,x,1,0,escalated,,none,1,0,1,2222222222222222222222222222222222222222222222222222222222222222,s-x,published,dev,3,v\ncand,x,1,1,published,,none,1,0,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "22222222",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\t22222222\tcand\nx\t0/1\t1/1\n합계\t0/1\t1/1\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t-\t1:1\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "짧은 앞부분",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,0,1,1111111111111111111111111111111111111111111111111111111111111111,s-x,published,dev,3,v\nbase,x,1,0,escalated,,none,1,0,1,2222222222222222222222222222222222222222222222222222222222222222,s-x,published,dev,3,v\ncand,x,1,1,published,,none,1,0,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "2222222",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: \"2222222\"의 dev 결과가 없습니다\n",
+    "code": 1
+  },
+  {
+    "name": "정체 없는 줄이 섞임",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,0,1,bbbbbbbb,s-x,published,dev,3,v\nbase,x,1,1,published,,none,1,0,1,,s-x,published,dev,3,v\ncand,x,1,1,published,,none,1,0,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: \"base\"에 정체가 둘 이상 섞였습니다: (정체 없음) 1줄, bbbbbbbb 1줄. -a, -b에 정체의 앞 8자 이상을 적어 고릅니다\n",
+    "code": 1
+  },
+  {
+    "name": "내용이 다른 사례",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,0,1,bbbbbbbb,one,published,dev,3,v\ncand,x,1,1,published,,none,1,0,1,cccccccc,two,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: 사례 x의 내용이 결과 사이에 다릅니다. 다른 문제를 푼 결과라 견줄 수 없습니다\n",
+    "code": 1
+  },
+  {
+    "name": "내용이 다른 test 사례",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,t-one,1,1,published,,none,1,0,1,bbbbbbbb,one,published,test,3,v\ncand,t-two,1,1,published,,none,1,0,1,cccccccc,two,published,test,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "-split",
+      "test",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: 두 결과의 test 사례가 다릅니다. 다른 문제를 푼 결과라 견줄 수 없습니다\n",
+    "code": 1
+  },
+  {
+    "name": "test는 합계만",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,t-a,1,1,published,,none,3,0,1,bbbbbbbb,s-t-a,halted,test,3,v\nbase,t-a,1,0,escalated,,none,1,0,1,bbbbbbbb,s-t-a,published,test,3,v\ncand,t-a,1,1,published,,none,1,0,1,cccccccc,s-t-a,published,test,3,v\nbase,t-b,1,1,published,,none,3,0,1,bbbbbbbb,s-t-b,halted,test,3,v\nbase,t-b,1,0,escalated,,none,1,0,1,bbbbbbbb,s-t-b,published,test,3,v\ncand,t-b,1,1,published,,none,1,0,1,cccccccc,s-t-b,published,test,3,v\nbase,dev,1,1,published,,none,1,0,1,bbbbbbbb,s-dev,published,dev,3,v\ncand,dev,1,1,published,,none,1,0,1,cccccccc,s-dev,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "-split",
+      "test",
+      "{csv}"
+    ],
+    "stdout": "합계\t2/4\t2/2\nFisher 정확 검정(양쪽) p = 0.467\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "더한 줄",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,easy,1,1,published,,none,1,0,1,bbbbbbbb,s-easy,published,dev,3,v\ncand,easy,1,1,published,,none,2,0,1,cccccccc,s-easy,published,dev,3,v\nbase,stop,1,1,published,,none,1,0,1,bbbbbbbb,s-stop,halted,dev,3,v\ncand,stop,1,0,escalated,,none,1,0,1,cccccccc,s-stop,halted,dev,3,v\nbase,easy,1,1,published,,none,1,0,1,bbbbbbbb,s-easy,published,dev,3,v\ncand,easy,1,1,published,,none,2,0,1,cccccccc,s-easy,published,dev,3,v\nbase,stop,1,1,published,,none,1,0,1,bbbbbbbb,s-stop,halted,dev,3,v\ncand,stop,1,0,escalated,,none,1,0,1,cccccccc,s-stop,halted,dev,3,v\nbase,easy,1,1,published,,none,1,0,1,bbbbbbbb,s-easy,published,dev,3,v\ncand,easy,1,1,published,,none,2,0,1,cccccccc,s-easy,published,dev,3,v\nbase,stop,1,1,published,,none,1,0,1,bbbbbbbb,s-stop,halted,dev,3,v\ncand,stop,1,0,escalated,,none,1,0,1,cccccccc,s-stop,halted,dev,3,v\nbase,edge,1,1,published,,none,3,0,1,bbbbbbbb,s-edge,published,dev,3,v\ncand,edge,1,1,published,,none,1,0,1,cccccccc,s-edge,published,dev,3,v\ncand,edge,1,1,published,,none,1,0,1,cccccccc,s-edge,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\neasy\t3/3\t3/3\nedge\t1/1\t2/2\nstop\t3/3\t0/3\n합계\t7/7\t5/8\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 0.200\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n나오면 안 되는 PR\t3\t0\n시도 분포\t1:6 3:1\t1:2 2:3\n경계 사례\tedge\t1/1\t2/2\n경계 사례를 뺀 합계\t6/6\t3/6\tp = 0.182\n반복 수가 다름\tedge\t1\t2\n안내: 두 설정 모두 replay run -only edge -n 4 으로 경계 사례의 반복을 늘려 다시 견줍니다\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "비용과 소수 중앙값",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,1234567,1,bbbbbbbb,s-x,published,dev,3,v\nbase,x,1,1,published,,none,2,5000,1,bbbbbbbb,s-x,published,dev,3,v\ncand,x,1,1,published,,none,4,2345000,1,cccccccc,s-x,published,dev,3,v\ncand,x,1,1,published,,none,6,5000,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nx\t2/2\t2/2\n합계\t2/2\t2/2\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1.5\t5\n비용 합(USD)\t1.24\t2.35\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t1:1 2:1\t4:1 6:1\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "올라간 줄이 없음",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,0,escalated,,none,1,0,1,bbbbbbbb,s-x,published,dev,3,v\ncand,x,1,0,escalated,,none,1,0,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nx\t0/1\t0/1\n합계\t0/1\t0/1\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t-\t-\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "이름표만 같은 여러 사례",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,b,1,1,published,,none,1,0,1,bbbbbbbb,s-b,published,dev,3,v\ncand,b,1,1,published,,none,1,0,1,cccccccc,s-b,published,dev,3,v\nbase,B,1,1,published,,none,1,0,1,bbbbbbbb,s-B,published,dev,3,v\ncand,B,1,1,published,,none,1,0,1,cccccccc,s-B,published,dev,3,v\nbase,가,1,1,published,,none,1,0,1,bbbbbbbb,s-가,published,dev,3,v\ncand,가,1,1,published,,none,1,0,1,cccccccc,s-가,published,dev,3,v\nbase,나,1,1,published,,none,1,0,1,bbbbbbbb,s-나,published,dev,3,v\ncand,나,1,0,escalated,,none,1,0,1,cccccccc,s-나,published,dev,3,v\nbase,a-1,1,1,published,,none,1,0,1,bbbbbbbb,s-a-1,published,dev,3,v\ncand,a-1,1,1,published,,none,1,0,1,cccccccc,s-a-1,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nB\t1/1\t1/1\na-1\t1/1\t1/1\nb\t1/1\t1/1\n가\t1/1\t1/1\n나\t1/1\t0/1\n합계\t5/5\t4/5\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t1:5\t1:4\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "많은 줄",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,c0,0,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,1,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,2,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,3,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,4,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,5,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,6,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,7,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,8,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,9,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,10,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,11,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,12,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,13,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,14,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,15,0,escalated,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,16,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,17,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,18,0,escalated,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,19,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,20,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,21,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,22,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,23,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,24,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,25,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,26,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,27,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,28,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,29,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,30,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,31,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,32,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,33,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,34,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,35,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,36,0,escalated,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,37,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,38,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,39,0,escalated,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,40,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,41,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,42,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,43,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,44,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,45,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,46,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,47,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,48,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,49,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,50,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,51,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,52,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,53,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,54,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,55,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,56,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,57,0,escalated,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,58,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,59,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,60,0,escalated,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,61,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,62,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,63,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,64,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,65,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,66,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,67,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,68,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,69,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,70,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,71,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,72,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,73,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,74,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,75,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,76,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,77,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,78,0,escalated,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,79,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,80,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,81,0,escalated,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,82,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,83,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,84,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,85,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,86,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,87,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,88,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,89,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,90,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,91,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,92,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,93,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,94,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,95,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,96,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,97,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,98,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,99,0,escalated,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,100,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,101,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,102,0,escalated,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,103,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,104,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,105,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,106,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,107,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,108,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,109,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,110,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,111,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,112,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,113,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,114,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,115,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,116,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,117,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,118,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,119,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,120,0,escalated,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,121,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,122,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,123,0,escalated,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,124,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,125,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,126,0,escalated,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,127,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,128,1,published,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,129,0,escalated,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,130,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,131,1,published,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,132,0,escalated,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\nbase,c0,133,1,published,,none,1,0,1,bbbbbbbb,s-c0,published,dev,3,v\nbase,c1,134,1,published,,none,1,0,1,bbbbbbbb,s-c1,published,dev,3,v\nbase,c2,135,0,escalated,,none,1,0,1,bbbbbbbb,s-c2,published,dev,3,v\nbase,c3,136,1,published,,none,1,0,1,bbbbbbbb,s-c3,published,dev,3,v\nbase,c4,137,1,published,,none,1,0,1,bbbbbbbb,s-c4,published,dev,3,v\nbase,c5,138,0,escalated,,none,1,0,1,bbbbbbbb,s-c5,published,dev,3,v\nbase,c6,139,1,published,,none,1,0,1,bbbbbbbb,s-c6,published,dev,3,v\ncand,c0,0,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,1,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,2,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,3,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,4,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,5,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,6,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,7,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,8,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,9,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,10,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,11,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,12,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,13,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,14,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,15,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,16,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,17,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,18,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,19,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,20,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,21,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,22,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,23,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,24,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,25,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,26,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,27,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,28,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,29,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,30,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,31,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,32,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,33,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,34,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,35,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,36,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,37,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,38,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,39,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,40,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,41,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,42,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,43,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,44,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,45,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,46,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,47,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,48,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,49,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,50,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,51,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,52,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,53,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,54,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,55,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,56,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,57,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,58,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,59,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,60,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,61,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,62,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,63,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,64,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,65,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,66,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,67,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,68,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,69,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,70,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,71,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,72,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,73,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,74,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,75,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,76,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,77,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,78,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,79,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,80,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,81,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,82,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,83,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,84,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,85,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,86,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,87,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,88,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,89,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,90,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,91,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,92,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,93,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,94,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,95,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,96,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,97,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,98,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,99,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,100,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,101,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,102,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,103,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,104,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,105,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,106,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,107,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,108,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,109,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,110,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,111,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,112,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,113,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,114,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,115,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,116,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,117,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,118,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,119,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,120,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,121,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,122,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,123,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,124,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,125,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,126,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,127,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,128,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,129,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,130,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,131,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,132,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,133,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,134,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,135,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,136,0,escalated,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,137,1,published,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,138,0,escalated,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,139,1,published,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,140,0,escalated,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,141,1,published,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,142,0,escalated,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\ncand,c3,143,1,published,,none,1,0,1,cccccccc,s-c3,published,dev,3,v\ncand,c4,144,0,escalated,,none,1,0,1,cccccccc,s-c4,published,dev,3,v\ncand,c5,145,1,published,,none,1,0,1,cccccccc,s-c5,published,dev,3,v\ncand,c6,146,0,escalated,,none,1,0,1,cccccccc,s-c6,published,dev,3,v\ncand,c0,147,1,published,,none,1,0,1,cccccccc,s-c0,published,dev,3,v\ncand,c1,148,0,escalated,,none,1,0,1,cccccccc,s-c1,published,dev,3,v\ncand,c2,149,1,published,,none,1,0,1,cccccccc,s-c2,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nc0\t13/20\t11/22\nc1\t14/20\t11/22\nc2\t13/20\t11/22\nc3\t13/20\t11/21\nc4\t14/20\t10/21\nc5\t13/20\t11/21\nc6\t13/20\t10/21\n합계\t93/140\t75/150\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 0.006\n판정: 후보가 기준보다 나쁩니다\n시도 분포\t1:93\t1:75\n경계 사례\tc0\t13/20\t11/22\n경계 사례\tc1\t14/20\t11/22\n경계 사례\tc2\t13/20\t11/22\n경계 사례\tc3\t13/20\t11/21\n경계 사례\tc4\t14/20\t10/21\n경계 사례\tc5\t13/20\t11/21\n경계 사례\tc6\t13/20\t10/21\n반복 수가 다름\tc0\t20\t22\n반복 수가 다름\tc1\t20\t22\n반복 수가 다름\tc2\t20\t22\n반복 수가 다름\tc3\t20\t21\n반복 수가 다름\tc4\t20\t21\n반복 수가 다름\tc5\t20\t21\n반복 수가 다름\tc6\t20\t21\n안내: 두 설정 모두 replay run -only c0,c1,c2,c3,c4,c5,c6 -n 44 으로 경계 사례의 반복을 늘려 다시 견줍니다\n",
+    "stderr": "",
+    "code": 3
+  },
+  {
+    "name": "따옴표와 CRLF",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\r\n\"ba,se\",x,1,1,published,,none,1,0,1,bbbbbbbb,s-x,published,dev,3,v\r\n\"c \"\"and\"\" d\",x,1,1,published,,none,1,0,1,cccccccc,s-x,published,dev,3,v\r\n",
+    "args": [
+      "-a",
+      "ba,se",
+      "-b",
+      "c \"and\" d",
+      "{csv}"
+    ],
+    "stdout": "case\tba,se\tc \"and\" d\nx\t1/1\t1/1\n합계\t1/1\t1/1\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t1:1\t1:1\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "빈 줄은 건너뜀",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\n\nbase,x,1,1,published,,none,1,0,1,bbbbbbbb,s-x,published,dev,3,v\n\ncand,x,1,1,published,,none,1,0,1,cccccccc,s-x,published,dev,3,v\n\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nx\t1/1\t1/1\n합계\t1/1\t1/1\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t1\t1\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t1:1\t1:1\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "수가 아닌 시도",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,x,0,1,bbbbbbbb,s-x,published,dev,3,v\ncand,x,1,1,published,,none,+2,1.5,1,cccccccc,s-x,published,dev,3,v\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "case\tbase\tcand\nx\t1/1\t1/1\n합계\t1/1\t1/1\n거짓 성공(올라갔지만 holdout 실패)\t0\t0\n시도 수 중앙값\t0\t2\n비용 합(USD)\t0.00\t0.00\nFisher 정확 검정(양쪽) p = 1.000\n판정: 이 횟수로는 차이를 말할 수 없습니다 (p >= 0.05)\n시도 분포\t0:1\t2:1\n",
+    "stderr": "",
+    "code": 0
+  },
+  {
+    "name": "머리 줄이 다름",
+    "csv": "a,b\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: 결과 CSV의 머리 줄이 다릅니다\n",
+    "code": 1
+  },
+  {
+    "name": "빈 파일",
+    "csv": "",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: 결과 CSV의 머리 줄이 다릅니다\n",
+    "code": 1
+  },
+  {
+    "name": "머리 줄뿐",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: \"base\"의 dev 결과가 없습니다\n",
+    "code": 1
+  },
+  {
+    "name": "열 수가 다름",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nbase,x,1,1,published,,none,1,0,1,bbbbbbbb,s-x,published,dev,3,v\ncand,x\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: record on line 3: wrong number of fields\n",
+    "code": 1
+  },
+  {
+    "name": "따옴표가 없는 자리의 따옴표",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\nba\"se,x\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: parse error on line 2, column 3: bare \" in non-quoted-field\n",
+    "code": 1
+  },
+  {
+    "name": "닫은 따옴표 뒤의 글",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\n\"base\"x,y\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: parse error on line 2, column 6: extraneous or missing \" in quoted-field\n",
+    "code": 1
+  },
+  {
+    "name": "닫히지 않은 따옴표",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\n\"base,x\ny\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: record on line 2; parse error on line 3, column 3: extraneous or missing \" in quoted-field\n",
+    "code": 1
+  },
+  {
+    "name": "여러 줄에 걸친 값의 오류",
+    "csv": "label,case,repeat,success,outcome,cause,holdout,attempts,cost_micros,seconds,identity,case_sha,expect,split,max_attempts,factory_version\n\"base\nx\"y,z\n",
+    "args": [
+      "-a",
+      "base",
+      "-b",
+      "cand",
+      "{csv}"
+    ],
+    "stdout": "",
+    "stderr": "오류: record on line 2; parse error on line 3, column 2: extraneous or missing \" in quoted-field\n",
+    "code": 1
+  }
+]

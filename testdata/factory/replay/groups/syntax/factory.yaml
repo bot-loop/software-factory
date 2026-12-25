@@ -1,0 +1,5 @@
+# 두 구현의 YAML 해석기가 다른 문구를 내는 자리(testdata/factory/expected-diff.json)
+sandbox: {kind: host}
+agent: {command: ["@DIR@/agent.sh", implement]}
+memory: {dir: memory}
+limits: {max_attempts: 1}

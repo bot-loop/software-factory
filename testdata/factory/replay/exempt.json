@@ -1,0 +1,17 @@
+[
+  {
+    "cause": "timeout",
+    "why": "가장 짧은 상한이 1분이라 사례 하나가 1분을 넘김",
+    "test": "a_timed_out_run_is_verified_but_not_published"
+  },
+  {
+    "cause": "error",
+    "why": "git이나 저널의 고장을 두 구현에 똑같이 낼 수 없음",
+    "test": "a_failure_after_push_leaves_the_run_open"
+  },
+  {
+    "cause": "usage_limit",
+    "why": "재생이 줄을 쓰지 않고 1로 끝남",
+    "test": "a_usage_limit_returns_the_task"
+  }
+]

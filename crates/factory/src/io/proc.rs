@@ -100,7 +100,7 @@ impl Exit {
     }
 
     /// Go `ProcessState.String`과 같은 글이다.
-    fn ended(&self) -> String {
+    pub fn ended(&self) -> String {
         let Some(signal) = self.status.signal() else {
             return format!("exit status {}", self.code());
         };

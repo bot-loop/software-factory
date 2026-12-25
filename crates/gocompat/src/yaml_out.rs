@@ -18,6 +18,8 @@ pub enum Value {
     Int(i64),
     Float(f64),
     Str(String),
+    /// 따옴표 없이 그대로 쓰는 글. `i64`를 넘는 정수와 시각의 자리다
+    Plain(String),
     Seq(Vec<Value>),
     /// 적은 순서대로 쓴다. Go 구조체의 자리다. Go 맵이면 `Value::go_map`으로 만든다.
     Map(Vec<(String, Value)>),
@@ -96,6 +98,7 @@ impl Emitter {
             Value::Int(n) => self.scalar(&n.to_string(), Style::Plain, place),
             Value::Float(v) => self.scalar(&float_text(*v), Style::Plain, place),
             Value::Str(s) => self.scalar(s, wanted_style(s), place),
+            Value::Plain(s) => self.scalar(s, Style::Plain, place),
             Value::Seq(items) if items.is_empty() => self.empty("[", "]"),
             Value::Map(pairs) if pairs.is_empty() => self.empty("{", "}"),
             Value::Seq(items) => {

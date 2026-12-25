@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use rusqlite::types::ValueRef;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row, ToSql};
 
 use crate::core::known;
@@ -145,6 +146,24 @@ pub struct ExtractRow {
     pub task_id: String,
     pub title: String,
     pub base_sha: String,
+}
+
+/// 표의 칸 하나. SQLite에 적힌 형 그대로다.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cell {
+    Null,
+    Int(i64),
+    Real(f64),
+    /// 깨진 UTF-8은 U+FFFD로 바꾼 것이다
+    Text(String),
+    Blob(Vec<u8>),
+}
+
+/// 통째로 읽은 표. 줄은 적은 차례다.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Table {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<Cell>>,
 }
 
 /// 읽기 전용으로 연 저널. 쓰는 메서드가 없다.
@@ -428,6 +447,32 @@ impl Reader {
         .map_err(|e| JournalError::at(&self.path, e))
     }
 
+    /// 표의 모든 열과 줄이다. 두 구현의 저널을 견줄 때 쓴다. 없는 표면 오류다.
+    pub fn table(&self, name: &str) -> Result<Table, JournalError> {
+        self.read_table(name)
+            .map_err(|e| JournalError::at(&self.path, e))
+    }
+
+    fn read_table(&self, name: &str) -> rusqlite::Result<Table> {
+        let name = name.replace('"', "\"\"");
+        let sql = format!("SELECT * FROM \"{name}\" ORDER BY rowid");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let columns = stmt.column_names().map(String::from).collect();
+        let width = stmt.column_count();
+        let cell = |r: &Row<'_>, i: usize| {
+            Ok(match r.get_ref(i)? {
+                ValueRef::Null => Cell::Null,
+                ValueRef::Integer(n) => Cell::Int(n),
+                ValueRef::Real(v) => Cell::Real(v),
+                ValueRef::Text(_) => Cell::Text(text(r, i)?),
+                ValueRef::Blob(raw) => Cell::Blob(raw.to_vec()),
+            })
+        };
+        let rows = stmt.query_map([], |r| (0..width).map(|i| cell(r, i)).collect())?;
+        let rows = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(Table { columns, rows })
+    }
+
     fn all<T>(
         &self,
         sql: &str,
@@ -527,6 +572,41 @@ mod tests {
             let e = reader.conn.execute(sql, []).unwrap_err();
             assert_eq!(e.sqlite_error_code(), Some(ErrorCode::ReadOnly), "{sql}");
         }
+    }
+
+    #[test]
+    fn a_table_is_read_whole() {
+        let dir = TempDir::new("table");
+        let path = journal(
+            &dir,
+            "INSERT INTO checks VALUES ('나중', 'T-2', 2), ('가장 먼저', 'T-1', 1);
+             INSERT INTO runs (id, task_id, title, started_at) VALUES (7, 'T', x'00ff', 1.5);",
+        );
+        let reader = Reader::open(&path).unwrap();
+        let checks = reader.table("checks").unwrap();
+        assert_eq!(checks.columns, ["name", "task_id", "created_at"]);
+        let row = |name: &str, task: &str, at| {
+            vec![
+                Cell::Text(name.into()),
+                Cell::Text(task.into()),
+                Cell::Int(at),
+            ]
+        };
+        assert_eq!(
+            checks.rows,
+            [row("나중", "T-2", 2), row("가장 먼저", "T-1", 1)]
+        );
+        let runs = reader.table("runs").unwrap();
+        let start = [
+            Cell::Int(7),
+            Cell::Text("T".into()),
+            Cell::Blob(vec![0, 0xff]),
+            Cell::Real(1.5),
+            Cell::Null,
+        ];
+        assert_eq!(runs.rows[0][..5], start);
+        assert!(reader.table("없는 표").is_err());
+        assert!(reader.table("runs\" WHERE 0 --").is_err());
     }
 
     #[test]

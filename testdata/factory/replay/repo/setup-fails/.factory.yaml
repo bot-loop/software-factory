@@ -1,0 +1,4 @@
+setup:
+  - echo 받는 중 && exit 3
+verify:
+  - sh sample/check.sh

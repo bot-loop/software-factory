@@ -1,0 +1,3 @@
+verify:
+  - sh sample/check.sh
+max_changed_files: 1

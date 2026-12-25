@@ -1,0 +1,3 @@
+verify:
+  - sh sample/check.sh
+protected_paths: [배포/]

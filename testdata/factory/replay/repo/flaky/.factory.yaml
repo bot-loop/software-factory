@@ -1,0 +1,3 @@
+verify:
+  - "mkdir '@DIR@/state/flaky' 2>/dev/null && exit 1; sh sample/check.sh"
+verify_rerun: true

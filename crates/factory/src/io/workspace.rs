@@ -27,7 +27,7 @@ use super::runner::{home_dir, unique};
 use crate::config::{Check, ConfigError, RepoConfig};
 use crate::judge::outgoing::Masked;
 use crate::judge::paths::{inside, Rules, CONFIG_PATH, DEFAULT_PROTECTED};
-use crate::roles::{Cancel, Phase, Runner, RunnerError, Stop};
+use crate::roles::{Cancel, Phase, Ran, Runner, RunnerError, Stop};
 
 /// 두 번째 리뷰 지시에 넣는 위협 모델 파일의 최대 크기다. 넘으면 설정 오류로 멈춘다(잘라 넣으면 빠진 항목을 모른다).
 pub const THREAT_MODEL_MAX: usize = 32 << 10;
@@ -456,12 +456,11 @@ impl<'a> Workspace<'a> {
         Ok(&self.scratch)
     }
 
-    /// 레포가 정한 명령을 하나씩 돌리고 첫 실패에서 멈춘다. 셸은 여기서만 쓰고 명령의 글은 레포가 적은 그대로다.
+    /// 레포가 정한 명령을 하나씩 돌리고 첫 실패에서 멈춘다.
     fn run_all(&self, cx: &Cancel, dir: &Path, phase: Phase, commands: &[String]) -> Result<Ran3> {
         let mut all = String::new();
         for command in commands {
-            let argv = ["sh", "-c", command].map(String::from);
-            let ran = self.runner.run(cx, dir, phase, &argv, "");
+            let ran = run_command(self.runner, cx, dir, phase, command);
             let ran = ran.map_err(|error| WorkspaceError::Command {
                 command: command.clone(),
                 error,
@@ -725,6 +724,18 @@ impl<'a> Workspace<'a> {
         git(cx, &self.clean, &push)?;
         Ok(sha)
     }
+}
+
+/// 레포가 정한 명령이나 재생 사례의 holdout 명령 하나를 돌린다. 셸은 여기서만 쓰고 명령의 글은 적힌 그대로다.
+pub fn run_command(
+    runner: &dyn Runner,
+    cx: &Cancel,
+    dir: &Path,
+    phase: Phase,
+    command: &str,
+) -> std::result::Result<Ran, RunnerError> {
+    let argv = ["sh", "-c", command].map(String::from);
+    runner.run(cx, dir, phase, &argv, "")
 }
 
 /// clone의 `rev` 커밋에서 대상 레포 설정을 읽고 확인한다. 파일이 정말 없을 때만 설정 오류다.

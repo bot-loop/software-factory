@@ -1,0 +1,170 @@
+[
+  {
+    "name": "가장 짧은 설정",
+    "config": "agent: {command: [claude, -p]}\n",
+    "sha": "be6006b769d7dfd308c5a8e573879438d30c8880ceb2cbe07d5d27f33c8709e8",
+    "error": ""
+  },
+  {
+    "name": "대조 지시",
+    "config": "agent: {command: [claude, -p]}\n",
+    "control": true,
+    "sha": "b098b25996ee5d8d7d6e7cb3b00f932ffcc992f0e7e10b9bef534ff9d85aa168",
+    "error": ""
+  },
+  {
+    "name": "모든 지시",
+    "config": "agent: {command: [claude, -p], ask_questions: true}\nreviewer: {command: [r], criteria: true}\nsecond_reviewer: {command: [s]}\nspec_check: {command: [c]}\n",
+    "sha": "af6fa7edad1d846db7f06363de3ce675e29ea998c1d5b1ff1b5c1ff7d4fee953",
+    "error": ""
+  },
+  {
+    "name": "문맥 페이지",
+    "config": "agent: {command: [claude, -p]}\nmemory: {dir: mem, max_bytes: 100}\n",
+    "memory": {
+      "Z.md": "",
+      "a.md": "b\n",
+      "b.txt": "아님",
+      "runs/R-1.md": "아님",
+      "규칙.md": "가"
+    },
+    "sha": "58b333a35071133b7f57ade2af4e04f2f853dfb23ffff4d08ee69d33c88b52cf",
+    "error": ""
+  },
+  {
+    "name": "대조 지시는 문맥을 보지 않음",
+    "config": "agent: {command: [claude, -p]}\nmemory: {dir: mem}\n",
+    "memory": {
+      "a.md": "b\n"
+    },
+    "control": true,
+    "sha": "b098b25996ee5d8d7d6e7cb3b00f932ffcc992f0e7e10b9bef534ff9d85aa168",
+    "error": ""
+  },
+  {
+    "name": "없는 문맥 폴더",
+    "config": "agent: {command: [claude, -p]}\nmemory: {dir: 없음}\n",
+    "sha": "be6006b769d7dfd308c5a8e573879438d30c8880ceb2cbe07d5d27f33c8709e8",
+    "error": ""
+  },
+  {
+    "name": "재생에 닿지 않는 키",
+    "config": "# 주석\nmemory:\n  dir: mem\nlimits:\n  min_free_mb: 1\n  max_runs_per_day: 2\n  max_in_review: 3\n  review_reminder_days: 4\n  max_tasks_per_poll: 5\n  max_ci_reworks: 6\n  revert_watch_days: 7\n  scout_merged_days: 8\n  max_attempts: 3\nagent:\n  command:\n    - \"claude\"\n    - '-p'\nrepo: {url: x, base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nheartbeat: {url_env: X}\nwork_dir: /tmp/x\nrecord: {prompt_max_bytes: 9}\nshadow_merge: true\n",
+    "memory": {
+      "n.md": "규범"
+    },
+    "sha": "b9fa85f2cb74352d101045acc87258ac61f66a64b2fba7979f781ec543b93a62",
+    "error": ""
+  },
+  {
+    "name": "같은 값의 다른 표기",
+    "config": "memory: {dir: mem}\nlimits: {max_attempts: 3}\nagent: {command: [claude, -p]}\n",
+    "memory": {
+      "n.md": "규범"
+    },
+    "sha": "b9fa85f2cb74352d101045acc87258ac61f66a64b2fba7979f781ec543b93a62",
+    "error": ""
+  },
+  {
+    "name": "뺀 키만 있던 limits",
+    "config": "agent: {command: [claude, -p]}\nlimits: {min_free_mb: 1}\n",
+    "sha": "be6006b769d7dfd308c5a8e573879438d30c8880ceb2cbe07d5d27f33c8709e8",
+    "error": ""
+  },
+  {
+    "name": "빈 묶음과 null",
+    "config": "agent: {command: [claude, -p]}\nlimits: {}\nmemory:\nreviewer: ~\nsandbox: {}\n",
+    "sha": "e1773ef7390c5fe66ee86c8a2d183880e11be8b67fe30389943c8e9d04982a4f",
+    "error": ""
+  },
+  {
+    "name": "수의 표기",
+    "config": "agent: {command: [claude, -p]}\nlimits: {max_attempts: 0x3, max_minutes: 1_0, max_cost_usd: 1.50}\nsandbox: {kind: host, cpus: 2, memory: 1e3}\n",
+    "sha": "db923ed688e661fa113478fc65cffdfe3e2114f209ac30d30c276a819ce124bb",
+    "error": ""
+  },
+  {
+    "name": "8진수와 소수",
+    "config": "agent: {command: [a, 010, 0o7, 0b11, 08, .5, 1., -0, +3, 1e21, 1e-7, 0.000001, 123456789012]}\n",
+    "sha": "0846e2cac31b86c405ee33b0c2060d9bc8a1455aefaa106bfcc25844b7063474",
+    "error": ""
+  },
+  {
+    "name": "넘치는 수",
+    "config": "agent: {command: [a, 9223372036854775807, 9223372036854775808, -9223372036854775808, 18446744073709551616, 1e400]}\n",
+    "sha": "8b1e017e0f891b9fd29a93f5d70a2a87d9d7a1772b828b9fec4912367d093d4c",
+    "error": ""
+  },
+  {
+    "name": "글로 남는 것",
+    "config": "agent: {command: [a, '010', \"1\", !!str 3, yes, off, 12:30, 0x, 1__0, 1-2, +, '', ' a ', \"탭\\t\", \"a\\nb\\n\", '#x', 'a: b', 'a #b', '-', '- x', '{', '*a', '@x', '%x', 'null', '~', 'true']}\n",
+    "sha": "a327ecf03f906b2711b2643721fe6dc05aa42ba0a434cb134b523e14fd9470de",
+    "error": ""
+  },
+  {
+    "name": "HTML 글자와 이모지",
+    "config": "agent: {command: [a, '<b> & \"c\"', '😀', \"\\u2028\", \"\\x01\"]}\n",
+    "sha": "a18ad0302e7eeefeba373bf718f67774abf3fdee104c1d49d2e19838de858787",
+    "error": ""
+  },
+  {
+    "name": "날짜와 시각",
+    "config": "agent: {command: [a, 2026-01-02, 2026-1-2, 2026-13-01, 2026-02-30, 2026-01-02T03:04:05Z, 2026-01-02t03:04:05.120+09:00, 2026-01-02 03:04:05, 2026-01-02 3:4:5.5, 2026-01-02T03:04:05, 2026-01-02 03:04:05 +09:00, 2026-01-02T03:04:05-00:00, !!timestamp 2026-01-02]}\n",
+    "sha": "9e2f45c0ed9aa44e700c24a2c643993e40b01c2beb8c8796973c2103d98b9d39",
+    "error": ""
+  },
+  {
+    "name": "앵커와 병합 키",
+    "config": "agent: &a {command: &c [claude, -p], retries: 2}\nreviewer: {command: *c}\nspec_check: {command: [x]}\n",
+    "sha": "c945033c9243395abd66833e33b58363f23aafab07cc324b2229f8c3907fe226",
+    "error": ""
+  },
+  {
+    "name": "펼친 병합 키",
+    "config": "agent: {command: [x]}\nreviewer: &r {command: [r]}\nsecond_reviewer: {<<: *r, observe_until: \"2027-01-05\"}\n",
+    "sha": "96d0c70d99d82324edb15faf70f86cb97a3f96e655d71b5520ee807b56282b77",
+    "error": ""
+  },
+  {
+    "name": "null이 든 목록",
+    "config": "agent: {command: [claude, -p, null, ~]}\n",
+    "sha": "e7fb9329bde18dcc52a5017251dc6d9140857dd46283bbbd10a856b501c735fc",
+    "error": ""
+  },
+  {
+    "name": "무한대",
+    "config": "agent: {command: [claude, -p]}\nlimits: {max_cost_usd: .inf}\n",
+    "sha": "",
+    "error": "재생의 정체를 만들지 못했습니다: json: unsupported value: +Inf"
+  },
+  {
+    "name": "수가 아님",
+    "config": "agent: {command: [claude, -p]}\nlimits: {max_cost_usd: .nan}\n",
+    "sha": "",
+    "error": "재생의 정체를 만들지 못했습니다: json: unsupported value: NaN"
+  },
+  {
+    "name": "절대 경로인 문맥 폴더",
+    "config": "agent: {command: [claude, -p]}\nmemory: {dir: /없는/폴더, max_bytes: 5}\n",
+    "sha": "4af032d9596cd39af668198cf47b67b7ba3b3649d98625aa0097f444b3d1bcb4",
+    "error": ""
+  },
+  {
+    "name": "운영 상태 폴더",
+    "config": "agent: {command: [claude, -p]}\nwork_dir: /운영/상태\nheartbeat: {url_env: NOPE}\nlimits: {max_runs_per_day: 1, max_in_review: 1, review_reminder_days: 1, max_minutes: 5}\n",
+    "sha": "4fcdf532718735509191c63ec35e8b51976cecf4242b242756258864941a3b21",
+    "error": ""
+  },
+  {
+    "name": "접힌 글",
+    "config": "agent:\n  command:\n    - |\n      a\n      b\n    - >-\n      c\n      d\n",
+    "sha": "af5f041cbffbf01fbc51faa02453be14270619acb25f521b182f7996027cfdf9",
+    "error": ""
+  },
+  {
+    "name": "모르는 키",
+    "config": "agent: {command: [claude, -p]}\ncontrol: true\n",
+    "sha": "",
+    "error": "factory.yaml: yaml: unmarshal errors:\n  line 2: field control not found in type main.config"
+  }
+]

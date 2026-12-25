@@ -8,6 +8,9 @@
 //!
 //! 옛 구현의 출력이 틀려서 새 구현이 다르게 내는 사례는 골든을 손으로 고치지 않고 `expected-diff.txt`에 이름과 이유를 적는다.
 
+pub mod journal;
+pub mod pair;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

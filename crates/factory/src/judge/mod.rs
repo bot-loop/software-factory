@@ -11,6 +11,7 @@ pub mod outgoing;
 pub mod paths;
 pub mod plan;
 pub mod prompt;
+pub mod replay;
 pub mod spec;
 
 use regex::Regex;

@@ -1,0 +1,5 @@
+repo: '@DIR@/target'
+base_sha: '@SHA:main@'
+holdout:
+  - sh sample/new.sh | grep -q new
+  - sh tests/hidden.sh
