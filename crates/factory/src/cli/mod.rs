@@ -3,6 +3,10 @@
 //! 환경변수와 표준 출력을 읽고 쓰는 곳은 여기이고, 파일은 `io`로만 만진다.
 //! 표준 출력과 표준 오류로 나가는 글은 모두 가림을 거친다.
 
+mod digest;
+mod doctor;
+mod extract;
+mod init;
 mod replay;
 mod status;
 
@@ -18,14 +22,15 @@ use std::time::Duration;
 use gocompat::flags::{self, Def, Diag};
 use gocompat::gofmt::quote;
 use jiff::tz::TimeZone;
+use jiff::Zoned;
 use journal::JournalError;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::config::{
-    Checked, Env, ProjectConfig, AGENT_AUTH_ENVS, JIRA_EMAIL_ENV, JIRA_TOKEN_ENV, OAUTH_TOKEN_ENV,
-    ROUTE_ENVS, TOKEN_ENV,
+    self, Checked, Env, ProjectConfig, AGENT_AUTH_ENVS, JIRA_EMAIL_ENV, JIRA_TOKEN_ENV,
+    OAUTH_TOKEN_ENV, ROUTE_ENVS, TOKEN_ENV,
 };
 use crate::core::Outcome;
 use crate::io::agent::AgentCommand;
@@ -45,6 +50,7 @@ const VERSION: &str = env!("FACTORY_VERSION");
 
 const USAGE: &str =
     "사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
+  init <레포 주소> [폴더]   레포를 살펴보고 프로젝트 설정과 대상 레포 설정의 초안을 만든다 (-c, -C와 무관)
   list        준비된 일감 목록 (읽기만)
   run [-json] [-exit-code] <ID>   일감 하나 처리. -json이면 결과를 JSON 한 줄로, -exit-code면 결과마다 다른 종료 코드로
   poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
@@ -52,10 +58,13 @@ const USAGE: &str =
   clean       결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
   status      지금 사람 차례인 일감(멈춘 것), 검토를 기다리는 것, 도는 중인 것. 일감마다 가장 나중 실행만 본다 (읽기만)
   stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
+  digest -since 7d|4w|2026-12-01    -C와 함께. 프로젝트마다 그 뒤에 올라간 것, 사람에게 넘어간 것, 검토 대기, 병합, 병합 없이 닫힌 것을 메시지 하나로 모아 -C 폴더의 digest.yaml에 적힌 곳으로 보낸다
   journal adopt    Go factory가 쓰던 저널을 넘겨받는다. 그 뒤로 Go는 그 프로젝트를 건너뛴다 (-c로만)
   journal release  넘겨받은 저널을 Go factory에 돌려준다 (-c로만)
   replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out CSV] [-work 폴더]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다. 끝난 칸은 건너뛴다 (실제 일감 창구에는 닿지 않는다)
   replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 유의 수준] <결과 CSV>      두 설정(이름표나 정체의 앞부분)의 성공 수, 거짓 성공, 시도 수, 비용, Fisher 정확 검정. 후보가 유의하게 나쁘면 3으로 끝난다
+  replay extract [-out 폴더] [-since 7d|4w|2026-12-01]   사람이 수정을 요청했거나 병합 없이 닫은 팩토리 PR을 사례 초안으로 꺼낸다 (저널, PR, 일감은 읽기만)
+  doctor      일감을 돌리기 전에 갖춰야 할 것(docker, 이미지, 환경변수, 대상 레포, 일감 창구, 에이전트 명령, 작업 폴더 쓰기, 대상 레포의 준비·검증·점검 명령이 부르는 도구)을 확인 (읽기만)
   version          빌드한 커밋 (-c, -C와 무관)
 
 -since의 7d는 지금에서 7일 전의 이 시각, 4w는 28일 전이 든 주의 월요일 0시(온 주 넷과 이번 주), 0w는 이번 주 월요일 0시다.
@@ -65,7 +74,7 @@ const USAGE: &str =
 
 const GLOBAL: &[Def] = &[value("c"), value("C"), value("j")];
 const RUN: &[Def] = &[switch("json"), switch("exit-code")];
-const STATS: &[Def] = &[value("since")];
+const SINCE: &[Def] = &[value("since")];
 
 /// 값을 받는 옵션이다.
 const fn value(name: &'static str) -> Def {
@@ -89,6 +98,28 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const SUBSCRIPTION_METHODS: &[&str] = &["claude.ai", "oauth_token"];
 /// ChatGPT로 로그인했을 때 `codex login status`가 내는 줄이다.
 const CODEX_CHATGPT: &str = "Logged in using ChatGPT";
+
+/// 구독 로그인을 물을 수 있는 명령 한 종류다.
+struct Login {
+    /// 프로그램 이름
+    program: &'static str,
+    /// `doctor`에 보일 이름
+    title: &'static str,
+    check: fn(&Cancel, &dyn Runner, &Path, &str) -> Result<(), String>,
+}
+
+const LOGINS: [Login; 2] = [
+    Login {
+        program: "claude",
+        title: "Claude 구독 로그인",
+        check: claude_login,
+    },
+    Login {
+        program: "codex",
+        title: "ChatGPT 로그인",
+        check: codex_login,
+    },
+];
 
 /// 명령을 끝낸 까닭이다. 글은 가린 것이다.
 #[derive(Debug)]
@@ -188,6 +219,10 @@ fn run_command() -> Result<(), Failure> {
         let heard = host::stop_on_signals(&cx);
         heard.map_err(|e| fail(&format!("신호를 받지 못함: {e}")))
     };
+    if parsed.arg(0) == "init" {
+        listen()?;
+        return init::command(&cx, &parsed.args[1..], &mut io::stdout(), &masker);
+    }
     if parsed.arg(0) == "replay" {
         if !folder.is_empty() {
             return Err(fail(
@@ -196,6 +231,23 @@ fn run_command() -> Result<(), Failure> {
         }
         listen()?;
         return replay::command(&cx, config, &parsed.args[1..], &mut io::stdout(), &masker);
+    }
+    let folder_configs = || {
+        let found = host::project_configs(Path::new(folder)).map_err(|e| fail(&e.to_string()))?;
+        if found.is_empty() {
+            let why = format!("{folder} 아래에 factory.yaml이 든 폴더가 없습니다");
+            return Err(fail(&why));
+        }
+        Ok(found)
+    };
+    if parsed.arg(0) == "digest" {
+        if folder.is_empty() {
+            return Err(fail("digest는 -C로 프로젝트들의 폴더를 주어야 합니다 (보낼 곳을 그 폴더의 digest.yaml에서 읽습니다)"));
+        }
+        let configs = folder_configs()?;
+        listen()?;
+        let (folder, args) = (Path::new(folder), &parsed.args[1..]);
+        return digest::command(&cx, folder, &configs, args, &mut io::stdout(), &masker);
     }
     let command = Command::read(&parsed.args).map_err(|e| {
         if e.usage {
@@ -216,11 +268,7 @@ fn run_command() -> Result<(), Failure> {
             "journal은 -C와 함께 쓰지 않습니다 (-c로 프로젝트 하나를 줍니다)",
         ));
     }
-    let configs = host::project_configs(Path::new(folder)).map_err(|e| fail(&e.to_string()))?;
-    if configs.is_empty() {
-        let why = format!("{folder} 아래에 factory.yaml이 든 폴더가 없습니다");
-        return Err(fail(&why));
-    }
+    let configs = folder_configs()?;
     with_heartbeats(|beats| run_projects(&cx, &configs, &command, jobs, &masker, beats))
 }
 
@@ -232,8 +280,12 @@ fn with_heartbeats(f: impl FnOnce(&Heartbeats) -> Result<(), Failure>) -> Result
     ended.unwrap_or_else(|_| Err(panicked()))
 }
 
-/// 설정과 상관없이 늘 비밀값인 환경변수로 만든 것이다.
 fn base_masker() -> Result<Masker, Failure> {
+    Ok(Masker::new(&base_env()?.into_iter().collect()))
+}
+
+/// 설정과 상관없이 늘 비밀값인 환경변수의 이름과 값이다.
+fn base_env() -> Result<Vec<(String, String)>, Failure> {
     let mut secrets = Vec::new();
     for name in redact::base_env_names() {
         // 오류 글에는 이름만 있다
@@ -242,7 +294,7 @@ fn base_masker() -> Result<Masker, Failure> {
             secrets.push((name.to_string(), value));
         }
     }
-    Ok(Masker::new(&secrets.into_iter().collect()))
+    Ok(secrets)
 }
 
 fn no_secrets() -> Masker {
@@ -284,6 +336,7 @@ enum Command {
         /// 적지 않았으면 빈 글
         since: String,
     },
+    Doctor,
     Adopt,
     Release,
 }
@@ -320,21 +373,12 @@ impl Command {
             "scout" => Ok(Command::Scout),
             "clean" => Ok(Command::Clean),
             "status" => Ok(Command::Status),
-            "stats" => match flags::parse(rest, STATS, "", &mut Quiet) {
-                Ok(f) if f.narg() == 0 => {
-                    let since = f.string("since").to_string();
-                    if !since.is_empty() && parse_since(&since, &host::now()).is_none() {
-                        let since = quote(&since);
-                        return Err(bad(&format!("-since {since}를 읽을 수 없습니다 (7d 같은 날수, 4w 같은 주의 수, 2026-12-01 같은 날짜)"), false));
-                    }
-                    Ok(Command::Stats { since })
-                }
-                Ok(f) => {
-                    let arg = quote(f.arg(0));
-                    Err(bad(&format!("stats에 모르는 인자 {arg}가 있습니다"), false))
-                }
-                Err(e) => Err(bad(&format!("stats: {}", e.text()), false)),
-            },
+            "doctor" => Ok(Command::Doctor),
+            "stats" => {
+                let since = since_arg("stats", rest).map_err(|e| bad(&e, false))?;
+                read_since(&since, &host::now()).map_err(|e| bad(&e, false))?;
+                Ok(Command::Stats { since })
+            }
             "journal" => match rest {
                 [what] if what == "adopt" => Ok(Command::Adopt),
                 [what] if what == "release" => Ok(Command::Release),
@@ -346,6 +390,30 @@ impl Command {
             name => Err(bad(&format!("명령 {}를 모릅니다", quote(name)), true)),
         }
     }
+}
+
+/// `-since`만 받는 명령의 인자에서 그 값을 꺼낸다. 적지 않았으면 빈 글이다.
+fn since_arg(command: &str, args: &[String]) -> Result<String, String> {
+    match flags::parse(args, SINCE, "", &mut Quiet) {
+        Ok(f) if f.narg() == 0 => Ok(f.string("since").to_string()),
+        Ok(f) => {
+            let arg = quote(f.arg(0));
+            Err(format!("{command}에 모르는 인자 {arg}가 있습니다"))
+        }
+        Err(e) => Err(format!("{command}: {}", e.text())),
+    }
+}
+
+/// `-since`의 값을 읽는다. 빈 글이면 없음이다.
+fn read_since(text: &str, now: &Zoned) -> Result<Option<Zoned>, String> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let since = parse_since(text, now);
+    since.map(Some).ok_or_else(|| {
+        let text = quote(text);
+        format!("-since {text}를 읽을 수 없습니다 (7d 같은 날수, 4w 같은 주의 수, 2026-12-01 같은 날짜)")
+    })
 }
 
 /// 폴더의 프로젝트마다 같은 명령을 돌린다. 프로젝트마다 상태 폴더와 잠금이 따로라 함께 돌려도 서로 닿지 않는다.
@@ -475,6 +543,7 @@ fn run_project(
         Command::Clean => project.clean(cx, out),
         Command::Status => project.status(out),
         Command::Stats { since } => project.stats(since, out),
+        Command::Doctor => project.doctor(cx, out),
         Command::Adopt => project.hand_over(Recorder::adopt, "넘겨받음", out),
         Command::Release => project.hand_over(Recorder::release, "돌려줌", out),
     };
@@ -747,8 +816,24 @@ impl Project {
         let from = since.as_ref();
         let from = from.map_or(i64::MIN, |at| at.timestamp().as_millisecond());
         let stats = status::read_journal(&self.journal(), |r| r.stats(from))?;
-        let settles = self.config.publisher.kind == "github";
-        self.print_lines(out, &status::stats_lines(&stats, since.as_ref(), settles))
+        let lines = status::stats_lines(&stats, since.as_ref(), self.settles());
+        self.print_lines(out, &lines)
+    }
+
+    /// 결과물 창구가 검토 요청의 결말을 아는지다.
+    fn settles(&self) -> bool {
+        self.config.publisher.kind == "github"
+    }
+
+    /// 이 프로젝트에서 가릴 비밀값의 이름과 값이다.
+    fn secret_pairs(&self) -> impl Iterator<Item = (String, String)> + '_ {
+        self.config.secrets(&self.env)
+    }
+
+    /// 에이전트가 읽는 메모리 폴더다.
+    fn memory_dir(&self) -> Option<PathBuf> {
+        let dir = self.config.memory.dir.as_str();
+        (!dir.is_empty()).then(|| self.path(dir, ""))
     }
 
     fn print_lines(&self, out: &mut dyn Write, lines: &[String]) -> Result<(), Ended> {
@@ -855,28 +940,40 @@ impl Project {
     /// 환경변수를 지워도 설정 파일의 `apiKeyHelper`나 저장된 API 키 로그인은 남으므로 명령이 실제로 고르는 방식을 묻는다.
     /// 컨테이너는 정한 환경변수와 새 홈 폴더만 받아서 `checked`의 이름 검사로 충분하다.
     fn check_login(&self, cx: &Cancel, runner: &dyn Runner, state: &Path) -> Result<(), String> {
-        if self.config.sandbox.kind != "host" || !self.config.subscription() {
+        if !self.asks_login() {
             return Ok(());
         }
-        type Check = fn(&Cancel, &dyn Runner, &Path, &str) -> Result<(), String>;
-        let kinds: [(&str, Check); 2] = [("claude", claude_login), ("codex", codex_login)];
-        let mut failed = Vec::new();
-        for (name, check) in kinds {
-            let programs = self.config.commands_named(name);
-            if programs.is_empty() {
-                continue;
-            }
-            let checked = host::in_fresh_dir(state, "auth-", |dir| {
-                programs.iter().try_for_each(|program| {
-                    check(cx, runner, dir, program).map_err(|e| format!("{program}: {e}"))
-                })
-            });
-            failed.extend(checked.err());
-        }
+        let checked = LOGINS.iter();
+        let checked = checked.filter_map(|login| self.login(cx, runner, state, login)?.err());
+        let failed: Vec<String> = checked.collect();
         if failed.is_empty() {
             return Ok(());
         }
         Err(format!("agent.auth subscription: {}", failed.join("\n")))
+    }
+
+    /// 구독 로그인을 명령에 물어야 하는지다.
+    fn asks_login(&self) -> bool {
+        self.config.sandbox.kind == "host" && self.config.subscription()
+    }
+
+    /// 한 종류의 명령이 모두 구독으로 인증하는지 본다. 그 종류를 쓰지 않으면 없음이다.
+    fn login(
+        &self,
+        cx: &Cancel,
+        runner: &dyn Runner,
+        state: &Path,
+        login: &Login,
+    ) -> Option<Result<(), String>> {
+        let programs = self.config.commands_named(login.program);
+        if programs.is_empty() {
+            return None;
+        }
+        Some(host::in_fresh_dir(state, "auth-", |dir| {
+            programs.iter().try_for_each(|program| {
+                (login.check)(cx, runner, dir, program).map_err(|e| format!("{program}: {e}"))
+            })
+        }))
     }
 
     /// 설정에 적힌 종류대로 역할을 채운다. `checked`를 지난 설정에만 부른다.
@@ -1037,16 +1134,8 @@ impl Project {
 
     fn notifier(&self) -> Result<Box<dyn Notifier>, String> {
         let n = &self.config.notifier;
-        Ok(match notify::Format::from_name(&n.format) {
-            Some(format) if n.kind == "webhook" => {
-                let hook = notify::Webhook::new(self.var(&n.url_env), format);
-                Box::new(hook.map_err(|e| e.to_string())?)
-            }
-            _ => Box::new(notify::LogFile {
-                path: self.path(&n.path, ".factory/notify.log"),
-                now: host::now,
-            }),
-        })
+        let log = self.path(&n.path, ".factory/notify.log");
+        notifier(n, self.var(&n.url_env), log)
     }
 
     fn print_result(
@@ -1092,6 +1181,19 @@ impl Project {
         }
         Ok(print(out, &line, &self.masker)?)
     }
+}
+
+/// 알림을 보낼 곳이다. 웹훅이 아니면 `log` 파일에 쌓는다. `checked`를 지난 설정에만 부른다.
+fn notifier(n: &config::Notifier, url: &str, log: PathBuf) -> Result<Box<dyn Notifier>, String> {
+    Ok(match notify::Format::from_name(&n.format) {
+        Some(format) if n.kind == "webhook" => {
+            Box::new(notify::Webhook::new(url, format).map_err(|e| e.to_string())?)
+        }
+        _ => Box::new(notify::LogFile {
+            path: log,
+            now: host::now,
+        }),
+    })
 }
 
 fn base_name(path: &Path) -> String {

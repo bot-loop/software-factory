@@ -1,0 +1,30 @@
+# 설정 초안. 대상 레포 설정이 있음, 없음, 틀림과 이미 있는 폴더, 폴더 이름을 정할 수 없는 주소
+factory 1 init
+sees init에는 레포 주소와
+factory 1 init p/a/remote.git one two
+factory 1 init ..
+sees 폴더 이름을 정할 수 없습니다
+factory 0 init p/a/remote.git
+sees 이미 있습니다
+sh test -f remote/factory.yaml && test ! -f remote/target.factory.yaml
+factory 1 init p/a/remote.git
+sees remote/factory.yaml이 이미 있습니다
+factory 0 -c 없음.yaml -C 없음 init p/a/remote.git/ 다른/./폴더
+sh git -C p/a/source rm -q .factory.yaml && echo 'module x' > p/a/source/go.mod && sh commit.sh a
+factory 0 init p/a/remote.git go
+sees 만듦	go/target.factory.yaml	(빌드 도구: 
+sees 올려야 일감을 돌릴 수 있습니다
+sh git -C p/a/source rm -q go.mod && printf '{"name": "x", "Scripts": {"test": "vitest", "build": "x"}}' > p/a/source/package.json && sh commit.sh a
+factory 0 init p/a/remote.git node
+sh printf '{"scripts": []}' > p/a/source/package.json && sh commit.sh a
+factory 1 init p/a/remote.git broken
+sees package.json
+sh test ! -e broken
+sh git -C p/a/source rm -q package.json && sh commit.sh a
+factory 0 init p/a/remote.git plain
+sees 알아보지 못함
+sh printf 'verify: []\n' > p/a/source/.factory.yaml && sh commit.sh a
+factory 1 init p/a/remote.git wrong
+sees 있지만 올바르지 않습니다
+sh test -f wrong/factory.yaml
+factory 1 -c go/factory.yaml doctor

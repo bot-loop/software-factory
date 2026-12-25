@@ -197,6 +197,13 @@ fn strings(args: &[&str]) -> Vec<String> {
 
 /// `dir`에서 도는 컨테이너의 HOME으로 쓸 폴더다. 준비 단계에서 받은 의존성 캐시가 여기 남는다.
 pub fn home_dir(dir: &Path) -> PathBuf {
+    let mut home = clean(dir);
+    home.as_mut_os_string().push(".home");
+    home
+}
+
+/// Go `filepath.Clean`이다. 링크를 보지 않고 글로만 줄인다.
+pub(super) fn clean(dir: &Path) -> PathBuf {
     let mut clean = PathBuf::new();
     for part in dir.components() {
         match part {
@@ -211,7 +218,6 @@ pub fn home_dir(dir: &Path) -> PathBuf {
     if clean.as_os_str().is_empty() {
         clean.push(".");
     }
-    clean.as_mut_os_string().push(".home");
     clean
 }
 

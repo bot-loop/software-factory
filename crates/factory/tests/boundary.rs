@@ -43,6 +43,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("roles.rs", Layer::Roles),
     ("io/mod.rs", Layer::Io),
     ("io/agent.rs", Layer::Io),
+    ("io/draft.rs", Layer::Io),
     ("io/git.rs", Layer::Io),
     ("io/github.rs", Layer::Io),
     ("io/heartbeat.rs", Layer::Io),
@@ -66,6 +67,10 @@ const LAYERS: &[(&str, Layer)] = &[
     ("pipeline/scout.rs", Layer::Pipeline),
     ("pipeline/settle.rs", Layer::Pipeline),
     ("cli/mod.rs", Layer::Cli),
+    ("cli/digest.rs", Layer::Cli),
+    ("cli/doctor.rs", Layer::Cli),
+    ("cli/extract.rs", Layer::Cli),
+    ("cli/init.rs", Layer::Cli),
     ("cli/replay.rs", Layer::Cli),
     ("cli/status.rs", Layer::Cli),
     ("main.rs", Layer::Cli),
@@ -139,9 +144,9 @@ const SHELLS: &[&str] = &[
     r#""env""#,
 ];
 
-/// 셸을 부르는 자리. 설계가 정한 곳은 둘이다: 레포가 적은 명령(여기)과 `doctor`의 도구 찾기(단위 12가 더한다).
+/// 셸을 부르는 자리. 설계가 정한 곳은 둘이다: `doctor`의 도구 찾기와 레포가 적은 명령.
 /// 사례의 `holdout` 명령도 레포가 적은 명령과 같은 자리로 돈다.
-const SHELL_SITES: &[&str] = &["io/workspace.rs"];
+const SHELL_SITES: &[&str] = &["cli/doctor.rs", "io/workspace.rs"];
 
 /// 네트워크로 나가는 길이다. `io/http.rs`에만 있어야 한다.
 const NETWORK: &[&str] = &[
@@ -282,6 +287,10 @@ fn upper_layers_touch_the_outside_only_through_io() {
         ["std::io", "Instant::now", "crate::io"]
     );
     assert_eq!(forbidden_names(&read("cli/status.rs")), ["crate::pipeline"]);
+    for file in ["digest", "doctor", "extract", "init"] {
+        let found = forbidden_names(&read(&format!("cli/{file}.rs")));
+        assert_eq!(found, ["std::io", "crate::io"], "cli/{file}.rs");
+    }
     assert_eq!(forbidden_names(&read("main.rs")), ["std::process"]);
 }
 
@@ -425,6 +434,103 @@ fn shell_is_used_only_for_repository_commands() {
     // 그 자리의 인자는 레포가 적은 명령 하나뿐이고 이어 붙이지 않는다
     let packed: String = code(&read("io/workspace.rs")).split_whitespace().collect();
     assert!(packed.contains(r#"["sh","-c",command].map(String::from)"#));
+    // doctor의 셸 글은 소스에 적힌 것이고, 레포에서 온 이름은 인자로만 간다
+    let doctor: String = code(&read("cli/doctor.rs")).split_whitespace().collect();
+    assert!(doctor.contains("script:&'staticstr"));
+    assert!(doctor.contains(r#"["sh","-c",script].into_iter().chain(args."#));
+    for leak in ["leak()", "from_raw_parts", "transmute"] {
+        assert!(!doctor.contains(leak), "{leak}");
+    }
+}
+
+/// 셸 글을 풀 때 쓰는 것들이다. 낱말 나누기, 셸 문법의 이름, 명령 앞의 감싸개, 셸 내장.
+const SHELL_PARSING: &[&str] = &[
+    "brush",
+    "Regex",
+    "re(",
+    "split_whitespace",
+    "split_ascii_whitespace",
+    "char_indices",
+    ".chars()",
+    ".bytes()",
+    ".as_bytes()",
+    "split_once",
+    "strip_prefix",
+    "&&\"",
+    "\"|\"",
+    "'|'",
+    "';'",
+    "'$'",
+    "'&'",
+    "\"timeout\"",
+    "\"nohup\"",
+    "\"exec\"",
+    "\"nice\"",
+    "\"cd\"",
+    "\"[[",
+    "heredoc",
+];
+
+/// 셸 글을 읽는 곳은 `shellnames` 하나다. `doctor`가 스스로 풀면 도구를 놓치는 규칙이 두 벌이 된다.
+#[test]
+fn doctor_uses_shellnames() {
+    let doctor = read("cli/doctor.rs");
+    let packed: String = code(&doctor).split_whitespace().collect();
+    for call in [
+        "shellnames::command_names(command)",
+        "shellnames::dialect(command)",
+    ] {
+        assert_eq!(packed.matches(call).count(), 1, "{call}");
+    }
+    assert_eq!(found_names(&doctor, SHELL_PARSING), [""; 0]);
+    for name in SHELL_PARSING {
+        let planted = format!("fn f() {{\n    x {name} y\n}}\n");
+        assert!(
+            found_names(&planted, SHELL_PARSING).contains(name),
+            "{name}"
+        );
+    }
+    found_only_in("cli/doctor.rs", &["shellnames::"]);
+}
+
+/// Go 사용법 글에 있는 명령을 모두 받고, 그 설명도 그대로 보인다.
+#[test]
+fn every_go_command_exists() {
+    let go = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cmd/factory/main.go");
+    let go = std::fs::read_to_string(go).expect("cmd/factory/main.go");
+    let usage = go.split_once("const usage = `").expect("사용법 글").1;
+    let usage = usage.split_once('`').expect("사용법 글의 끝").0;
+
+    // 어떤 명령도 실제로 돌지 않게 없는 설정을 준다
+    let run = |args: &[&str]| {
+        let mut factory = std::process::Command::new(env!("CARGO_BIN_EXE_factory"));
+        factory.args(["-c", "/없는 폴더/factory.yaml"]).args(args);
+        let out = factory.output().expect("factory를 띄우지 못함");
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        String::from_utf8(out.stderr).expect("UTF-8")
+    };
+    let ours = run(&[]);
+    let mut commands = Vec::new();
+    for line in usage.lines() {
+        assert!(ours.contains(line), "사용법에 없는 줄: {line}");
+        let Some(line) = line.strip_prefix("  ") else {
+            continue;
+        };
+        let mut words = line.split_whitespace();
+        let mut command = vec![words.next().expect("명령 이름")];
+        if command == ["replay"] {
+            command.extend(words.next());
+        }
+        commands.push(command);
+    }
+    assert!(commands.len() >= 13, "{commands:?}");
+    for command in &commands {
+        let said = run(command);
+        assert!(!said.contains("모릅니다"), "{command:?}: {said}");
+    }
+    for unknown in [&["findoctor"][..], &["replay", "extra"]] {
+        assert!(run(unknown).contains("모릅니다"), "{unknown:?}");
+    }
 }
 
 /// 찾기가 헛돌지 않는지 심은 글로 본다.

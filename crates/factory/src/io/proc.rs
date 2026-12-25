@@ -325,6 +325,32 @@ impl fmt::Display for CallError {
 
 impl std::error::Error for CallError {}
 
+/// 이름이 정해진 프로그램이 0으로 끝나는지 본다. 오류는 끝난 까닭과 출력이고 부른 명령은 적지 않는다.
+/// 상대 경로는 이 프로세스의 폴더에서 센다.
+pub fn check(cx: &Cancel, p: Program, args: &[&str]) -> Result<(), String> {
+    let argv = program(p, args);
+    let ended = run(
+        cx,
+        Spawn {
+            argv: &argv,
+            dir: None,
+            env: EnvPlan::default(),
+            stdin: b"",
+            streams: Streams::Merged,
+        },
+    );
+    let (why, output) = match ended {
+        Ok(exit) if exit.status.success() => return Ok(()),
+        Ok(exit) => (exit.ended(), exit.output),
+        Err(ProcError::Io { message, output }) => (message, output),
+        Err(e) => (e.to_string(), String::new()),
+    };
+    Err(match output.trim() {
+        "" => why,
+        output => format!("{why}: {output}"),
+    })
+}
+
 /// 이름이 정해진 프로그램을 부르고 앞뒤 공백을 뺀 출력을 돌려준다. 실패하면 출력이 오류에 들어간다.
 pub fn call<S: AsRef<OsStr>>(
     cx: &Cancel,

@@ -1986,12 +1986,42 @@ fn projects_run_together_and_print_in_order() {
     }
 }
 
+/// 요약 하나에 여러 프로젝트의 글이 들어가므로, 한 프로젝트만 아는 비밀값도 다른 프로젝트의 글에서 가린다.
+#[test]
+fn a_digest_hides_the_secrets_of_every_project() {
+    const HOOK: &str = "https://hooks.example/test-secret-path";
+    let dir = Dir::new();
+    let config = |name: &str| dir.0.join(name).join("factory.yaml");
+    for name in ["a", "b"] {
+        lay_out(&dir.0.join(name), "agent.sh", WRITE_OK);
+    }
+    let known = fs::read_to_string(config("a")).unwrap() + "heartbeat: {url_env: BEAT_URL}\n";
+    write(config("a"), &known);
+    let task = format!("---\ntitle: 제목 {HOOK}\nstatus: ready\n---\n{BODY}");
+    write(dir.0.join("b/tasks/T-1.md"), &task);
+    write(dir.0.join("digest.yaml"), "notifier: {kind: log}\n");
+    let run = |args: &[&str]| {
+        let mut command = factory(&dir.0);
+        Said::of(command.args(args).env("BEAT_URL", HOOK).output().unwrap())
+    };
+    // b의 설정만으로는 이 값이 비밀값인지 모른다. 저널에는 그대로 적힌다
+    assert_eq!(run(&["-c", "b/factory.yaml", "run", "T-1"]).code, 0);
+    let said = run(&["-C", ".", "digest", "-since", "1d"]);
+    let log = fs::read_to_string(dir.0.join("digest.log")).unwrap();
+    assert_eq!(said.code, 0, "{said:?}");
+    for text in [&said.out, &log] {
+        assert!(text.contains("- T-1 제목 ***"), "{text}");
+        assert!(!text.contains(HOOK), "{text}");
+    }
+}
+
 #[test]
 fn bad_commands_are_refused_before_anything_opens() {
     let project = Project::new("agent.sh", WRITE_OK);
     for (args, want) in [
         (vec![], "오류: 명령이 없습니다"),
-        (vec!["digest"], "오류: 명령 \"digest\"를 모릅니다"),
+        (vec!["digests"], "오류: 명령 \"digests\"를 모릅니다"),
+        (vec!["digest"], "오류: digest는 -C로"),
         (vec!["run"], "오류: run에는 일감 ID 하나가 필요합니다"),
         (
             vec!["run", "-x", "T-1"],

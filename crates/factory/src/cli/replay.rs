@@ -14,7 +14,8 @@ use journal::Reader;
 use serde::Deserialize;
 
 use super::{
-    print, run_project, switch, value, Command, Ended, Failure, Opening, Project, Quiet, VERSION,
+    extract, print, run_project, switch, value, Command, Ended, Failure, Opening, Project, Quiet,
+    VERSION,
 };
 use crate::io::heartbeat::Heartbeats;
 use crate::io::host;
@@ -60,15 +61,20 @@ pub(super) fn command(
 ) -> Result<(), Failure> {
     let fail = |why: &str| Failure::Error(masker.text(why));
     match args.first().map(String::as_str) {
-        None => Err(fail("replay에는 run, compare 중 하나가 필요합니다")),
+        None => Err(fail(
+            "replay에는 run, compare, extract 중 하나가 필요합니다",
+        )),
         Some("run") => {
             let options = RunOptions::read(config, &args[1..]).map_err(|e| fail(&e))?;
             run(cx, &options, out, masker)
         }
         Some("compare") => compare(&args[1..], out, masker),
+        Some("extract") => extract::command(cx, config, &args[1..], out, masker),
         Some(name) => {
             let name = quote(name);
-            Err(fail(&format!("replay {name}를 모릅니다 (run, compare)")))
+            Err(fail(&format!(
+                "replay {name}를 모릅니다 (run, compare, extract)"
+            )))
         }
     }
 }

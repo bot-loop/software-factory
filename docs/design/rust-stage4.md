@@ -360,7 +360,6 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
 - 보호 경로나 비밀값으로 멈춘 실행은 표, 파일, 결과 줄의 어느 차이도 목록으로 넘기지 못함
 - 한 구현이 쓴 결과 CSV를 다른 구현에 주면 모든 칸을 건너뛰는지도 봄. 정체나 사례 해시가 어긋나면 드러남
 - 가림의 시험에 쓰는 값은 host 방식이면 `GITHUB_TOKEN`, docker 방식이면 `agent_env`로 줌. host 방식은 `agent_env`를 받지 않음
-- `replay extract`는 단위 12가 더할 때까지 모르는 명령으로 거절함
 - 두 구현이 함께 가진 결함이 하나 있음. 견줄 설정의 `observe_until`을 따옴표 없이 적으면 재생용 설정에 시각(`2027-01-05T00:00:00Z`)으로 옮겨져 설정 오류로 끝남 [실측]. 정체를 같게 두려고 Go를 따랐고, 따옴표를 붙이면 됨
 - Go와 다르게 거절하는 것이 셋 있음
   - 이름이 UTF-8이 아닌 사례 폴더
@@ -385,6 +384,20 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
   - 지시 글의 구역 이름과 `steps.prompt_sha`. 로컬 일감 파일의 코멘트에 시각이 들어 해시가 달라짐. 지시의 글은 에이전트가 받아 적은 `prompts.log`로 견줌
   - 함께 도는 프로젝트(`-j`)의 진행 로그는 줄을 정렬해 견줌
 - 재생 사례와 허용 차이는 늘지 않음
+
+단위 12를 구현하며 더하거나 바꾼 것은 아래임.
+
+- `io::draft`를 더함. `init`의 설정 초안과 `replay extract`의 사례 초안을 쓰는 자리임. `cli`는 파일을 직접 열지 못함
+- 초안의 글 짓기와 레포 주소에서 비밀번호 지우기는 `judge::replay`, `package.json`의 scripts 읽기는 `judge::plan`에 둠. 초안의 글과 지운 주소는 공유 사례(`replay-draft.json`, `repo-url.json`)로 Go와 견줌
+- `doctor`는 저널을 만들지 않고, 있으면 열리는지만 봄. `digest`와 `replay extract`도 저널과 상태 폴더를 만들지 않음. Go는 셋 다 빈 저널을 만듦
+- `doctor`가 띄우는 컨테이너에는 임자 표를 붙이지 않음(Go와 같음). 잠금 없이 돌아서 표가 있으면 같은 프로젝트의 `poll`이 시작하며 지움
+- `doctor`의 셸 글 셋은 `&'static str`만 받는 함수 하나로 돌고 레포에서 온 이름은 인자로 넘김. `tests/boundary.rs`가 이 꼴을 지킴
+- `digest`의 가림은 늘 가리는 환경변수, 모든 프로젝트의 비밀값, `digest.yaml`의 웹훅 주소를 합쳐 만듦. 한 메시지에 여러 프로젝트의 글이 들어감
+- `case.yaml`의 `source`와 `repo`도 가림. Go는 제목, 본문, 리뷰만 가림
+- 비밀번호를 지울 때 경로는 적힌 글자 그대로 둠. Go는 주소를 다시 써서 한글 경로가 `%`로 인코딩됨. 가리키는 레포는 같음
+- 명령 대조에 줄 종류 `env <이름>=<값>`을 더함. API 키 알림, GitHub 토큰, 가짜 `docker`·`claude`·`codex`가 든 `PATH`를 줄 때 씀. 화면에 나온 차례의 폴더는 `<폴더>`로 바꿔 견줌
+- 허용 차이가 둘 늘어남: `&>`의 bash 문법 알림(`shellnames`), `package.json` 오류의 문구(`library_text`)
+- `replay extract`가 GitHub에서 읽은 뒤의 갈래(반려 고르기, 있는 초안 두기, 실패 뒤 이어 가기)는 `cli/extract.rs`의 단위 테스트가 정해진 답을 하는 창구로 봄. `factory` 명령은 GitHub의 주소를 바꿀 수 없음
 
 ## 저널
 
@@ -749,7 +762,7 @@ CREATE INDEX IF NOT EXISTS finding_verdicts_key ON finding_verdicts(key, id);
 | `crates/factory/tests/replay_parity.rs` | 10, 11 | 재생 대조, 원인마다의 사례 |
 | `crates/factory/src/pipeline/poll.rs`, `resume.rs`, `rework.rs`, `settle.rs`, `scout.rs` | 11 | 주기 실행 |
 | `crates/factory/src/cli/status.rs`, `crates/factory/tests/scenarios.rs` | 11 | `list`, `status`, `stats`, `clean`과 명령 대조 |
-| `crates/factory/src/cli/doctor.rs`, `init.rs`, `digest.rs`, `extract.rs` | 12 | 나머지 명령 |
+| `crates/factory/src/cli/doctor.rs`, `init.rs`, `digest.rs`, `extract.rs`, `crates/factory/src/io/draft.rs` | 12 | 나머지 명령과 초안 쓰기 |
 | `crates/journal/src/verdicts.rs`, `crates/journal/src/verdicts.sql`, `crates/factory/src/cli/findings.rs`, `crates/factory/tests/findings.rs` | 13 | 판정 표와 명령 |
 
 - `parity`는 `rusqlite`에 기대지 않고 `journal::Reader`에 표를 통째로 읽는 메서드를 두어 씀. 그래서 `only_factory_and_factoryd_depend_on_journal`은 개발용 의존인 `parity`를 이름으로 뺌
@@ -759,15 +772,15 @@ CREATE INDEX IF NOT EXISTS finding_verdicts_key ON finding_verdicts(key, id);
 | 파일 | 단위 | 바꾸는 것 |
 |---|---|---|
 | `testdata/gocompat/*.json`, `internal/localmd/sharedcases_test.go` | 1, 7 | 소문자, 기간, YAML 쓰기의 사례. 7이 로컬 일감과 문맥 고르기의 사례를 더함 |
-| `testdata/factory/judge/*.json` | 2, 3, 4, 5, 9, 10 | 판정 사례와 Go의 결과 |
+| `testdata/factory/judge/*.json` | 2, 3, 4, 5, 9, 10, 12 | 판정 사례와 Go의 결과 |
 | `internal/pipeline/sharedcases_test.go` | 2, 3 | `TestJudge_SharedCases`, `TestBodyLine_SharedCases`, `TestCutRefs_SharedCases` |
 | `internal/workspace/sharedcases_test.go` | 3, 5 | `TestPathRules_SharedCases`, 대상 레포 설정의 오류 글 |
 | `internal/runner/sharedcases_test.go`, `internal/agent/sharedcases_test.go` | 2, 4 | docker 인자, 호스트 환경변수, 에이전트 출력 |
 | `internal/journal/journal.go`, `internal/journal/handover_test.go` | 6 | `HandedOver` |
 | `cmd/factory/main.go`, `cmd/factory/handover_test.go` | 6 | 넘긴 저널 건너뛰기, `TestProjectRun_SkipsHandedOverJournal` |
 | `testdata/factory/http/*.json`, `internal/github/sharedcases_test.go`, `internal/jira/sharedcases_test.go`, `internal/notify/sharedcases_test.go` | 7, 8 | 주고받은 요청 |
-| `cmd/factory/sharedcases_test.go` | 9, 10 | 설정 오류 글, 정체, 사례 해시, 비교 |
-| `testdata/factory/replay/`(`setup.sh`, 사례, 가짜 에이전트, `exempt.json`), `testdata/factory/expected-diff.json` | 10, 11 | 재생 사례와 허용 차이 |
+| `cmd/factory/sharedcases_test.go` | 9, 10, 12 | 설정 오류 글, 정체, 사례 해시, 비교, 사례 초안, 레포 주소 |
+| `testdata/factory/replay/`(`setup.sh`, 사례, 가짜 에이전트, `exempt.json`), `testdata/factory/expected-diff.json` | 10, 11, 12 | 재생 사례와 허용 차이 |
 | `testdata/factory/scenarios/` | 11, 12 | 명령의 차례 |
 
 ### CI, 문서, 예시

@@ -254,6 +254,8 @@ enum Step {
     Sees(String),
     /// 셸 명령. 실패하면 차례가 실패한다
     Shell(String),
+    /// `이름=값`. 그 뒤의 `factory`가 받을 환경변수다. 값의 `<폴더>`는 차례를 돌리는 폴더, `<PATH>`는 이 프로세스의 `PATH`다
+    Env(String, String),
     /// `p/a`의 저널에 돌리는 SQL. SELECT면 참을 답해야 한다
     Sql(String),
 }
@@ -274,6 +276,10 @@ fn steps(path: &Path) -> Vec<Step> {
             }
             "sees" => Step::Sees(rest.into()),
             "sh" => Step::Shell(rest.into()),
+            "env" => {
+                let (name, value) = rest.split_once('=').unwrap();
+                Step::Env(name.into(), value.into())
+            }
             "sql" => Step::Sql(rest.into()),
             _ => panic!("{}: 모르는 줄 {line}", path.display()),
         });
@@ -298,10 +304,15 @@ fn play(bin: &OsStr, name: &str, steps: &[Step], dir: &Path) -> Vec<[String; 4]>
     sh(dir, &[setup.as_os_str(), dir.as_os_str()]);
     let mut outs = Vec::new();
     let mut last = String::new();
+    let mut env: Vec<(&str, String)> = Vec::new();
     for step in steps {
         match step {
             Step::Factory(code, args) => {
-                let out = command(bin, dir).args(args).output().unwrap();
+                let out = {
+                    let mut factory = command(bin, dir);
+                    factory.args(args).envs(env.iter().map(|(k, v)| (k, v)));
+                    factory.output().unwrap()
+                };
                 last = said(&out);
                 let who = format!("{} {name} {args:?}", bin.display());
                 assert_eq!(out.status.code(), *code, "{who}: {last}");
@@ -314,7 +325,10 @@ fn play(bin: &OsStr, name: &str, steps: &[Step], dir: &Path) -> Vec<[String; 4]>
                     lines.sort_unstable();
                     err = lines.join("\n");
                 }
-                let stdout = settled(&out.stdout);
+                // 차례를 돌리는 폴더의 이름은 돌릴 때마다 다르다. 허용 차이의 글에 적을 수 있게 정해진 글로 바꾼다
+                let at = dir.to_str().unwrap();
+                let shown = [settled(&out.stdout), err].map(|text| text.replace(at, "<폴더>"));
+                let [stdout, err] = shown;
                 outs.push([args.join(" "), out.status.to_string(), stdout, err]);
             }
             Step::Sees(want) => assert!(
@@ -324,6 +338,11 @@ fn play(bin: &OsStr, name: &str, steps: &[Step], dir: &Path) -> Vec<[String; 4]>
             ),
             Step::Shell(script) => {
                 sh(dir, &[OsStr::new("-c"), OsStr::new(script)]);
+            }
+            Step::Env(name, value) => {
+                let value = value.replace("<폴더>", dir.to_str().unwrap());
+                let value = value.replace("<PATH>", &std::env::var("PATH").unwrap());
+                env.push((name, value));
             }
             Step::Sql(text) => sql(dir, text),
         }

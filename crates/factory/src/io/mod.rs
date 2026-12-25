@@ -1,6 +1,7 @@
 //! 바깥을 만지는 어댑터. 판정은 `judge`가 하고 여기서는 부르고 읽기만 한다.
 
 pub mod agent;
+pub mod draft;
 pub mod git;
 pub mod github;
 pub mod heartbeat;

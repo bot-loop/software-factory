@@ -1,10 +1,9 @@
 //! 이 컴퓨터에서 읽는 것: 환경변수, 시계, 남은 디스크, 상태 폴더의 잠금, 신호.
 
 use std::fmt;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{DirBuilder, File, OpenOptions, TryLockError};
 use std::io;
-use std::os::unix::fs::MetadataExt;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
 
@@ -13,7 +12,7 @@ use jiff::Zoned;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
-use super::runner::unique;
+use super::runner::{home_dir, unique};
 use super::workspace::remove_all;
 use super::{failed, make_dir, read_file};
 use crate::roles::{Cancel, RoleError};
@@ -96,20 +95,35 @@ fn working_dir() -> io::Result<PathBuf> {
     named.map_or_else(std::env::current_dir, Ok)
 }
 
-/// `parent` 안에 빈 폴더를 만들어 `f`에 주고, 끝나면 지운다. 지우지 못한 것도 오류다.
-pub fn in_fresh_dir(
+/// `parent` 안에 이 사용자만 여는 빈 폴더를 만들어 `f`에 주고, 끝나면 컨테이너가 쓴 홈 폴더까지 지운다.
+/// 지우지 못한 것도 오류다.
+pub fn in_fresh_dir<T>(
     parent: &Path,
     prefix: &str,
-    f: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<(), String> {
+    f: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
     let dir = parent.join(format!("{prefix}{}", unique()));
-    make_dir(&dir).map_err(|e| e.to_string())?;
+    let made = DirBuilder::new().mode(0o700).create(&dir);
+    made.map_err(|e| failed("mkdir", &dir, &e).to_string())?;
     let done = f(&dir);
-    let removed = remove_all(&dir).map_err(|e| e.to_string());
-    match (done, removed) {
-        (Err(first), Err(cleanup)) => Err(format!("{first}\n{cleanup}")),
-        (done, removed) => done.and(removed),
+    let left = [remove_all(&dir), remove_all(&home_dir(&dir))];
+    let left: Vec<String> = left
+        .into_iter()
+        .filter_map(|removed| removed.err().map(|e| e.to_string()))
+        .collect();
+    if left.is_empty() {
+        return done;
     }
+    let first = done.err().into_iter();
+    Err(first.chain(left).collect::<Vec<_>>().join("\n"))
+}
+
+/// 이 컴퓨터의 임시 폴더에서 하는 `in_fresh_dir`다.
+pub fn in_temp_dir<T>(
+    prefix: &str,
+    f: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    in_fresh_dir(&std::env::temp_dir(), prefix, f)
 }
 
 /// 상태 폴더의 잠금. 버리거나 프로세스가 끝나면 풀린다.
