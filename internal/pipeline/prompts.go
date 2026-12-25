@@ -205,7 +205,7 @@ func DocMismatches(answer string) []string {
 }
 
 // unboldMarker는 굵은 글씨로 시작하는 불일치 줄에서 그 기호 한 쌍을 뺀다. `**표시:** 글`, `**표시**: 글`, `**표시: 글**`을 읽는다.
-// 그 밖의 줄은 그대로 돌려준다.
+// 줄 전체가 굵으면 글에 든 `**`(경로 패턴)는 남긴다. 그 밖의 줄은 그대로 돌려준다.
 func unboldMarker(line string) string {
 	name := strings.TrimSuffix(MismatchMarker, ":")
 	for _, bold := range []string{"**", "__"} {
@@ -217,7 +217,14 @@ func unboldMarker(line string) string {
 			return MismatchMarker + rest
 		}
 		if rest, ok := strings.CutPrefix(inner, MismatchMarker); ok {
-			// 닫는 기호는 표시 바로 뒤나 줄 끝처럼 처음 나오는 자리에 있다. 뒤의 글에 든 `**`(경로 패턴)는 남긴다.
+			if after, ok := strings.CutPrefix(rest, bold); ok {
+				return MismatchMarker + after
+			}
+			// 줄 전체가 굵으면 줄 끝의 기호가 닫는 기호다. 앞에 나온 `**`는 경로 패턴일 수 있어 남긴다.
+			// `/` 바로 뒤에서 끝나는 기호는 줄 끝에 온 경로 패턴(`src/**`)으로 보고 아래로 넘긴다.
+			if before, ok := strings.CutSuffix(rest, bold); ok && !strings.HasSuffix(before, "/") {
+				return MismatchMarker + before
+			}
 			return MismatchMarker + strings.Replace(rest, bold, "", 1)
 		}
 	}
