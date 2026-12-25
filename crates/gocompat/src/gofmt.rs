@@ -119,6 +119,50 @@ pub fn json_float(v: f64) -> String {
     format_float_f(v)
 }
 
+/// `time.Duration.String`. 0은 `0s`, 1초보다 짧으면 `ns`, `µs`, `ms` 하나로, 길면 `1h0m0s`처럼 앞쪽 단위부터 초까지 쓴다.
+pub fn duration(nanos: i64) -> String {
+    let sign = if nanos < 0 { "-" } else { "" };
+    let u = nanos.unsigned_abs();
+    let body = match u {
+        0 => "0s".to_string(),
+        1..1_000 => format!("{u}ns"),
+        1_000..1_000_000 => format!("{}µs", with_fraction(u, 3)),
+        1_000_000..1_000_000_000 => format!("{}ms", with_fraction(u, 6)),
+        _ => {
+            let minutes = u / 60_000_000_000;
+            let seconds = with_fraction(u % 60_000_000_000, 9);
+            match (minutes / 60, minutes % 60) {
+                (0, 0) => format!("{seconds}s"),
+                (0, m) => format!("{m}m{seconds}s"),
+                (h, m) => format!("{h}h{m}m{seconds}s"),
+            }
+        }
+    };
+    format!("{sign}{body}")
+}
+
+/// `v / 10^digits`를 소수로 쓴다. 소수부 끝의 0은 빼고, 소수부가 0이면 점도 뺀다.
+fn with_fraction(v: u64, digits: usize) -> String {
+    let unit = 10u64.pow(digits as u32);
+    let fraction = format!("{:0digits$}", v % unit);
+    let fraction = fraction.trim_end_matches('0');
+    if fraction.is_empty() {
+        (v / unit).to_string()
+    } else {
+        format!("{}.{fraction}", v / unit)
+    }
+}
+
+/// `strings.ToLower`. 글자마다 하나로 바꾸는 단순 매핑이라 `str::to_lowercase`와 다르다.
+/// `İ`는 `i` 하나가 되고, 낱말 끝의 `Σ`도 `σ`가 된다.
+/// 두 언어의 유니코드 판이 다르면 새로 들어온 글자만 다를 수 있다.
+pub fn to_lower(s: &str) -> String {
+    // char::to_lowercase가 두 글자를 내는 것은 `İ`(i와 결합 점)뿐이고 첫 글자가 단순 매핑과 같다
+    s.chars()
+        .map(|c| c.to_lowercase().next().unwrap_or(c))
+        .collect()
+}
+
 /// `strings.Join(strings.Fields(v), " ")`. 줄바꿈과 탭을 포함한 공백 덩어리를 공백 하나로 줄인다.
 pub fn one_line(v: &str) -> String {
     v.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -228,6 +272,21 @@ mod tests {
         for (v, want) in cases {
             assert_eq!(sprint_float(v), want, "{v}");
         }
+    }
+
+    #[test]
+    fn duration_keeps_the_extreme_values() {
+        assert_eq!(duration(i64::MAX), "2562047h47m16.854775807s");
+        assert_eq!(duration(i64::MIN), "-2562047h47m16.854775808s");
+    }
+
+    #[test]
+    fn only_dotted_capital_i_lowers_to_two_chars() {
+        let many: Vec<char> = (0..=0x10ffff)
+            .filter_map(char::from_u32)
+            .filter(|c| c.to_lowercase().count() > 1)
+            .collect();
+        assert_eq!(many, vec!['İ']);
     }
 
     #[test]

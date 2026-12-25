@@ -340,6 +340,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gocompat"
+version = "0.1.0"
+dependencies = [
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "unicode-general-category",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -497,12 +507,11 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 name = "ontology"
 version = "0.1.0"
 dependencies = [
+ "gocompat",
  "jiff",
  "parity",
  "rusqlite",
- "saphyr-parser",
  "serde",
- "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,22 @@
+[package]
+name = "gocompat"
+version = "0.1.0"
+description = "Go 표준 라이브러리와 yaml.v3의 출력을 바이트 단위로 같게 내는 순수 함수. 파일, 프로세스, 네트워크를 모른다"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = "1"
+serde_json = "1"
+# YAML 구문 분석만 맡기고 값으로 푸는 규칙은 직접 옮긴다
+saphyr-parser = "0.3"
+# Go unicode.IsLetter, unicode.IsDigit. YAML 맵의 열쇠를 정렬할 때 쓴다
+unicode-general-category = "1"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
