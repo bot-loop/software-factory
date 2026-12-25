@@ -466,10 +466,13 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | 자식 출력의 깨진 UTF-8 | 바이트 그대로 저널에 남음 | U+FFFD | Rust 글은 UTF-8만 담음 |
 | 이름이 UTF-8이 아닌 파일을 바꿈 | 그대로 올림 | `failed`(`error`) | 경로 규칙과 저널에 이름을 정확히 적을 수 없음. 드묾 |
 | 값이 UTF-8이 아닌 비밀값 | 그대로 가림 | 시작하지 않고 종료 코드 1 | 가리지 못한 채 돌지 않게 함 |
+| 에이전트 답의 JSON에서 같은 열쇠가 되풀이되고 뒤 목록에 `null`이 있음 | 앞 목록의 같은 자리 값이 남음(`"criteria":[true],"criteria":[null]`이 `true`) | `null` 자리는 빈 글이나 `false` | Go가 배열 메모리를 다시 써서 생기는 값임. 남은 `true`를 충족으로 읽지 않게 함 |
+| 에이전트 출력의 비용이나 턴 수가 64비트를 넘침 | 음수로 돎 | 최댓값에 멈춤 | 비용 상한을 피해 가지 않게 함. 실제로 나올 수 없는 값임 |
+| 에이전트 답의 JSON이 만 겹 넘게 겹침 | 읽지 못함 | 읽음 | `serde_json`이 읽지 않는 값의 깊이를 세지 않음 |
 | HTTP 요청 중 신호 | 바로 끊음 | 그 요청이 끝난 뒤(60초까지) | blocking 클라이언트의 한계 |
 
 - `factory_version`은 `NORMALIZED`에 있어 허용 차이 파일에 적지 않음
-- 마지막 셋은 재생 사례로 만들지 않고 Rust 테스트로만 봄: `non_utf8_file_name_stops_the_run`, `non_utf8_secret_refuses_to_start`(단위 9), `signal_waits_for_the_running_request`(단위 7)
+- 이름이나 값이 UTF-8이 아닌 둘과 HTTP 신호는 재생 사례로 만들지 않고 Rust 테스트로만 봄: `non_utf8_file_name_stops_the_run`, `non_utf8_secret_refuses_to_start`(단위 9), `signal_waits_for_the_running_request`(단위 7)
 
 ## 안전장치와 테스트
 

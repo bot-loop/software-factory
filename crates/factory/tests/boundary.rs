@@ -1,0 +1,180 @@
+//! 층의 경계를 소스에서 지킨다. 판정은 파일, 프로세스, 네트워크, 환경변수, 시계를 모른다.
+//!
+//! 단위마다 새 파일을 `LAYERS`에 더한다.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Layer {
+    /// 크레이트의 첫 파일. 모듈 선언만 있다
+    Root,
+    /// 자료형. 아무 층에도 기대지 않는다
+    Core,
+    /// 판정. `core`에만 기댄다
+    Judge,
+}
+
+/// `src` 아래의 파일과 그 층이다.
+const LAYERS: &[(&str, Layer)] = &[
+    ("lib.rs", Layer::Root),
+    ("core.rs", Layer::Core),
+    ("judge/mod.rs", Layer::Judge),
+    ("judge/answer.rs", Layer::Judge),
+    ("judge/prompt.rs", Layer::Judge),
+    ("judge/spec.rs", Layer::Judge),
+];
+
+/// 순수한 층의 소스에 나오면 안 되는 이름이다. 주석과 공백을 지운 소스에서 찾는다.
+/// 묶은 `use`와 별명은 경로를 숨기므로 아예 쓰지 않는다. `std::path`는 글로 다루는 함수만 쓴다.
+const FORBIDDEN: &[&str] = &[
+    "std::fs",
+    "std::process",
+    "std::net",
+    "std::env",
+    "std::thread",
+    "std::os",
+    "std::io",
+    "std::{",
+    "std::*",
+    "usestdas",
+    "use::stdas",
+    "externcrate",
+    "print!",
+    "println!",
+    "dbg!",
+    "SystemTime",
+    "Instant::now",
+    "Zoned::now",
+    "Timestamp::now",
+    ".exists(",
+    ".try_exists(",
+    ".is_file(",
+    ".is_dir(",
+    ".is_symlink(",
+    ".canonicalize(",
+    ".metadata(",
+    ".symlink_metadata(",
+    ".read_dir(",
+    ".read_link(",
+    "reqwest",
+    "rustix",
+    "rusqlite",
+    "libc::",
+    "crate::{",
+    "crate::*",
+    "usecrateas",
+    "super::super",
+    "crate::io",
+    "crate::pipeline",
+    "crate::cli",
+];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
+fn read(name: &str) -> String {
+    let path = root().join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// `src` 아래 Rust 파일의 이름이다. `src`를 뗀 꼴이고 나누는 글자는 `/`다.
+fn sources(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    let mut out = Vec::new();
+    for entry in entries {
+        let path = entry.expect("폴더를 읽지 못함").path();
+        if path.is_dir() {
+            out.extend(sources(&path));
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let name = path.strip_prefix(root()).expect("src 밖의 파일");
+            out.push(name.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    out
+}
+
+/// 줄 전체가 주석인 줄을 뺀 소스다.
+fn code(source: &str) -> String {
+    let lines = source.lines();
+    lines
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
+
+fn forbidden_names(source: &str) -> Vec<&'static str> {
+    let packed: String = code(source).split_whitespace().collect();
+    let names = FORBIDDEN.iter().copied();
+    names.filter(|name| packed.contains(name)).collect()
+}
+
+/// 유니코드를 보는 정규식 묶음이 든 줄이다. ASCII로 적은 `(?-u:\b)`는 뺀다.
+fn unicode_classes(source: &str) -> Vec<String> {
+    let names = [r"\b", r"\B", r"\d", r"\D", r"\s", r"\S", r"\w", r"\W"];
+    code(source)
+        .lines()
+        .filter(|line| {
+            let line = line.replace(r"(?-u:\b)", "");
+            names.iter().any(|name| line.contains(name))
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+fn pure_files() -> impl Iterator<Item = &'static str> {
+    let pure = |l: &Layer| matches!(l, Layer::Core | Layer::Judge);
+    LAYERS.iter().filter(move |(_, l)| pure(l)).map(|(n, _)| *n)
+}
+
+#[test]
+fn judge_modules_have_no_io() {
+    for file in pure_files() {
+        let found = forbidden_names(&read(file));
+        assert!(found.is_empty(), "{file}가 입출력을 앎: {found:?}");
+    }
+    // 자료형은 판정에 기대지 않는다
+    assert!(!code(&read("core.rs")).contains("judge"));
+}
+
+/// 찾기가 헛돌지 않는지 본다. 입출력을 하는 층이 아직 없어 이 파일과 심은 글로 갈음한다.
+#[test]
+fn the_search_finds_what_it_looks_for() {
+    for name in FORBIDDEN {
+        let planted = format!("fn f() {{\n    {name}x\n}}\n");
+        assert!(forbidden_names(&planted).contains(name), "{name}");
+    }
+    assert_eq!(
+        forbidden_names("use std::\n    fs::File;\n// std::env\n"),
+        ["std::fs"]
+    );
+    assert!(forbidden_names(include_str!("boundary.rs")).len() > 1);
+
+    assert_eq!(unicode_classes(r#"re(r"(?-u:\b)a[0-9]\t\n")"#).len(), 0);
+    for class in [r"\bTBD", r"\d+", r"\s*", r"[^\w]", r"(?-u:\b)a\S"] {
+        assert_eq!(unicode_classes(class).len(), 1, "{class}");
+    }
+}
+
+#[test]
+fn every_source_file_belongs_to_a_layer() {
+    let found: BTreeSet<String> = sources(&root()).into_iter().collect();
+    let listed: BTreeSet<String> = LAYERS.iter().map(|(name, _)| name.to_string()).collect();
+    assert_eq!(listed.len(), LAYERS.len(), "두 번 적은 파일이 있음");
+    assert_eq!(found, listed, "왼쪽은 src의 파일, 오른쪽은 LAYERS");
+    for (name, layer) in LAYERS {
+        let in_judge = name.starts_with("judge/");
+        assert_eq!(in_judge, *layer == Layer::Judge, "{name}의 층이 {layer:?}");
+    }
+}
+
+/// Go의 `\b`, `\d`, `\s`, `\w`는 ASCII만 본다. `regex`는 유니코드를 보므로 그대로 쓰면 한글이 붙은 글에서 갈린다.
+#[test]
+fn judge_patterns_are_ascii() {
+    for file in pure_files() {
+        let found = unicode_classes(&read(file));
+        assert!(found.is_empty(), "{file}: {found:?}");
+    }
+    assert!(read("judge/spec.rs").contains(r"(?-u:\b)"));
+}

@@ -1,0 +1,54 @@
+[
+  {
+    "name": "highest",
+    "rank": 1
+  },
+  {
+    "name": "Urgent",
+    "rank": 1
+  },
+  {
+    "name": " BLOCKER ",
+    "rank": 1
+  },
+  {
+    "name": "high",
+    "rank": 2
+  },
+  {
+    "name": "Critical",
+    "rank": 2
+  },
+  {
+    "name": "medium",
+    "rank": 3
+  },
+  {
+    "name": "",
+    "rank": 3
+  },
+  {
+    "name": "low",
+    "rank": 4
+  },
+  {
+    "name": "Minor\n",
+    "rank": 4
+  },
+  {
+    "name": "lowest",
+    "rank": 5
+  },
+  {
+    "name": " trivial",
+    "rank": 5
+  },
+  {
+    "name": "P1",
+    "rank": 3
+  },
+  {
+    "name": "HİGH",
+    "rank": 2
+  }
+]

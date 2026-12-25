@@ -1,0 +1,64 @@
+[
+  {
+    "kind": "Status",
+    "words": [
+      "draft",
+      "ready",
+      "in_progress",
+      "review",
+      "done"
+    ]
+  },
+  {
+    "kind": "Outcome",
+    "words": [
+      "published",
+      "skipped",
+      "waiting",
+      "no_change",
+      "escalated",
+      "blocked",
+      "failed",
+      "interrupted"
+    ]
+  },
+  {
+    "kind": "Cause",
+    "words": [
+      "config_invalid",
+      "setup_failed",
+      "blocked",
+      "no_change",
+      "protected_path",
+      "out_of_scope",
+      "verify_exhausted",
+      "review_exhausted",
+      "repro_exhausted",
+      "refresh_exhausted",
+      "timeout",
+      "agent_error",
+      "review_unreadable",
+      "usage_limit",
+      "error",
+      "secret_leak",
+      "budget",
+      "base_broken",
+      "too_large",
+      "tests_missing",
+      "tests_weakened",
+      "question"
+    ]
+  },
+  {
+    "kind": "Marker",
+    "words": [
+      "FACTORY_BLOCKED:",
+      "FACTORY_QUESTION:",
+      "FACTORY_DELETE:",
+      "문서 불일치:",
+      "보안:",
+      "테스트 삭제 허용",
+      "리뷰어가 지적 없이 수정을 요청했습니다"
+    ]
+  }
+]
