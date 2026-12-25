@@ -1,6 +1,7 @@
 //! HTTP 출구, 웹훅, 살아 있음 신호. 바깥 대신 이 컴퓨터에 띄운 가짜 서버와 주고받는다.
 //!
-//! 웹훅의 기대값(`testdata/factory/http/webhook.json`)은 Go 테스트(`internal/notify/sharedcases_test.go`)가 `UPDATE_FACTORY_CASES=1`일 때만 쓴다.
+//! 기대값(`testdata/factory/http/{webhook,github,jira}.json`)은 Go 테스트(`internal/{notify,github,jira}/sharedcases_test.go`)가
+//! `UPDATE_FACTORY_CASES=1`일 때만 쓴다.
 
 #![allow(clippy::unwrap_used)] // 테스트가 부르는 도움 함수에서도 바로 실패시킨다
 
@@ -13,13 +14,20 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use factory::core::{Feedback, Status, Task};
 use factory::io::heartbeat::{self, ping, Heartbeats};
 use factory::io::host::stop_on_signals;
 use factory::io::http::{self, Auth, Client, Method, Request, Url};
 use factory::io::notify::{self, Format, Webhook};
+use factory::io::{github, jira};
 use factory::judge::outgoing::{Masked, Masker, Secrets};
-use factory::roles::{Cancel, Notifier, RoleError, Stop};
+use factory::roles::{
+    Cancel, ChangeRequest, Notifier, Publisher, ReviewEnd, RoleError, Stop, Tracker,
+};
+use jiff::Timestamp;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value as Json};
 
 // --- 가짜 서버 ---
 
@@ -227,13 +235,21 @@ fn recording(url: &str, format: Format) -> (Webhook, Arc<Mutex<Vec<Duration>>>) 
     (hook, waits)
 }
 
+/// `testdata/factory/http`의 사례다.
+fn cases<T: DeserializeOwned>(name: &str) -> Vec<T> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/factory/http");
+    serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+}
+
+fn whole(parts: &[Part]) -> String {
+    let parts = parts.iter().map(|p| p.text.repeat(p.times.max(1)));
+    parts.collect()
+}
+
 /// 보낸 요청(메서드, 주소, 본문), 기다린 시간, 오류 글이 Go와 같다.
 #[test]
 fn webhook_requests_match_go() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/factory/http/webhook.json");
-    let cases: Vec<WebhookCase> =
-        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let cases: Vec<WebhookCase> = cases("webhook.json");
     assert!(cases.len() >= 30);
     for c in cases {
         let reply = |a: &Reply| {
@@ -243,13 +259,7 @@ fn webhook_requests_match_go() {
         let server = Server::answers(c.answers.iter().map(reply).collect());
         let format = Format::from_name(&c.format).unwrap();
         let (hook, waits) = recording(&server.url(&c.path), format);
-        let message: String = c
-            .message
-            .iter()
-            .map(|p| p.text.repeat(p.times.max(1)))
-            .collect();
-
-        let result = hook.notify(&Cancel::new(), &masked(&message));
+        let result = hook.notify(&Cancel::new(), &masked(&whole(&c.message)));
         let error = result.map_or_else(|e| e.to_string(), |()| String::new());
         assert_eq!(error, c.error, "{}", c.name);
         let waits = waits.lock().unwrap();
@@ -269,6 +279,407 @@ fn webhook_requests_match_go() {
         assert_eq!(sent, c.requests, "{}", c.name);
     }
     assert_eq!(Format::from_name("teams"), None);
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartsReply {
+    status: u16,
+    #[serde(default)]
+    body: Vec<Part>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApiSent {
+    method: String,
+    uri: String,
+    authorization: String,
+    accept: String,
+    #[serde(default)]
+    content_type: String,
+    #[serde(default)]
+    body: String,
+}
+
+/// 창구를 한 번 부르는 사례다. `S`는 창구의 설정이다.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApiCase<S> {
+    name: String,
+    setup: S,
+    call: String,
+    args: Args,
+    answers: Vec<PartsReply>,
+    requests: Vec<ApiSent>,
+    result: Json,
+    error: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Args {
+    id: String,
+    title: String,
+    body: String,
+    status: String,
+    branch: String,
+    base: String,
+    milestone: String,
+    sha: String,
+    since: Option<Timestamp>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct GitHubSetup {
+    token: String,
+    ready_label: String,
+    milestone: String,
+    reviewers: Vec<String>,
+    closes_issue: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct JiraSetup {
+    project: String,
+    ready: String,
+    in_progress: String,
+    review: String,
+    issue_type: String,
+}
+
+fn task_json(t: Task) -> Json {
+    json!({
+        "id": t.id, "title": t.title, "body": t.body, "status": t.status.as_str(), "priority": t.priority,
+        "milestone": t.milestone, "blocked_by": t.blocked_by, "url": t.url, "author": t.author, "bug": t.bug,
+    })
+}
+
+fn tasks_json(tasks: Vec<Task>) -> Json {
+    tasks.into_iter().map(task_json).collect()
+}
+
+fn feedback_json(list: Vec<Feedback>) -> Json {
+    let one =
+        |f: Feedback| json!({"author": f.author, "body": f.body, "path": f.path, "line": f.line});
+    list.into_iter().map(one).collect()
+}
+
+fn call_tracker(t: &dyn Tracker, call: &str, a: &Args) -> Result<Json, RoleError> {
+    let cx = &Cancel::new();
+    Ok(match call {
+        "list_ready" => tasks_json(t.list_ready(cx)?),
+        "list_review" => tasks_json(t.list_review(cx)?),
+        "get" => task_json(t.get(cx, &a.id)?),
+        "create" => {
+            let made = t.create(cx, &masked(&a.title), &masked(&a.body))?;
+            json!({"id": made.id, "created": made.created})
+        }
+        "set_status" => {
+            let status = Status::ALL.iter().find(|s| s.as_str() == a.status);
+            t.set_status(cx, &a.id, *status.unwrap())?;
+            Json::Null
+        }
+        "comment" => {
+            t.comment(cx, &a.id, &masked(&a.body))?;
+            Json::Null
+        }
+        _ => panic!("모르는 call {call:?}"),
+    })
+}
+
+fn call_publisher(p: &dyn Publisher, call: &str, a: &Args) -> Result<Json, RoleError> {
+    let cx = &Cancel::new();
+    let end = |e: ReviewEnd| e.as_str();
+    Ok(match call {
+        "open" => {
+            let cr = ChangeRequest {
+                task_id: a.id.clone(),
+                branch: a.branch.clone(),
+                base: a.base.clone(),
+                title: masked(&a.title),
+                body: masked(&a.body),
+                milestone: a.milestone.clone(),
+            };
+            p.open(cx, &cr)?.into()
+        }
+        "changes_requested" => {
+            feedback_json(p.changes_requested(cx, &a.id, &a.branch, a.since.unwrap())?)
+        }
+        "settled" => {
+            let settled = p.settler().unwrap().settled(cx, &a.branch)?;
+            settled.map_or(Json::Null, |s| json!({"end": end(s.end), "head": s.head}))
+        }
+        "failed_checks" => {
+            let checks = p.checks().unwrap().failed_checks(cx, &a.branch)?;
+            checks.map_or(
+                Json::Null,
+                |c| json!({"head": c.head, "failed": feedback_json(c.failed)}),
+            )
+        }
+        "conflicted" => p.conflicts().unwrap().conflicted(cx, &a.branch)?.into(),
+        "merge_commit" => {
+            let commit = p.reverts().unwrap().merge_commit(cx, &a.branch)?;
+            commit.map_or(
+                Json::Null,
+                |c| json!({"sha": c.sha, "merged_at": c.merged_at.to_string()}),
+            )
+        }
+        "reverted" => {
+            let reverts = p.reverts().unwrap();
+            reverts
+                .reverted(cx, &a.base, &a.sha, a.since.unwrap())?
+                .into()
+        }
+        "reviewed" => {
+            let change = p.reviews().unwrap().reviewed(cx, &a.branch)?;
+            change.map_or(Json::Null, |c| {
+                json!({
+                    "number": c.number, "url": c.url, "end": c.end.map_or("", end), "feedback": feedback_json(c.feedback),
+                })
+            })
+        }
+        _ => return Err(RoleError::Local(format!("모르는 call {call:?}"))),
+    })
+}
+
+/// 사례마다 정해 둔 답을 주는 서버에 `run`을 물려 요청, 결과, 오류 글을 Go와 견준다. 다른 것을 모두 모아 한꺼번에 보인다.
+fn check_api<S: DeserializeOwned>(
+    name: &str,
+    least: usize,
+    run: impl Fn(&str, &ApiCase<S>) -> Result<Json, RoleError>,
+) {
+    let cases: Vec<ApiCase<S>> = cases(name);
+    assert!(cases.len() >= least, "{name}: 사례가 {}개뿐임", cases.len());
+    let mut diffs = Vec::new();
+    for c in cases {
+        let answers = c.answers.iter();
+        let server = Server::answers(
+            answers
+                .map(|a| answer(a.status, &[], &whole(&a.body)))
+                .collect(),
+        );
+        let (result, error) = match run(&server.url(""), &c) {
+            Ok(result) => (result, String::new()),
+            // JSON을 읽지 못한 까닭의 글은 두 언어의 라이브러리가 다르게 적는다. 실패한 것과 어느 요청인지만 본다
+            Err(RoleError::Transport(why)) if unreadable(&c.error) => {
+                assert!(why.contains(": 답의 JSON을 읽지 못함"), "{}: {why}", c.name);
+                (Json::Null, c.error.clone())
+            }
+            Err(e) => (Json::Null, e.to_string()),
+        };
+        let result = result.to_string().replace(&server.url(""), "http://server");
+        let sent = server.got().into_iter().map(|r| ApiSent {
+            authorization: r.header("authorization").to_string(),
+            accept: r.header("accept").to_string(),
+            content_type: r.header("content-type").to_string(),
+            method: r.method,
+            uri: r.uri,
+            body: r.body,
+        });
+        let sent: Vec<ApiSent> = sent.collect();
+        let want = c.result.to_string();
+        if result != want {
+            diffs.push(format!("{}: 결과\n  Rust {result}\n  Go   {want}", c.name));
+        }
+        if error != c.error {
+            diffs.push(format!(
+                "{}: 오류\n  Rust {error}\n  Go   {}",
+                c.name, c.error
+            ));
+        }
+        if sent != c.requests {
+            diffs.push(format!(
+                "{}: 요청\n  Rust {sent:#?}\n  Go   {:#?}",
+                c.name, c.requests
+            ));
+        }
+    }
+    let n = diffs.len();
+    assert!(diffs.is_empty(), "{name}: {n}개 다름\n{}", diffs.join("\n"));
+}
+
+/// Go의 오류가 답을 읽지 못한 것인지다.
+fn unreadable(go: &str) -> bool {
+    let heads = [
+        "invalid character ",
+        "unexpected end of JSON",
+        "json: ",
+        "parsing time ",
+    ];
+    heads.iter().any(|head| go.starts_with(head))
+}
+
+fn github(token: &str, base: &str) -> github::Client {
+    github::Client::new(token, "o", "r").unwrap().at(base)
+}
+
+/// 부르기마다 요청(메서드, 주소, 인증, 본문)과 결과, 오류 글이 Go와 같다.
+#[test]
+fn github_requests_match_go() {
+    check_api("github.json", 60, |url, c: &ApiCase<GitHubSetup>| {
+        let (s, client) = (&c.setup, github(&c.setup.token, &format!("{url}/")));
+        let publisher = github::Publisher {
+            client: client.clone(),
+            reviewers: s.reviewers.clone(),
+            closes_issue: s.closes_issue,
+        };
+        let tracker = github::Tracker {
+            client,
+            ready_label: s.ready_label.clone(),
+            milestone: s.milestone.clone(),
+        };
+        match c.call.as_str() {
+            "list_ready" | "list_review" | "get" | "create" | "set_status" | "comment" => {
+                call_tracker(&tracker, &c.call, &c.args)
+            }
+            call => call_publisher(&publisher, call, &c.args),
+        }
+    });
+}
+
+#[test]
+fn jira_requests_match_go() {
+    check_api("jira.json", 35, |url, c: &ApiCase<JiraSetup>| {
+        call_tracker(
+            &jira_tracker(&format!("{url}/"), &c.setup),
+            &c.call,
+            &c.args,
+        )
+    });
+}
+
+fn jira_tracker(site: &str, s: &JiraSetup) -> jira::Tracker {
+    jira::Tracker {
+        client: jira::Client::new(site, "me@example.com", "tok").unwrap(),
+        project: s.project.clone(),
+        statuses: jira::Statuses {
+            ready: s.ready.clone(),
+            in_progress: s.in_progress.clone(),
+            review: s.review.clone(),
+        },
+        issue_type: s.issue_type.clone(),
+    }
+}
+
+// --- 병합 ---
+
+/// 병합은 사람만 한다. 병합 경로로 가는 GET 아닌 요청은 보내지 않는다. Go `TestClient_RefusesMergeEndpoints`.
+#[test]
+fn merge_endpoints_are_refused() {
+    let server = Server::answers(vec![answer(200, &[], "{}")]);
+    let client = github("tok", &server.url(""));
+    let send = |method: Method, path: &str| client.call(&Cancel::new(), method, path, None);
+    for (method, path) in [
+        (Method::PUT, "/pulls/7/merge"),
+        (Method::POST, "/merges"),
+        (Method::POST, "/merges/"),
+        (Method::POST, "/pulls/7/merge/"),
+        (Method::PATCH, "/pulls/7/merge?x=1"),
+        (Method::DELETE, "/pulls/7/merge"),
+    ] {
+        let what = format!("GitHub {method} {path}");
+        assert_eq!(error(send(method, path)), RoleError::MergeRefused(what));
+    }
+    assert_eq!(server.lines(), [""; 0]);
+    // 병합됐는지 읽는 것과 병합이 아닌 쓰기는 보낸다
+    for (method, path) in [
+        (Method::GET, "/pulls/7/merge"),
+        (Method::POST, "/pulls"),
+        (Method::POST, "/issues/1/comments"),
+    ] {
+        send(method, path).unwrap();
+    }
+    assert_eq!(server.got().len(), 3);
+}
+
+// --- Go와 다르게 정한 것 ---
+
+/// 경로를 벗어나게 하는 일감 ID로는 요청을 보내지 않는다. `reqwest`가 `..`을 접어 레포의 다른 자원을 가리키게 된다.
+#[test]
+fn ids_that_leave_the_path_are_refused() {
+    let server = Server::answers(vec![answer(200, &[], "{}")]);
+    let github = github::Tracker {
+        client: github("tok", &server.url("")),
+        ready_label: "ready".into(),
+        milestone: String::new(),
+    };
+    let jira = jira_tracker(&server.url(""), &JiraSetup::default());
+    let cx = &Cancel::new();
+    for tracker in [&github as &dyn Tracker, &jira] {
+        for id in ["", ".", ".."] {
+            for failed in [
+                tracker.get(cx, id).map(|_| ()),
+                tracker.set_status(cx, id, Status::Review),
+                tracker.comment(cx, id, &masked("x")),
+            ] {
+                let e = error(failed);
+                assert!(
+                    matches!(&e, RoleError::Local(why) if why.contains("경로")),
+                    "{e}"
+                );
+            }
+        }
+    }
+    assert_eq!(server.lines(), [""; 0]);
+}
+
+/// 답을 받지 못한 실패는 어느 요청인지 알리고 주소와 토큰은 넣지 않는다.
+#[test]
+fn adapter_failures_name_the_request_only() {
+    const TOKEN: &str = "token-0123456789";
+    let site = closed("");
+    let jira = jira::Tracker {
+        client: jira::Client::new(&site, "me@example.com", TOKEN).unwrap(),
+        ..jira_tracker(&site, &JiraSetup::default())
+    };
+    let github = github::Tracker {
+        client: github(TOKEN, &site),
+        ready_label: "ready".into(),
+        milestone: String::new(),
+    };
+    let heads = [
+        "GitHub GET /issues/7: 연결 실패",
+        "Jira GET /issue/7?fields=",
+    ];
+    for (tracker, head) in [&github as &dyn Tracker, &jira].into_iter().zip(heads) {
+        let e = error(tracker.get(&Cancel::new(), "7"));
+        assert!(
+            matches!(&e, RoleError::Transport(why) if why.starts_with(head)),
+            "{e}"
+        );
+        let text = format!("{e} {e:?}");
+        assert!(
+            !text.contains("127.0.0.1") && !text.contains(TOKEN),
+            "{text}"
+        );
+    }
+}
+
+/// UTF-8이 아닌 바이트가 있어도 나머지를 읽고, `pull_request`가 `null`이면 이슈로 본다(Go는 PR로 본다).
+#[test]
+fn answers_with_odd_bytes_are_still_read() {
+    let server = Server::new(|_, _, stream| {
+        let mut body = br#"[{"number":1,"title":"a"#.to_vec();
+        body.push(0xff);
+        body.extend(br#"b","labels":[{"name":"ready"}],"pull_request":null}]"#);
+        let head = format!(
+            "HTTP/1.1 200 X\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        put(stream, &head);
+        let _ = stream.write_all(&body); // 받는 쪽이 먼저 끊으면 아래에서 드러난다
+    });
+    let tracker = github::Tracker {
+        client: github("tok", &server.url("")),
+        ready_label: "ready".into(),
+        milestone: String::new(),
+    };
+    let tasks = tracker.list_ready(&Cancel::new()).unwrap();
+    let titles: Vec<&str> = tasks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, ["a\u{fffd}b"]);
 }
 
 // --- 주소와 토큰 ---

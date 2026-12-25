@@ -29,6 +29,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("judge/mod.rs", Layer::Judge),
     ("judge/answer.rs", Layer::Judge),
     ("judge/diff.rs", Layer::Judge),
+    ("judge/markup.rs", Layer::Judge),
     ("judge/outgoing.rs", Layer::Judge),
     ("judge/paths.rs", Layer::Judge),
     ("judge/plan.rs", Layer::Judge),
@@ -38,9 +39,11 @@ const LAYERS: &[(&str, Layer)] = &[
     ("io/mod.rs", Layer::Io),
     ("io/agent.rs", Layer::Io),
     ("io/git.rs", Layer::Io),
+    ("io/github.rs", Layer::Io),
     ("io/heartbeat.rs", Layer::Io),
     ("io/host.rs", Layer::Io),
     ("io/http.rs", Layer::Io),
+    ("io/jira.rs", Layer::Io),
     ("io/localmd.rs", Layer::Io),
     ("io/notify.rs", Layer::Io),
     ("io/proc.rs", Layer::Io),
@@ -144,15 +147,23 @@ fn read(name: &str) -> String {
 
 /// `src` 아래 Rust 파일의 이름이다. `src`를 뗀 꼴이고 나누는 글자는 `/`다.
 fn sources(dir: &Path) -> Vec<String> {
+    let name = |path: PathBuf| {
+        let name = path.strip_prefix(root()).expect("src 밖의 파일");
+        name.to_string_lossy().replace('\\', "/")
+    };
+    rust_files(dir).into_iter().map(name).collect()
+}
+
+/// 폴더와 그 아래의 Rust 파일이다.
+fn rust_files(dir: &Path) -> Vec<PathBuf> {
     let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     let mut out = Vec::new();
     for entry in entries {
         let path = entry.expect("폴더를 읽지 못함").path();
         if path.is_dir() {
-            out.extend(sources(&path));
+            out.extend(rust_files(&path));
         } else if path.extension().is_some_and(|e| e == "rs") {
-            let name = path.strip_prefix(root()).expect("src 밖의 파일");
-            out.push(name.to_string_lossy().replace('\\', "/"));
+            out.push(path);
         }
     }
     out
@@ -259,6 +270,49 @@ fn only_http_reaches_the_network() {
     found_only_in("io/http.rs", NETWORK);
     let source = read("io/http.rs");
     assert_eq!(code(&source).matches("Client::builder()").count(), 1);
+}
+
+/// 병합을 부르는 글자다. 앞의 둘은 REST 경로, 다음 둘은 GraphQL, 마지막은 명령이다.
+const MERGE_CALLS: &[&str] = &[
+    "/merge",
+    "|merges",
+    "mergePullRequest",
+    "enablePullRequestAutoMerge",
+    "gh pr merge",
+];
+
+/// 병합을 부르는 글자가 든 줄이다. 줄 전체가 주석인 줄은 뺀다.
+fn merge_calls(source: &str) -> Vec<String> {
+    let code = code(source);
+    let lines = code.lines().map(str::trim);
+    lines
+        .filter(|line| MERGE_CALLS.iter().any(|call| line.contains(call)))
+        .map(str::to_string)
+        .collect()
+}
+
+/// 병합은 사람만 한다. 병합을 부르는 글자는 요청을 막는 정규식 한 줄에만 있다. Go `TestSource_HasNoMergeCall`.
+#[test]
+fn source_has_no_merge_call() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (mut files, mut found) = (0, Vec::new());
+    for entry in std::fs::read_dir(&crates).expect("crates 폴더") {
+        let src = entry.expect("폴더를 읽지 못함").path().join("src");
+        for path in rust_files(&src) {
+            files += 1;
+            let source = std::fs::read_to_string(&path).expect("소스를 읽지 못함");
+            let name = path.strip_prefix(&crates).expect("crates 밖의 파일");
+            let name = name.to_string_lossy().into_owned();
+            found.extend(merge_calls(&source).into_iter().map(|l| (name.clone(), l)));
+        }
+    }
+    let guard = r##"const MERGE_ENDPOINT: &str = r"^/(pulls/[^/]+/merge|merges)/?$";"##;
+    let allowed = ("factory/src/io/github.rs".to_string(), guard.to_string());
+    assert_eq!(found, [allowed]);
+    assert!(files > 40, "Rust 파일 {files}개만 봤음");
+    for call in MERGE_CALLS {
+        assert_eq!(merge_calls(&format!("// {call}\nf(\"x{call}\");")).len(), 1);
+    }
 }
 
 /// 팩토리가 만든 글이나 일감의 글이 셸에 닿지 않게, 셸을 부르는 자리를 정해 둔 곳으로 묶는다.

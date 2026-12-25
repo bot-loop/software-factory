@@ -517,6 +517,18 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 - `git`의 손자는 재생 사례로 만들지 않고 `grandchildren_holding_the_output_do_not_hang_the_run`으로 봄
 - 이름이나 값이 UTF-8이 아닌 둘과 HTTP 신호는 재생 사례로 만들지 않고 Rust 테스트로만 봄: `non_utf8_file_name_stops_the_run`(단위 5), `non_utf8_secret_refuses_to_start`(단위 9), `signal_waits_for_the_running_request`(단위 7)
 
+단위 8을 구현하며 더하거나 바꾼 것은 아래임.
+
+- `io::http`에 `Client::call`(보내고 2xx의 본문 받기), `segment`(Go `url.PathEscape`), `query`(Go `url.Values.Encode`), `encode`, `decode`를 더함. GitHub와 Jira가 함께 씀. Go는 두 패키지가 같은 `do`를 따로 가짐
+- 병합 경로 거절은 `io::http` 대신 `io::github::Client::call`에 둠. 모든 GitHub 요청이 지나는 곳이고 레포 아래의 경로를 앎. `io::http`는 웹훅과 Jira의 주소도 보내서 어느 경로가 병합인지 모름
+- 병합 거절의 글은 `RoleError::MergeRefused`의 것임. Go는 `GitHub PUT /pulls/7/merge: 병합은 사람만 합니다. 이 요청은 보내지 않습니다`
+- 빈 글, `.`, `..`인 일감 ID는 요청을 보내지 않고 오류임. `reqwest`가 주소의 `..`을 접어 `DELETE /issues/../labels/…`가 레포의 레이블을 지우는 요청이 됨. Go는 접지 않고 그대로 보냄
+- 답의 JSON을 읽지 못하면 `RoleError::Transport`이고 글은 `GitHub GET /issues/1: 답의 JSON을 읽지 못함: …`임. 까닭의 글은 Go `encoding/json`과 다름
+- 연결 실패와 시간 초과의 글 앞에 어느 요청인지를 붙임
+- `null`인 필드는 없는 필드로 봄. Go와 갈리는 것은 `"pull_request": null` 하나임. Go는 PR로 보고 Rust는 이슈로 봄. GitHub는 이슈에 이 필드를 싣지 않음
+- 필드 이름의 대소문자를 가림. Go는 가리지 않음. GitHub와 Jira의 답은 이름이 정해져 있음
+- `merge_commit`은 병합됐어도 SHA가 비면 `None`임. 부르는 Go 쪽도 빈 SHA를 건너뜀
+
 ## 안전장치와 테스트
 
 장치를 빼면 실패해야 하는 테스트임. Rust 테스트는 `crates/factory`에 있고, 다른 곳이면 적음.
@@ -637,7 +649,7 @@ CREATE INDEX IF NOT EXISTS finding_verdicts_key ON finding_verdicts(key, id);
 | 하는 일 | 걸릴 자리 |
 |---|---|
 | 의존성 버전만 올리는 PR | `judge::plan`의 점검 결과 → 일감 글을 만드는 함수. 바꿔도 되는 경로를 `go.mod` 같은 선언 파일로 좁히는 것은 `judge::paths`의 허용 경로가 이미 함 |
-| 병합은 사람 | `io::http`의 병합 경로 거절이 그대로 막음 |
+| 병합은 사람 | `io::github`의 병합 경로 거절이 그대로 막음 |
 | 배포된 빌드에 커밋이 있는지 | bot-loop/deploy-check#15. 팩토리는 `runs.merge_sha`를 넘겨주기만 함 |
 | 티켓 종료 | bot-loop/bot-guard#7. `Tracker`에 종료 메서드를 더하지 않음. 팩토리가 `done`으로 바꾸지 않는 규칙(`SPEC.md` 1)을 지킴 |
 
