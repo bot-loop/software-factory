@@ -977,6 +977,7 @@ fn sweep_removes_only_its_own() {
 
 /// 진짜 docker로 검증 컨테이너에 바깥으로 나가는 길이 없는지 본다. 바깥에 요청을 보내지 않고 네트워크 장치만 센다.
 /// `FACTORY_DOCKER_IMAGE`(셸과 `ls`가 있는 이미지)를 줄 때만 돈다.
+/// docker가 가상 머신에서 돌면 `TMPDIR`을 그 가상 머신과 함께 쓰는 폴더로 준다. 아니면 작업 폴더가 빈 폴더로 붙는다.
 #[test]
 fn verify_container_cannot_reach_the_network() {
     let Ok(image) = std::env::var("FACTORY_DOCKER_IMAGE") else {
