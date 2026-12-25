@@ -20,6 +20,8 @@ gocompat = { path = "../gocompat" }
 redact = { path = "../redact" }
 # 점검 주기, 검토 대기, 요약의 시각. 지금 시각은 인자로 받는다
 jiff = "0.2"
+# 컨테이너 안에서 쓸 사용자와 그룹 번호. 작업 공간이 unsafe를 금지해 libc를 직접 부르지 않는다
+rustix = { version = "1", features = ["process"] }
 
 [lints]
 workspace = true

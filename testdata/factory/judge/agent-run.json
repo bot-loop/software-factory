@@ -1,0 +1,480 @@
+[
+  {
+    "name": "처음에 성공",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "끝",
+        "exit": 0
+      }
+    ],
+    "calls": 1,
+    "kind": "ok",
+    "error": "",
+    "logs": [],
+    "text": "끝",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "일시 오류 뒤 성공",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+        "exit": 1
+      },
+      {
+        "output": "done",
+        "exit": 0
+      }
+    ],
+    "calls": 2,
+    "kind": "ok",
+    "error": "",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}"
+    ],
+    "text": "done",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "다시 부르기 소진",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+        "exit": 1
+      },
+      {
+        "output": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+        "exit": 1
+      },
+      {
+        "output": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+        "exit": 1
+      }
+    ],
+    "calls": 3,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 1로 끝났습니다 (일시 오류로 2번 다시 불렀음): API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (2/2): API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}"
+    ],
+    "text": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "다시 부르지 않음",
+    "retries": 0,
+    "runs": [
+      {
+        "output": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 1로 끝났습니다: API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+    "logs": [],
+    "text": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "앞 호출의 비용을 더함",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"success\",\"result\":\"done <a&b>\",\"total_cost_usd\":0.25,\"num_turns\":2}",
+        "exit": 0
+      }
+    ],
+    "calls": 2,
+    "kind": "ok",
+    "error": "",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 Overloaded"
+    ],
+    "text": "done <a&b>",
+    "cost_micros": 750000,
+    "turns": 5,
+    "model": ""
+  },
+  {
+    "name": "두 번 다시 부른 비용을 더함",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"success\",\"result\":\"done <a&b>\",\"total_cost_usd\":0.25,\"num_turns\":2}",
+        "exit": 0
+      }
+    ],
+    "calls": 3,
+    "kind": "ok",
+    "error": "",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 Overloaded",
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (2/2): API Error: 529 Overloaded"
+    ],
+    "text": "done <a&b>",
+    "cost_micros": 1250000,
+    "turns": 8,
+    "model": ""
+  },
+  {
+    "name": "끝내 실패한 비용의 합",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      }
+    ],
+    "calls": 3,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 1로 끝났습니다 (일시 오류로 2번 다시 불렀음): {\"errors\":[\"API Error: 529 Overloaded\"],\"is_error\":true,\"num_turns\":9,\"subtype\":\"error_during_execution\",\"total_cost_usd\":1.5}",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 Overloaded",
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (2/2): API Error: 529 Overloaded"
+    ],
+    "text": "{\"errors\":[\"API Error: 529 Overloaded\"],\"is_error\":true,\"num_turns\":9,\"subtype\":\"error_during_execution\",\"total_cost_usd\":1.5}",
+    "cost_micros": 1500000,
+    "turns": 9,
+    "model": ""
+  },
+  {
+    "name": "비용 사이에 JSON이 아닌 출력",
+    "retries": 3,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"success\",\"result\":\"done <a&b>\",\"total_cost_usd\":0.25,\"num_turns\":2}",
+        "exit": 0
+      }
+    ],
+    "calls": 3,
+    "kind": "ok",
+    "error": "",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/3): API Error: 529 Overloaded",
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (2/3): API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}"
+    ],
+    "text": "done <a&b>",
+    "cost_micros": 750000,
+    "turns": 5,
+    "model": ""
+  },
+  {
+    "name": "codex의 턴 수",
+    "retries": 1,
+    "runs": [
+      {
+        "output": "{\"type\":\"turn.completed\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"답\"}}\nsocket hang up",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"success\",\"result\":\"done <a&b>\",\"total_cost_usd\":0.25,\"num_turns\":2}",
+        "exit": 0
+      }
+    ],
+    "calls": 2,
+    "kind": "ok",
+    "error": "",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/1): socket hang up"
+    ],
+    "text": "done <a&b>",
+    "cost_micros": 250000,
+    "turns": 3,
+    "model": ""
+  },
+  {
+    "name": "사용량 한도는 다시 부르지 않음",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"num_turns\":1,\"total_cost_usd\":0.1,\"api_error\":\"usage_limit_reached\",\"result\":\"x\"}",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "limit",
+    "error": "사용량 한도: usage_limit_reached",
+    "logs": [],
+    "text": "x",
+    "cost_micros": 100000,
+    "turns": 1,
+    "model": ""
+  },
+  {
+    "name": "일시 오류 뒤 사용량 한도",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"num_turns\":1,\"total_cost_usd\":0.1,\"api_error\":\"usage_limit_reached\",\"result\":\"x\"}",
+        "exit": 1
+      }
+    ],
+    "calls": 2,
+    "kind": "limit",
+    "error": "사용량 한도: usage_limit_reached",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 Overloaded"
+    ],
+    "text": "x",
+    "cost_micros": 600000,
+    "turns": 4,
+    "model": ""
+  },
+  {
+    "name": "한도 글이 든 성공",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "hit your usage limit",
+        "exit": 0
+      }
+    ],
+    "calls": 1,
+    "kind": "ok",
+    "error": "",
+    "logs": [],
+    "text": "hit your usage limit",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "한도와 과부하가 한 줄",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "hit your session limit · overloaded",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "limit",
+    "error": "사용량 한도: hit your session limit · overloaded",
+    "logs": [],
+    "text": "hit your session limit · overloaded",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "자기 상한",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_max_budget_usd\",\"is_error\":true,\"total_cost_usd\":0.0844,\"num_turns\":3,\"errors\":[\"Reached maximum budget ($0.01)\"]}",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "budget",
+    "error": "에이전트 상한: error_max_budget_usd",
+    "logs": [],
+    "text": "{\"subtype\":\"error_max_budget_usd\",\"is_error\":true,\"total_cost_usd\":0.0844,\"num_turns\":3,\"errors\":[\"Reached maximum budget ($0.01)\"]}",
+    "cost_micros": 84400,
+    "turns": 3,
+    "model": ""
+  },
+  {
+    "name": "일시 오류 뒤 자기 상한",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"error_max_budget_usd\",\"is_error\":true,\"total_cost_usd\":0.0844,\"num_turns\":3,\"errors\":[\"Reached maximum budget ($0.01)\"]}",
+        "exit": 1
+      }
+    ],
+    "calls": 2,
+    "kind": "budget",
+    "error": "에이전트 상한: error_max_budget_usd",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 Overloaded"
+    ],
+    "text": "{\"errors\":[\"Reached maximum budget ($0.01)\"],\"is_error\":true,\"num_turns\":6,\"subtype\":\"error_max_budget_usd\",\"total_cost_usd\":0.5844}",
+    "cost_micros": 584400,
+    "turns": 6,
+    "model": ""
+  },
+  {
+    "name": "턴 상한",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_max_turns\",\"is_error\":true}",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "budget",
+    "error": "에이전트 상한: error_max_turns",
+    "logs": [],
+    "text": "{\"subtype\":\"error_max_turns\",\"is_error\":true}",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "그 밖의 실패",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "  boom\n",
+        "exit": 3
+      }
+    ],
+    "calls": 1,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 3로 끝났습니다: boom",
+    "logs": [],
+    "text": "  boom\n",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "신호로 죽음",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "boom",
+        "exit": -1
+      }
+    ],
+    "calls": 1,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 -1로 끝났습니다: boom",
+    "logs": [],
+    "text": "boom",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "긴 출력의 끝은 글자 경계부터",
+    "retries": 0,
+    "runs": [
+      {
+        "output": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 1로 끝났습니다: 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+    "logs": [],
+    "text": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "긴 출력의 끝이 딱 맞음",
+    "retries": 0,
+    "runs": [
+      {
+        "output": "a나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나bc",
+        "exit": 1
+      }
+    ],
+    "calls": 1,
+    "kind": "failed",
+    "error": "에이전트 명령이 코드 1로 끝났습니다: 나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나bc",
+    "logs": [],
+    "text": "a나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나나bc",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "명령을 띄우지 못함",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "",
+        "exit": -1,
+        "fail": "exec: \"claude\": executable file not found in $PATH"
+      }
+    ],
+    "calls": 1,
+    "kind": "failed",
+    "error": "exec: \"claude\": executable file not found in $PATH",
+    "logs": [],
+    "text": "",
+    "cost_micros": 0,
+    "turns": 0,
+    "model": ""
+  },
+  {
+    "name": "일시 오류 뒤 띄우지 못함",
+    "retries": 2,
+    "runs": [
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": 1
+      },
+      {
+        "output": "{\"subtype\":\"error_during_execution\",\"is_error\":true,\"total_cost_usd\":0.5,\"num_turns\":3,\"errors\":[\"API Error: 529 Overloaded\"]}",
+        "exit": -1,
+        "fail": "docker run 실패: x"
+      }
+    ],
+    "calls": 2,
+    "kind": "failed",
+    "error": "docker run 실패: x",
+    "logs": [
+      "에이전트 명령이 일시 오류로 끝나 2ms 뒤 다시 부릅니다 (1/2): API Error: 529 Overloaded"
+    ],
+    "text": "{\"errors\":[\"API Error: 529 Overloaded\"],\"is_error\":true,\"num_turns\":6,\"subtype\":\"error_during_execution\",\"total_cost_usd\":1}",
+    "cost_micros": 1000000,
+    "turns": 6,
+    "model": ""
+  }
+]

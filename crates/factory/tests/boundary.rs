@@ -13,6 +13,10 @@ enum Layer {
     Core,
     /// 판정. `core`에만 기댄다
     Judge,
+    /// 바깥 도구의 역할과 멈춤. 바깥 가운데 시계만 안다
+    Roles,
+    /// 어댑터. 파일, 프로세스, 네트워크를 만진다
+    Io,
 }
 
 /// `src` 아래의 파일과 그 층이다.
@@ -27,6 +31,12 @@ const LAYERS: &[(&str, Layer)] = &[
     ("judge/plan.rs", Layer::Judge),
     ("judge/prompt.rs", Layer::Judge),
     ("judge/spec.rs", Layer::Judge),
+    ("roles.rs", Layer::Roles),
+    ("io/mod.rs", Layer::Io),
+    ("io/agent.rs", Layer::Io),
+    ("io/git.rs", Layer::Io),
+    ("io/proc.rs", Layer::Io),
+    ("io/runner.rs", Layer::Io),
 ];
 
 /// 순수한 층의 소스에 나오면 안 되는 이름이다. 주석과 공백을 지운 소스에서 찾는다.
@@ -74,6 +84,17 @@ const FORBIDDEN: &[&str] = &[
     "crate::cli",
 ];
 
+/// 자식 프로세스를 띄우는 길이다. `io/proc.rs`에만 있어야 한다.
+const SPAWNS: &[&str] = &[
+    "Command::new",
+    "process::Command",
+    "process::{",
+    "process::*",
+    "process::Child",
+    "usestd::process;",
+    "usestd::processas",
+];
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
@@ -109,9 +130,19 @@ fn code(source: &str) -> String {
 }
 
 fn forbidden_names(source: &str) -> Vec<&'static str> {
+    found_names(source, FORBIDDEN)
+}
+
+/// 주석과 공백을 지운 소스에 나오는 이름이다.
+fn found_names(source: &str, names: &[&'static str]) -> Vec<&'static str> {
     let packed: String = code(source).split_whitespace().collect();
-    let names = FORBIDDEN.iter().copied();
+    let names = names.iter().copied();
     names.filter(|name| packed.contains(name)).collect()
+}
+
+fn files_in(layer: Layer) -> impl Iterator<Item = &'static str> {
+    let listed = LAYERS.iter().filter(move |(_, l)| *l == layer);
+    listed.map(|(name, _)| *name)
 }
 
 /// 유니코드를 보는 정규식 묶음이 든 줄이다. ASCII로 적은 `(?-u:\b)`는 뺀다.
@@ -138,11 +169,48 @@ fn judge_modules_have_no_io() {
         let found = forbidden_names(&read(file));
         assert!(found.is_empty(), "{file}가 입출력을 앎: {found:?}");
     }
-    // 자료형은 판정에 기대지 않는다
+    // 자료형은 판정에 기대지 않고, 판정은 역할을 모른다
     assert!(!code(&read("core.rs")).contains("judge"));
+    for file in pure_files() {
+        let source = code(&read(file));
+        assert!(!source.contains("crate::roles"), "{file}가 역할을 앎");
+    }
+    for file in files_in(Layer::Roles) {
+        assert_eq!(forbidden_names(&read(file)), ["Instant::now"], "{file}");
+    }
+    // 입출력을 하는 층에서는 같은 목록이 걸려야 찾기가 헛돌지 않은 것이다
+    let mut found = BTreeSet::new();
+    for file in files_in(Layer::Io) {
+        let names = forbidden_names(&read(file));
+        let above = |n: &&str| ["crate::pipeline", "crate::cli"].contains(n);
+        assert!(!names.iter().any(above), "{file}가 위층을 앎: {names:?}");
+        found.extend(names);
+    }
+    for name in ["std::fs", "std::process", "std::env", "std::thread"] {
+        assert!(found.contains(name), "io에서 {name}을 찾지 못함: {found:?}");
+    }
 }
 
-/// 찾기가 헛돌지 않는지 본다. 입출력을 하는 층이 아직 없어 이 파일과 심은 글로 갈음한다.
+/// 인자가 셸을 거치지 않는지, 멈출 때 끝내는지를 `io/proc.rs` 한 곳에서만 지키면 되게 한다.
+#[test]
+fn only_proc_spawns() {
+    let mut spawning = Vec::new();
+    for file in sources(&root()) {
+        let found = found_names(&read(&file), SPAWNS);
+        if !found.is_empty() {
+            spawning.push((file, found));
+        }
+    }
+    let files: Vec<&str> = spawning.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(files, ["io/proc.rs"], "{spawning:?}");
+    assert!(code(&read("io/proc.rs")).contains("Command::new("));
+    for name in SPAWNS {
+        let planted = format!("fn f() {{\n    {name} x\n}}\n");
+        assert!(found_names(&planted, SPAWNS).contains(name), "{name}");
+    }
+}
+
+/// 찾기가 헛돌지 않는지 심은 글로 본다.
 #[test]
 fn the_search_finds_what_it_looks_for() {
     for name in FORBIDDEN {
@@ -170,6 +238,8 @@ fn every_source_file_belongs_to_a_layer() {
     for (name, layer) in LAYERS {
         let in_judge = name.starts_with("judge/");
         assert_eq!(in_judge, *layer == Layer::Judge, "{name}의 층이 {layer:?}");
+        let in_io = name.starts_with("io/");
+        assert_eq!(in_io, *layer == Layer::Io, "{name}의 층이 {layer:?}");
     }
 }
 
