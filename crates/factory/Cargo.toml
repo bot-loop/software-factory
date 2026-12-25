@@ -19,7 +19,7 @@ gocompat = { path = "../gocompat" }
 # 나가는 글에서 비밀값 가리기
 redact = { path = "../redact" }
 # 점검 주기, 검토 대기, 요약의 시각. 지금 시각은 인자로 받는다
-jiff = "0.2"
+jiff = { version = "0.2", features = ["serde"] }
 # 컨테이너 안에서 쓸 사용자와 그룹 번호, 남은 디스크. 작업 공간이 unsafe를 금지해 libc를 직접 부르지 않는다
 rustix = { version = "1", features = ["fs", "process"] }
 # HTTP는 io/http.rs에서만 부른다. 흐름이 차례대로라 비동기로 짜지 않는다

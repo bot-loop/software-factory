@@ -5,13 +5,19 @@
 
 use std::error::Error;
 use std::io::{self, Read};
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use gocompat::gofmt::quote;
+use regex::{Captures, Regex};
 use reqwest::blocking::{self, Response};
 use reqwest::header::HeaderMap;
 use reqwest::redirect::Policy;
 pub use reqwest::{Method, Url};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 
+use super::re;
 use crate::roles::{Cancel, RoleError, Stop};
 
 /// 요청 하나(리다이렉트와 본문 읽기까지)의 상한이다. 웹훅과 살아 있음 신호는 더 짧다.
@@ -23,6 +29,8 @@ pub const MAX_REQUESTS: usize = 10;
 /// 오류에 넣는 본문의 바이트 상한이다.
 pub const SNIPPET: usize = 300;
 
+/// 일감 창구와 결과물 창구의 답에서 읽는 본문의 바이트 상한이다. Go와 같은 값이다.
+const BODY: usize = 4 << 20;
 /// 오류에 넣을 본문을 읽는 상한이다. `SNIPPET`에 걸친 토큰을 알아보려고 더 읽는다.
 const ERROR_READ: usize = 8 << 10;
 /// 이보다 짧은 조각은 토큰으로 보지 않는다. Go `minSecretBytes`와 같은 값이다.
@@ -153,6 +161,98 @@ impl Client {
             hidden,
             run,
         })
+    }
+
+    /// 요청 하나를 보내고 2xx 답의 본문을 받는다. 다시 보내지 않는다.
+    /// `at`은 오류 글의 머리말이고 주소와 토큰을 넣지 않는다.
+    pub fn call(&self, cx: &Cancel, req: Request, at: &str) -> Result<Vec<u8>, RoleError> {
+        let named = |e| match e {
+            RoleError::Transport(why) => RoleError::Transport(format!("{at} {why}")),
+            e => e,
+        };
+        let mut answer = self.send(cx, req).map_err(named)?;
+        if !answer.ok() {
+            return Err(answer.refuse(at).0);
+        }
+        answer.body(BODY).map_err(named)
+    }
+}
+
+/// 경로의 조각 하나로 적는다. Go `url.PathEscape`.
+/// 빈 조각, `.`, `..`은 이스케이프되지 않아 다른 경로를 가리키므로 거절한다.
+pub fn segment(s: &str) -> Result<String, RoleError> {
+    if matches!(s, "" | "." | "..") {
+        let s = quote(s);
+        return Err(RoleError::Local(format!("주소의 경로에 {s}는 쓸 수 없음")));
+    }
+    Ok(escape(s, b"$&+=:@"))
+}
+
+/// 질의를 이름순으로 적는다. Go `url.Values.Encode`.
+pub fn query(pairs: &[(&str, &str)]) -> String {
+    let mut pairs = pairs.to_vec();
+    pairs.sort_by_key(|(name, _)| *name);
+    let one = |s: &str| escape(s, b" ").replace(' ', "+");
+    let pairs = pairs.iter().map(|(k, v)| format!("{}={}", one(k), one(v)));
+    pairs.collect::<Vec<_>>().join("&")
+}
+
+/// 글자, 숫자, `-_.~`와 `keep`을 뺀 바이트를 `%XX`로 적는다.
+fn escape(s: &str, keep: &[u8]) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) || keep.contains(&b) {
+            out.push(b.into());
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// 요청의 본문을 Go `json.Marshal`처럼 적는다.
+pub fn encode(body: &Value) -> Result<String, RoleError> {
+    let bad = |e| RoleError::Local(format!("요청의 본문을 만들지 못함: {e}"));
+    gocompat::json::marshal(body).map_err(bad)
+}
+
+/// JSON 글 안의 이스케이프 하나다. 짝이 맞는 서로게이트는 둘을 함께 읽고, 짝이 없는 것은 묶음 1에 걸린다.
+static ESCAPE: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r"(?s)\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}",
+        r"|(u[dD][89a-fA-F][0-9a-fA-F]{2})|.)"
+    ))
+});
+
+/// 답의 본문을 Go `encoding/json`처럼 읽는다. 본문이 비면 기본값이다.
+///
+/// - `null`인 필드는 없는 필드와 같음. 같은 열쇠가 또 나오면 뒤의 것을 씀
+/// - 짝이 없는 서로게이트(`\ud83d`)와 UTF-8이 아닌 바이트는 U+FFFD가 됨. `serde_json`은 오류로 쳐서 이슈 하나가 목록 전체를 막음
+pub fn decode<T: DeserializeOwned + Default>(raw: &[u8], at: &str) -> Result<T, RoleError> {
+    if raw.is_empty() {
+        return Ok(T::default());
+    }
+    let bad = |e| RoleError::Transport(format!("{at} 답의 JSON을 읽지 못함: {e}"));
+    let text = String::from_utf8_lossy(raw);
+    let text = ESCAPE.replace_all(&text, |m: &Captures| match m.get(1) {
+        Some(_) => "\\ufffd".to_string(),
+        None => m[0].to_string(),
+    });
+    let mut value: Value = serde_json::from_str(&text).map_err(bad)?;
+    drop_nulls(&mut value);
+    let read: Option<T> = serde_json::from_value(value).map_err(bad)?;
+    Ok(read.unwrap_or_default())
+}
+
+/// 객체에서 값이 `null`인 필드를 지운다.
+fn drop_nulls(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|_, v| !v.is_null());
+            fields.values_mut().for_each(drop_nulls);
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_nulls),
+        _ => {}
     }
 }
 

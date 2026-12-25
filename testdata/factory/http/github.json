@@ -1,0 +1,4849 @@
+[
+  {
+    "name": "마일스톤과 상태로 거름",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "milestone": "v1"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 2, \"title\": \"v0\"}, {\"number\": 3, \"title\": \"v1\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 1, \"title\": \"준비됨\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"ready\"}, {\"name\": \"priority:high\"}, {\"name\": \"bug\"}], \"body\": \"Blocked by #7, #8\\n\", \"milestone\": {\"number\": 3, \"title\": \"v1\"}, \"user\": {\"login\": \"me\"}}, {\"number\": 2, \"title\": \"진행 중\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/2\", \"labels\": [{\"name\": \"ready\"}, {\"name\": \"status:in-progress\"}]}, {\"number\": 3, \"title\": \"PR\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/3\", \"labels\": [{\"name\": \"ready\"}], \"pull_request\": {\"url\": \"x\"}}, {\"number\": 4, \"title\": \"검토\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/4\", \"labels\": [{\"name\": \"ready\"}, {\"name\": \"status:review\"}]}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&milestone=3&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "me",
+        "blocked_by": [
+          "7",
+          "8"
+        ],
+        "body": "Blocked by #7, #8\n",
+        "bug": true,
+        "id": "1",
+        "milestone": "v1",
+        "priority": 2,
+        "status": "ready",
+        "title": "준비됨",
+        "url": "https://example.test/issues/1"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "끝 쪽까지 넘김",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 5, \"title\": \"접수 전\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/5\", \"labels\": []},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 6, \"title\": \"첫 쪽 끝\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/6\", \"labels\": [{\"name\": \"ready\"}]}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 7, \"title\": \"PR\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/7\", \"labels\": [{\"name\": \"ready\"}], \"pull_request\": {}},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 7, \"title\": \"PR\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/7\", \"labels\": [{\"name\": \"ready\"}], \"pull_request\": {}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 8, \"title\": \"셋째 쪽\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/8\", \"labels\": [{\"name\": \"ready\"}]}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=2&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=3&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "",
+        "blocked_by": [],
+        "body": "",
+        "bug": false,
+        "id": "6",
+        "milestone": "",
+        "priority": 3,
+        "status": "ready",
+        "title": "첫 쪽 끝",
+        "url": "https://example.test/issues/6"
+      },
+      {
+        "author": "",
+        "blocked_by": [],
+        "body": "",
+        "bug": false,
+        "id": "8",
+        "milestone": "",
+        "priority": 3,
+        "status": "ready",
+        "title": "셋째 쪽",
+        "url": "https://example.test/issues/8"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "정확히 가득 찬 쪽 뒤의 빈 쪽",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 5, \"title\": \"접수 전\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/5\", \"labels\": []},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 5, \"title\": \"접수 전\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/5\", \"labels\": []}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=2&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [],
+    "error": ""
+  },
+  {
+    "name": "마일스톤의 둘째 쪽",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "milestone": "v 1.0"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 1, \"title\": \"다른 것\"},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 1, \"title\": \"다른 것\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 9, \"title\": \"v 1.0\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=2&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&milestone=9&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [],
+    "error": ""
+  },
+  {
+    "name": "가득 찬 첫 쪽에 있는 마일스톤",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "milestone": "v1"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 1, \"title\": \"다른 것\"},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 9, \"title\": \"v1\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&milestone=9&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [],
+    "error": ""
+  },
+  {
+    "name": "없는 마일스톤",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "milestone": "따옴표 \" 든\n이름"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "열린 마일스톤 \"따옴표 \\\" 든\\n이름\"가 없습니다"
+  },
+  {
+    "name": "마일스톤을 읽다 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "milestone": "v1"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 502,
+        "body": [
+          {
+            "text": "bad gateway"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /milestones?page=1&per_page=100&state=open: HTTP 502: bad gateway"
+  },
+  {
+    "name": "레이블 이름의 이스케이프",
+    "setup": {
+      "token": "tok",
+      "ready_label": "준비 됨+&=/~*'(!)$,:;@%"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"준비 됨+&=/~*'(!)$,:;@%\"}]}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=%EC%A4%80%EB%B9%84+%EB%90%A8%2B%26%3D%2F~%2A%27%28%21%29%24%2C%3A%3B%40%25&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "",
+        "blocked_by": [],
+        "body": "",
+        "bug": false,
+        "id": "1",
+        "milestone": "",
+        "priority": 3,
+        "status": "ready",
+        "title": "a",
+        "url": "https://example.test/issues/1"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "접수 레이블이 다른 레이블과 같은 이름",
+    "setup": {
+      "token": "tok",
+      "ready_label": "bug"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"bug\"}]}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=bug&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "",
+        "blocked_by": [],
+        "body": "",
+        "bug": false,
+        "id": "1",
+        "milestone": "",
+        "priority": 3,
+        "status": "ready",
+        "title": "a",
+        "url": "https://example.test/issues/1"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "검토 일감",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "list_review",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"status:review\"}]}, {\"number\": 2, \"title\": \"b\", \"state\": \"closed\", \"html_url\": \"https://example.test/issues/2\", \"labels\": [{\"name\": \"status:review\"}]}, {\"number\": 3, \"title\": \"c\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/3\", \"labels\": [{\"name\": \"status:in-progress\"}, {\"name\": \"status:review\"}]}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=status%3Areview&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "",
+        "blocked_by": [],
+        "body": "",
+        "bug": false,
+        "id": "1",
+        "milestone": "",
+        "priority": 3,
+        "status": "review",
+        "title": "a",
+        "url": "https://example.test/issues/1"
+      },
+      {
+        "author": "",
+        "blocked_by": [],
+        "body": "",
+        "bug": false,
+        "id": "3",
+        "milestone": "",
+        "priority": 3,
+        "status": "review",
+        "title": "c",
+        "url": "https://example.test/issues/3"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "목록의 둘째 쪽에서 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"ready\"}]},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"ready\"}]}]"
+          }
+        ]
+      },
+      {
+        "status": 503,
+        "body": [
+          {
+            "text": "잠시 뒤에"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=2&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /issues?labels=ready&page=2&per_page=100&state=open: HTTP 503: 잠시 뒤에"
+  },
+  {
+    "name": "토큰이 없음",
+    "setup": {
+      "token": "",
+      "ready_label": "ready"
+    },
+    "call": "list_ready",
+    "args": {},
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=ready&page=1&per_page=100&state=open",
+        "authorization": "",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [],
+    "error": ""
+  },
+  {
+    "name": "선행 일감을 읽는 꼴",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [], \"body\": \"blocked by #1\\n* BLOCKED BY: #2 #3\\n  -  Blocked By #4\\n문장 안 blocked by #5\\nblocked by org/r#6 and #7x\\nblocked by ＃8 #９\\n blocked by #10\\nblocKed by #11\\nblocked by:\\n\\n#12 다음 줄\\n- [ ] blocked by #13\\nblocked by\\t#14\\r\\nblocked by#15\\nblocked by 없음\"}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "7",
+        "11",
+        "12",
+        "14",
+        "15"
+      ],
+      "body": "blocked by #1\n* BLOCKED BY: #2 #3\n  -  Blocked By #4\n문장 안 blocked by #5\nblocked by org/r#6 and #7x\nblocked by ＃8 #９\n blocked by #10\nblocKed by #11\nblocked by:\n\n#12 다음 줄\n- [ ] blocked by #13\nblocked by\t#14\r\nblocked by#15\nblocked by 없음",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 'highest'",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:highest\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 1,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 'Urgent'",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:Urgent\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 1,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 ' critical '",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority: critical \"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 2,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 'LOW'",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:LOW\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 4,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 'trivial'",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:trivial\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 5,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 '모름'",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:모름\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위 ''",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "우선순위가 둘이면 뒤의 것",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"a\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": [{\"name\": \"priority:high\"}, {\"name\": \"priority:low\"}, {\"name\": \"Priority:highest\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 4,
+      "status": "draft",
+      "title": "a",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "닫힌 일감",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 7, \"title\": \"a\", \"state\": \"closed\", \"html_url\": \"https://example.test/issues/7\", \"labels\": [{\"name\": \"status:review\"}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/7",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "7",
+      "milestone": "",
+      "priority": 3,
+      "status": "done",
+      "title": "a",
+      "url": "https://example.test/issues/7"
+    },
+    "error": ""
+  },
+  {
+    "name": "레이블이 없으면 draft",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "9"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 9, \"title\": \"아직\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/9\", \"labels\": [{\"name\": \"bug\"}], \"user\": {\"login\": \"me\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/9",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "me",
+      "blocked_by": [],
+      "body": "",
+      "bug": true,
+      "id": "9",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "아직",
+      "url": "https://example.test/issues/9"
+    },
+    "error": ""
+  },
+  {
+    "name": "값이 null인 필드",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "3"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 3, \"title\": \"a\", \"body\": null, \"state\": \"open\", \"html_url\": null, \"labels\": null, \"milestone\": null, \"user\": null}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/3",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "3",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "a",
+      "url": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "모르는 필드와 큰 수",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "3"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\":3,\"id\":9007199254740993,\"x\":{\"y\":[1.5e300,null]},\"title\":\"a\"}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/3",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "3",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "a",
+      "url": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "같은 열쇠가 두 번",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "3"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\":3,\"title\":\"앞\",\"title\":\"뒤\"}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/3",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "3",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "뒤",
+      "url": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "짝이 없는 서로게이트",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "3"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\":3,\"title\":\"a\\ud83d b\\ude00 \\ud83d\\ude00 \\\\ud83d \\ud83d\\ud83d\\ude00\",\"body\":\"\\u003c\\/\\u2028\"}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/3",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "</\u2028",
+      "bug": false,
+      "id": "3",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "a� b� 😀 \\ud83d �😀",
+      "url": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "ID의 이스케이프",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "../8/merge?x=1#가 +&=:@$;,~%2F"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 1, \"title\": \"제목\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/1\", \"labels\": []}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/..%2F8%2Fmerge%3Fx=1%23%EA%B0%80%20+&=:@$%3B%2C~%252F",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "1",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "제목",
+      "url": "https://example.test/issues/1"
+    },
+    "error": ""
+  },
+  {
+    "name": "본문이 빈 답",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "0",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "",
+      "url": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "null인 답",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "null"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "",
+      "bug": false,
+      "id": "0",
+      "milestone": "",
+      "priority": 3,
+      "status": "draft",
+      "title": "",
+      "url": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "없는 일감",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "404"
+    },
+    "answers": [
+      {
+        "status": 404,
+        "body": [
+          {
+            "text": "{\"message\":\"Not Found\"}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/404",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /issues/404: HTTP 404: {\"message\":\"Not Found\"}"
+  },
+  {
+    "name": "긴 오류 본문은 앞의 300바이트",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxyz"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /issues/1: HTTP 500: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy"
+  },
+  {
+    "name": "JSON이 아닌 답",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "<html>"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "invalid character '<' looking for beginning of value"
+  },
+  {
+    "name": "잘린 JSON",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\":1"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "unexpected end of JSON input"
+  },
+  {
+    "name": "형이 다른 답",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "get",
+    "args": {
+      "id": "1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\":\"1\"}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "json: cannot unmarshal string into Go struct field issue.number of type int"
+  },
+  {
+    "name": "점검 일감을 만듦",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "create",
+    "args": {
+      "title": "[점검] 의존성",
+      "body": "본문 <b>&</b> \"따옴표\" \\ \t\u2028😀\n끝"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 4, \"title\": \"[점검] 다른 것\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/4\", \"labels\": []}]"
+          }
+        ]
+      },
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"number\":12}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"body\":\"본문 \\u003cb\\u003e\\u0026\\u003c/b\\u003e \\\"따옴표\\\" \\\\ \\t\\u2028😀\\n끝\",\"labels\":[\"factory-check\"],\"title\":\"[점검] 의존성\"}"
+      }
+    ],
+    "result": {
+      "created": true,
+      "id": "12"
+    },
+    "error": ""
+  },
+  {
+    "name": "같은 제목의 점검 일감이 있음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "create",
+    "args": {
+      "title": "[점검] 의존성",
+      "body": "본문"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 4, \"title\": \"[점검] 의존성\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/4\", \"labels\": []}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "created": false,
+      "id": "4"
+    },
+    "error": ""
+  },
+  {
+    "name": "같은 제목이 둘째 쪽에 있음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "create",
+    "args": {
+      "title": "[점검] 의존성",
+      "body": "본문"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"number\": 4, \"title\": \"다른 것\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/4\", \"labels\": []},",
+            "times": 99
+          },
+          {
+            "text": "{\"number\": 4, \"title\": \"다른 것\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/4\", \"labels\": []}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 5, \"title\": \"[점검] 의존성\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/5\", \"labels\": []}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=2&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "created": false,
+      "id": "5"
+    },
+    "error": ""
+  },
+  {
+    "name": "같은 제목이라도 PR이면 만듦",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "create",
+    "args": {
+      "title": "[점검] 의존성",
+      "body": "본문"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 4, \"title\": \"[점검] 의존성\", \"state\": \"open\", \"html_url\": \"https://example.test/issues/4\", \"labels\": [], \"pull_request\": {\"url\": \"x\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"number\":13}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"body\":\"본문\",\"labels\":[\"factory-check\"],\"title\":\"[점검] 의존성\"}"
+      }
+    ],
+    "result": {
+      "created": true,
+      "id": "13"
+    },
+    "error": ""
+  },
+  {
+    "name": "점검 일감을 만들다 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "create",
+    "args": {
+      "title": "t",
+      "body": "b"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 422,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"body\":\"b\",\"labels\":[\"factory-check\"],\"title\":\"t\"}"
+      }
+    ],
+    "result": null,
+    "error": "GitHub POST /issues: HTTP 422: no"
+  },
+  {
+    "name": "점검 일감을 찾다 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "create",
+    "args": {
+      "title": "t",
+      "body": "b"
+    },
+    "answers": [
+      {
+        "status": 401,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/issues?labels=factory-check&page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /issues?labels=factory-check&page=1&per_page=100&state=open: HTTP 401: no"
+  },
+  {
+    "name": "상태를 ready로 바꿈",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "ready"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "상태를 in_progress로 바꿈",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "in_progress"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/1/labels",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"labels\":[\"status:in-progress\"]}"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "상태를 review로 바꿈",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "review"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/1/labels",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"labels\":[\"status:review\"]}"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "상태를 done로 바꿈",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "done"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "PATCH",
+        "uri": "/repos/o/r/issues/1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"state\":\"closed\"}"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "상태를 draft로 바꿈",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "draft"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "상태 \"draft\"를 모릅니다"
+  },
+  {
+    "name": "없는 레이블은 넘어감",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "review"
+    },
+    "answers": [
+      {
+        "status": 404,
+        "body": [
+          {
+            "text": "no label"
+          }
+        ]
+      },
+      {
+        "status": 404,
+        "body": [
+          {
+            "text": "no label"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/1/labels",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"labels\":[\"status:review\"]}"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "첫 레이블을 떼지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "review"
+    },
+    "answers": [
+      {
+        "status": 403,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub DELETE /issues/1/labels/status:in-progress: HTTP 403: no"
+  },
+  {
+    "name": "둘째 레이블을 떼지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "ready"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub DELETE /issues/1/labels/status:review: HTTP 500: no"
+  },
+  {
+    "name": "레이블을 붙이지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "set_status",
+    "args": {
+      "id": "1",
+      "status": "in_progress"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      },
+      {
+        "status": 404,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:in-progress",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "DELETE",
+        "uri": "/repos/o/r/issues/1/labels/status:review",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/1/labels",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"labels\":[\"status:in-progress\"]}"
+      }
+    ],
+    "result": null,
+    "error": "GitHub POST /issues/1/labels: HTTP 404: no"
+  },
+  {
+    "name": "코멘트",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "comment",
+    "args": {
+      "id": "7",
+      "body": "줄 1\n**줄 2** <&>"
+    },
+    "answers": [
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/7/comments",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"body\":\"줄 1\\n**줄 2** \\u003c\\u0026\\u003e\"}"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "코멘트의 답은 읽지 않음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "comment",
+    "args": {
+      "id": "7",
+      "body": "b"
+    },
+    "answers": [
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "<html>"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/7/comments",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"body\":\"b\"}"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "코멘트를 달지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "comment",
+    "args": {
+      "id": "7",
+      "body": "b"
+    },
+    "answers": [
+      {
+        "status": 410,
+        "body": [
+          {
+            "text": "gone"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/issues/7/comments",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"body\":\"b\"}"
+      }
+    ],
+    "result": null,
+    "error": "GitHub POST /issues/7/comments: HTTP 410: gone"
+  },
+  {
+    "name": "PR을 열고 마일스톤을 걺",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "closes_issue": true
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main",
+      "milestone": "v1"
+    },
+    "answers": [
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 3, \"title\": \"v1\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\\n\\nCloses #5\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "PATCH",
+        "uri": "/repos/o/r/issues/12",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"milestone\":3}"
+      }
+    ],
+    "result": "https://example.test/pull/12",
+    "error": ""
+  },
+  {
+    "name": "이슈가 아닌 일감의 PR",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main"
+    },
+    "answers": [
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      }
+    ],
+    "result": "https://example.test/pull/12",
+    "error": ""
+  },
+  {
+    "name": "이미 열린 PR을 씀",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main"
+    },
+    "answers": [
+      {
+        "status": 422,
+        "body": [
+          {
+            "text": "already exists"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 9, \"html_url\": \"https://example.test/pull/9\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F5&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": "https://example.test/pull/9",
+    "error": ""
+  },
+  {
+    "name": "이미 열린 PR에도 마일스톤을 걺",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main",
+      "milestone": "v1"
+    },
+    "answers": [
+      {
+        "status": 422,
+        "body": [
+          {
+            "text": "already exists"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 9, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 3, \"title\": \"v1\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F5&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "PATCH",
+        "uri": "/repos/o/r/issues/9",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"milestone\":3}"
+      }
+    ],
+    "result": "https://example.test/pull/12",
+    "error": ""
+  },
+  {
+    "name": "422인데 열린 PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main"
+    },
+    "answers": [
+      {
+        "status": 422,
+        "body": [
+          {
+            "text": "no commits"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F5&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub POST /pulls: HTTP 422: no commits"
+  },
+  {
+    "name": "422 뒤에 목록도 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main"
+    },
+    "answers": [
+      {
+        "status": 422,
+        "body": [
+          {
+            "text": "no commits"
+          }
+        ]
+      },
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "목록"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F5&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls?head=o%3Afactory%2F5&state=open: HTTP 500: 목록"
+  },
+  {
+    "name": "PR을 열지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main"
+    },
+    "answers": [
+      {
+        "status": 403,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      }
+    ],
+    "result": null,
+    "error": "GitHub POST /pulls: HTTP 403: no"
+  },
+  {
+    "name": "PR을 연 뒤 마일스톤이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main",
+      "milestone": "v1"
+    },
+    "answers": [
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "열린 마일스톤 \"v1\"가 없습니다"
+  },
+  {
+    "name": "PR에 마일스톤을 걸지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "open",
+    "args": {
+      "id": "5",
+      "title": "제목",
+      "body": "본문",
+      "branch": "factory/5",
+      "base": "main",
+      "milestone": "v1"
+    },
+    "answers": [
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 3, \"title\": \"v1\"}]"
+          }
+        ]
+      },
+      {
+        "status": 403,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "POST",
+        "uri": "/repos/o/r/pulls",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"base\":\"main\",\"body\":\"본문\",\"head\":\"factory/5\",\"title\":\"제목\"}"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/milestones?page=1&per_page=100&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "PATCH",
+        "uri": "/repos/o/r/issues/12",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json",
+        "content_type": "application/json",
+        "body": "{\"milestone\":3}"
+      }
+    ],
+    "result": null,
+    "error": "GitHub PATCH /issues/12: HTTP 403: no"
+  },
+  {
+    "name": "작성자와 시각으로 수정 요청을 거름",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"CHANGES_REQUESTED\", \"body\": \"지난번 지적\", \"submitted_at\": \"2026-12-08T08:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 2, \"state\": \"CHANGES_REQUESTED\", \"body\": \"남의 지적\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"stranger\"}}, {\"id\": 3, \"state\": \"COMMENTED\", \"body\": \"그냥 의견\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"이름을 바꿔 주세요\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 5, \"state\": \"CHANGES_REQUESTED\", \"body\": \"대소문자가 다른 계정\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"Me\"}}, {\"id\": 6, \"state\": \"DISMISSED\", \"body\": \"물린 요청\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 7, \"state\": \"CHANGES_REQUESTED\", \"body\": \"둘째 검토자\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"둘\"}}, {\"id\": 8, \"state\": \"CHANGES_REQUESTED\", \"body\": \"지워진 계정\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": null}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"body\": \"여기요\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 4, \"user\": {\"login\": \"me\"}}, {\"body\": \"남의 줄 코멘트\", \"path\": \"a.go\", \"line\": 1, \"pull_request_review_id\": 2, \"user\": {\"login\": \"stranger\"}}, {\"body\": \"옛 코멘트\", \"path\": \"a.go\", \"line\": 2, \"pull_request_review_id\": 1, \"user\": {\"login\": \"me\"}}, {\"body\": \"줄이 없음\", \"path\": \"a.go\", \"line\": null, \"pull_request_review_id\": 7, \"user\": {\"login\": \"me\"}}, {\"body\": \"리뷰가 없음\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": null, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "me",
+        "body": "이름을 바꿔 주세요",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "둘",
+        "body": "둘째 검토자",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "me",
+        "body": "여기요",
+        "line": 7,
+        "path": "a.go"
+      },
+      {
+        "author": "me",
+        "body": "줄이 없음",
+        "line": 0,
+        "path": "a.go"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "시각의 경계와 꼴",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"CHANGES_REQUESTED\", \"body\": \"같은 때\", \"submitted_at\": \"2026-12-08T09:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 2, \"state\": \"CHANGES_REQUESTED\", \"body\": \"조금 뒤\", \"submitted_at\": \"2026-12-08T09:00:00.000001Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 3, \"state\": \"CHANGES_REQUESTED\", \"body\": \"다른 시간대의 뒤\", \"submitted_at\": \"2026-12-08T18:00:01+09:00\", \"user\": {\"login\": \"me\"}}, {\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"다른 시간대의 앞\", \"submitted_at\": \"2026-12-08T17:59:59+09:00\", \"user\": {\"login\": \"me\"}}, {\"id\": 5, \"state\": \"CHANGES_REQUESTED\", \"body\": \"아직 내지 않음\", \"submitted_at\": null, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "me",
+        "body": "조금 뒤",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "me",
+        "body": "다른 시간대의 뒤",
+        "line": 0,
+        "path": ""
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "/rework로 시작하는 리뷰",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"COMMENTED\", \"body\": \"/rework\\n이름을 바꿔 주세요\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 2, \"state\": \"COMMENTED\", \"body\": \" \\n/rework  붙은 글 \\n\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 3, \"state\": \"COMMENTED\", \"body\": \"먼저 /rework\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 4, \"state\": \"APPROVED\", \"body\": \"/rework 승인하면서 쓴 말\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 5, \"state\": \"COMMENTED\", \"body\": \"/rework 남의 요청\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"stranger\"}}, {\"id\": 6, \"state\": \"COMMENTED\", \"body\": \"/rework\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 7, \"state\": \"COMMENTED\", \"body\": null, \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"body\": \"여기요\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 1, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "me",
+        "body": "이름을 바꿔 주세요",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "me",
+        "body": "붙은 글",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "me",
+        "body": "",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "me",
+        "body": "여기요",
+        "line": 7,
+        "path": "a.go"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "리뷰의 둘째 쪽",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "["
+          },
+          {
+            "text": "{\"id\": 1, \"state\": \"COMMENTED\", \"body\": \"의견\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}},",
+            "times": 99
+          },
+          {
+            "text": "{\"id\": 1, \"state\": \"COMMENTED\", \"body\": \"의견\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 2, \"state\": \"CHANGES_REQUESTED\", \"body\": \"둘째 쪽\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"body\": \"줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 2, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=2",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [
+      {
+        "author": "me",
+        "body": "둘째 쪽",
+        "line": 0,
+        "path": ""
+      },
+      {
+        "author": "me",
+        "body": "줄",
+        "line": 7,
+        "path": "a.go"
+      }
+    ],
+    "error": ""
+  },
+  {
+    "name": "열린 PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [],
+    "error": ""
+  },
+  {
+    "name": "수정 요청이 없으면 줄 코멘트를 읽지 않음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"APPROVED\", \"body\": \"좋음\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": [],
+    "error": ""
+  },
+  {
+    "name": "리뷰를 읽지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls/12/reviews?per_page=100&page=1: HTTP 500: no"
+  },
+  {
+    "name": "줄 코멘트를 읽지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"x\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls/12/comments?per_page=100&sort=created&direction=desc: HTTP 500: no"
+  },
+  {
+    "name": "시각이 아닌 글",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "changes_requested",
+    "args": {
+      "id": "1",
+      "branch": "factory/1",
+      "since": "2026-12-08T09:00:00Z"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"x\", \"submitted_at\": \"어제\", \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F1&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "parsing time \"\\xec\\x96\\xb4\\xec\\xa0\\x9c\" as \"2006-01-02T15:04:05Z07:00\": cannot parse \"\\xec\\x96\\xb4\\xec\\xa0\\x9c\" as \"2006\""
+  },
+  {
+    "name": "settled: PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "settled",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "settled: 열려 있음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "settled",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "settled: 병합 없이 닫힘",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "settled",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "closed",
+      "head": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "settled: 병합됨",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "settled",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "merged",
+      "head": "abc"
+    },
+    "error": ""
+  },
+  {
+    "name": "settled: 병합됐는데 SHA가 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "settled",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": null, \"merge_commit_sha\": null}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "merged",
+      "head": ""
+    },
+    "error": ""
+  },
+  {
+    "name": "settled: 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "settled",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all: HTTP 500: no"
+  },
+  {
+    "name": "merge_commit: PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "merge_commit",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "merge_commit: 열려 있음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "merge_commit",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "merge_commit: 병합 없이 닫힘",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "merge_commit",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "merge_commit: 병합됨",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "merge_commit",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "merged_at": "2026-12-09T01:00:00Z",
+      "sha": "m123"
+    },
+    "error": ""
+  },
+  {
+    "name": "merge_commit: 병합됐는데 SHA가 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "merge_commit",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": null, \"merge_commit_sha\": null}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "merge_commit: 실패",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "merge_commit",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all: HTTP 500: no"
+  },
+  {
+    "name": "되돌린 커밋이 있음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "reverted",
+    "args": {
+      "base": "release/1.0 +",
+      "sha": "f2d7c2303c2dac86aebba8ed2351daa0b8f8a006",
+      "since": "2026-12-09T10:00:00.9+09:00"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"commit\": {\"message\": \"첫째\"}}, {\"commit\": {\"message\": \"Revert \\\"two\\\"\\n\\nThis reverts commit f2d7c2303c2dac86aebba8ed2351daa0b8f8a006.\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits?per_page=100&sha=release%2F1.0+%2B&since=2026-12-09T01%3A00%3A00Z",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": true,
+    "error": ""
+  },
+  {
+    "name": "다른 커밋을 되돌림",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "reverted",
+    "args": {
+      "base": "release/1.0 +",
+      "sha": "f2d7c2303c2dac86aebba8ed2351daa0b8f8a006",
+      "since": "2026-12-09T10:00:00.9+09:00"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"commit\": {\"message\": \"This reverts commit 0000000000000000000000000000000000000000.\"}}, {\"commit\": {\"message\": \"f2d7c2303c2dac86aebba8ed2351daa0b8f8a006 언급\"}}, {\"commit\": null}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits?per_page=100&sha=release%2F1.0+%2B&since=2026-12-09T01%3A00%3A00Z",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": false,
+    "error": ""
+  },
+  {
+    "name": "되돌림을 읽지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "reverted",
+    "args": {
+      "base": "release/1.0 +",
+      "sha": "f2d7c2303c2dac86aebba8ed2351daa0b8f8a006",
+      "since": "2026-12-09T10:00:00.9+09:00"
+    },
+    "answers": [
+      {
+        "status": 409,
+        "body": [
+          {
+            "text": "empty"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits?per_page=100&sha=release%2F1.0+%2B&since=2026-12-09T01%3A00%3A00Z",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /commits?per_page=100&sha=release%2F1.0+%2B&since=2026-12-09T01%3A00%3A00Z: HTTP 409: empty"
+  },
+  {
+    "name": "실패와 시간 초과인 check",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "failed_checks",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"check_runs\": [{\"name\": \"lint\", \"status\": \"completed\", \"conclusion\": \"success\", \"output\": {\"title\": \"\", \"summary\": \"\"}}, {\"name\": \"test\", \"status\": \"completed\", \"conclusion\": \"failure\", \"output\": {\"title\": \"2 failed\", \"summary\": \"TestX\"}}, {\"name\": \"e2e\", \"status\": \"completed\", \"conclusion\": \"timed_out\", \"output\": {\"title\": null, \"summary\": \"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가\"}}, {\"name\": \"opt\", \"status\": \"completed\", \"conclusion\": \"neutral\", \"output\": {\"title\": \"\", \"summary\": \"\"}}, {\"name\": \"cut\", \"status\": \"completed\", \"conclusion\": \"failure\", \"output\": {\"title\": \" 제목 \", \"summary\": null}}, {\"name\": \"stop\", \"status\": \"completed\", \"conclusion\": \"cancelled\", \"output\": {\"title\": \"\", \"summary\": \"\"}}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits/abc/check-runs?per_page=100",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "failed": [
+        {
+          "author": "CI test",
+          "body": "2 failed\nTestX",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "CI e2e",
+          "body": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "CI cut",
+          "body": "제목",
+          "line": 0,
+          "path": ""
+        }
+      ],
+      "head": "abc"
+    },
+    "error": ""
+  },
+  {
+    "name": "끝나지 않은 check가 있음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "failed_checks",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"check_runs\": [{\"name\": \"lint\", \"status\": \"completed\", \"conclusion\": \"failure\", \"output\": {\"title\": \"\", \"summary\": \"\"}}, {\"name\": \"test\", \"status\": \"in_progress\", \"conclusion\": null, \"output\": {\"title\": \"\", \"summary\": \"\"}}]}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits/abc/check-runs?per_page=100",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "failed": [],
+      "head": "abc"
+    },
+    "error": ""
+  },
+  {
+    "name": "check가 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "failed_checks",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"check_runs\": []}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits/abc/check-runs?per_page=100",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "failed": [],
+      "head": "abc"
+    },
+    "error": ""
+  },
+  {
+    "name": "check를 볼 PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "failed_checks",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "check를 읽지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "failed_checks",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 403,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/commits/abc/check-runs?per_page=100",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /commits/abc/check-runs?per_page=100: HTTP 403: no"
+  },
+  {
+    "name": "충돌함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "conflicted",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 5, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 5, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"새 머리\"}, \"mergeable\": false}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/5",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": "새 머리",
+    "error": ""
+  },
+  {
+    "name": "충돌하지 않음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "conflicted",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 5, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 5, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"새 머리\"}, \"mergeable\": true}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/5",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "아직 계산되지 않음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "conflicted",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 5, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"number\": 5, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"새 머리\"}, \"mergeable\": null}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/5",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "충돌을 볼 PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "conflicted",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "충돌을 읽지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready"
+    },
+    "call": "conflicted",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?head=o%3Afactory%2F7&state=open",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls/12: HTTP 500: no"
+  },
+  {
+    "name": "열린 PR의 지적",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "reviewed",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"open\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"CHANGES_REQUESTED\", \"body\": \"첫째\", \"submitted_at\": \"2020-01-01T00:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 2, \"state\": \"COMMENTED\", \"body\": \"/rework 둘째\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 3, \"state\": \"CHANGES_REQUESTED\", \"body\": \"남\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"stranger\"}}, {\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"내지 않음\", \"submitted_at\": null, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"body\": \"새 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 2, \"user\": {\"login\": \"me\"}}, {\"body\": \"남의 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 3, \"user\": {\"login\": \"me\"}}, {\"body\": \"옛 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 1, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "",
+      "feedback": [
+        {
+          "author": "me",
+          "body": "첫째",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "me",
+          "body": "둘째",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "me",
+          "body": "옛 줄",
+          "line": 7,
+          "path": "a.go"
+        },
+        {
+          "author": "me",
+          "body": "새 줄",
+          "line": 7,
+          "path": "a.go"
+        }
+      ],
+      "number": 12,
+      "url": "https://example.test/pull/12"
+    },
+    "error": ""
+  },
+  {
+    "name": "닫힌 PR의 지적",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "reviewed",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": null, \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"CHANGES_REQUESTED\", \"body\": \"첫째\", \"submitted_at\": \"2020-01-01T00:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 2, \"state\": \"COMMENTED\", \"body\": \"/rework 둘째\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 3, \"state\": \"CHANGES_REQUESTED\", \"body\": \"남\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"stranger\"}}, {\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"내지 않음\", \"submitted_at\": null, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"body\": \"새 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 2, \"user\": {\"login\": \"me\"}}, {\"body\": \"남의 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 3, \"user\": {\"login\": \"me\"}}, {\"body\": \"옛 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 1, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "closed",
+      "feedback": [
+        {
+          "author": "me",
+          "body": "첫째",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "me",
+          "body": "둘째",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "me",
+          "body": "옛 줄",
+          "line": 7,
+          "path": "a.go"
+        },
+        {
+          "author": "me",
+          "body": "새 줄",
+          "line": 7,
+          "path": "a.go"
+        }
+      ],
+      "number": 12,
+      "url": "https://example.test/pull/12"
+    },
+    "error": ""
+  },
+  {
+    "name": "병합된 PR의 지적",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "reviewed",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"id\": 1, \"state\": \"CHANGES_REQUESTED\", \"body\": \"첫째\", \"submitted_at\": \"2020-01-01T00:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 2, \"state\": \"COMMENTED\", \"body\": \"/rework 둘째\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"me\"}}, {\"id\": 3, \"state\": \"CHANGES_REQUESTED\", \"body\": \"남\", \"submitted_at\": \"2026-12-08T10:00:00Z\", \"user\": {\"login\": \"stranger\"}}, {\"id\": 4, \"state\": \"CHANGES_REQUESTED\", \"body\": \"내지 않음\", \"submitted_at\": null, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"body\": \"새 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 2, \"user\": {\"login\": \"me\"}}, {\"body\": \"남의 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 3, \"user\": {\"login\": \"me\"}}, {\"body\": \"옛 줄\", \"path\": \"a.go\", \"line\": 7, \"pull_request_review_id\": 1, \"user\": {\"login\": \"me\"}}]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/comments?per_page=100&sort=created&direction=desc",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "merged",
+      "feedback": [
+        {
+          "author": "me",
+          "body": "첫째",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "me",
+          "body": "둘째",
+          "line": 0,
+          "path": ""
+        },
+        {
+          "author": "me",
+          "body": "옛 줄",
+          "line": 7,
+          "path": "a.go"
+        },
+        {
+          "author": "me",
+          "body": "새 줄",
+          "line": 7,
+          "path": "a.go"
+        }
+      ],
+      "number": 12,
+      "url": "https://example.test/pull/12"
+    },
+    "error": ""
+  },
+  {
+    "name": "지적을 볼 PR이 없음",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "reviewed",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": ""
+  },
+  {
+    "name": "수정 요청이 없는 PR",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "reviewed",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[]"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": {
+      "end": "merged",
+      "feedback": [],
+      "number": 12,
+      "url": "https://example.test/pull/12"
+    },
+    "error": ""
+  },
+  {
+    "name": "지적을 읽지 못함",
+    "setup": {
+      "token": "tok",
+      "ready_label": "ready",
+      "reviewers": [
+        "me",
+        "둘"
+      ]
+    },
+    "call": "reviewed",
+    "args": {
+      "branch": "factory/7"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "[{\"number\": 12, \"html_url\": \"https://example.test/pull/12\", \"state\": \"closed\", \"merged_at\": \"2026-12-09T10:00:00+09:00\", \"head\": {\"sha\": \"abc\"}, \"merge_commit_sha\": \"m123\"}]"
+          }
+        ]
+      },
+      {
+        "status": 500,
+        "body": [
+          {
+            "text": "no"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls?direction=desc&head=o%3Afactory%2F7&per_page=1&sort=created&state=all",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      },
+      {
+        "method": "GET",
+        "uri": "/repos/o/r/pulls/12/reviews?per_page=100&page=1",
+        "authorization": "Bearer tok",
+        "accept": "application/vnd.github+json"
+      }
+    ],
+    "result": null,
+    "error": "GitHub GET /pulls/12/reviews?per_page=100&page=1: HTTP 500: no"
+  }
+]

@@ -2,9 +2,11 @@
 
 pub mod agent;
 pub mod git;
+pub mod github;
 pub mod heartbeat;
 pub mod host;
 pub mod http;
+pub mod jira;
 pub mod localmd;
 pub mod notify;
 pub mod proc;
@@ -18,11 +20,17 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gocompat::gofmt::path_error;
+use regex::Regex;
 
 use crate::roles::RoleError;
 
 /// 진행 로그를 받는 곳. 가리는 일은 받는 쪽이 한다.
 pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// 소스에 적힌 정규식을 읽는다. 틀린 정규식은 그것을 처음 쓰는 테스트에서 드러난다.
+fn re(pattern: &str) -> Regex {
+    Regex::new(pattern).unwrap_or_else(|e| panic!("정규식 {pattern}: {e}"))
+}
 
 const ENOTDIR: i32 = 20;
 
