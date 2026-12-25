@@ -143,7 +143,7 @@ software-factory = ["/home/me/src/software-factory"]
 - 훅과 표본은 크기 1,024의 큐로 들어가고 쓰기 스레드 하나가 1초마다 또는 100개가 모이면 프로젝트별로 나눠 적음 [가정]
 - 큐가 가득 차면 새 훅을 503으로 거절하고 버린 수를 셈
 - 쓰기가 실패하면 그 배치를 버리고 `write_errors`와 마지막 오류를 남김. 큐에 다시 넣지 않음. 저널이 없는 프로젝트에서 메모리가 끝없이 느는 것을 막음
-- 버린 수와 쓰기 오류는 `journal_status`에 나옴
+- 버린 수와 쓰기 오류는 `journal_status`에 나옴. 기다리는 수(`queued`)는 받은 뒤 적기를 마칠 때까지 셈(단위 5에서 정함)
 - `SIGTERM`·`SIGINT`를 받으면 새 연결을 받지 않고, 5초 안에 도는 요청을 끝내고, 큐를 비우고, 마지막 표본을 적음
 
 ### RSS 표본
@@ -330,6 +330,8 @@ pub fn base_env_names() -> impl Iterator<Item = &'static str>;
 
 출력: `{"exit_code": 0, "format": "text", "output": "...", "truncated": false}`. `json`이면 `output`이 JSON 값임. 종료 코드가 0이 아니면 `query_failed`이고 `message`는 CLI의 표준 오류에서 사용법을 뺀 글임
 
+- 읽지 못한 옵션(값이 없는 `-stat` 등)도 `arg_not_allowed`임. 받는 옵션만 아는 해석기의 오류를 모두 거절로 보아, 해석기의 글이 바뀌어도 막힌 옵션이 지나가지 않음(단위 5에서 정함)
+
 ### `journal_status`
 
 입력: `project`(선택). 없으면 모든 프로젝트.
@@ -340,13 +342,14 @@ pub fn base_env_names() -> impl Iterator<Item = &'static str>;
 {
   "projects": [{
     "project": "software-factory",
-    "blocked": {"total": 1, "rows": [{"task_id": "42", "title": "...", "outcome": "escalated", "cause": "review_exhausted", "url": "", "since": "2026-12-24T01:02:03Z"}]},
-    "waiting": {"total": 0, "rows": []},
-    "running": {"total": 0, "rows": []}
+    "blocked": {"total": 1, "rows": [{"task_id": "42", "title": "...", "outcome": "escalated", "cause": "review_exhausted", "url": "", "since": "2026-12-24T01:02:03Z"}], "truncated": false},
+    "waiting": {"total": 0, "rows": [], "truncated": false},
+    "running": {"total": 0, "rows": [], "truncated": false}
   }],
   "daemon": {
     "version": "0.1.0", "pid": 4242, "started_at": "2026-12-23T00:00:00Z",
     "rss_bytes": 5242880, "rss_after_hour_bytes": 5111808, "rss_max_day_bytes": 5308416,
+    "samples_error": "",
     "queued": 0, "dropped": 0, "write_errors": 0, "last_write_error": ""
   }
 }
@@ -355,6 +358,11 @@ pub fn base_env_names() -> impl Iterator<Item = &'static str>;
 - 세 묶음의 뜻은 `SPEC §2-3` 「지금 상태」와 같음. 줄은 묶음마다 새것부터 50개까지, `total`은 전체 수
 - 저널 하나를 읽지 못하면 그 프로젝트 자리에 `{"project": "...", "error": {"code": "...", "message": "..."}}`를 내고 나머지는 그대로 냄. 모두 실패하면 도구 오류임
 - `rss_after_hour_bytes`는 시작 한 시간이 지나지 않았으면 `null`
+- 아래는 단위 5에서 정함
+  - 40,000자는 세 묶음의 `rows`가 차례로 나눠 씀. 프로젝트 목록을 원소째 자르면 `total`까지 없어지므로 묶음마다 `rows`를 자르고 `truncated`를 냄
+  - `rss_after_hour_bytes`와 `rss_max_day_bytes`는 이 프로세스가 적은 표본만 봄. 뒤의 것은 지금 값도 넣어 견줌
+  - `samples_error`는 `home` 저널의 표본을 읽지 못한 까닭임. `null`이 아직 한 시간이 안 된 것인지 읽지 못한 것인지를 가름
+  - 끝난 때가 저널에 없는 줄은 `since`가 `null`임
 
 ### `wiki_check`
 
@@ -396,7 +404,7 @@ pub fn search(st: &dyn Store, root: &Path, q: &Query, scope: Scope) -> Found;
 
 ### 도구 오류
 
-도구 오류는 `isError: true`와 `{"error": {"code": "...", "message": "..."}}`로 냄. 프로토콜 오류(없는 도구, JSON-RPC 모양)는 `rmcp`가 냄. 타입이 틀린 입력은 `rmcp`가 `isError: true`인 글로 냄 [실측]
+도구 오류는 `isError: true`와 `{"error": {"code": "...", "message": "...", "truncated": false}}`로 냄. `message`도 40,000자에서 자름. 프로토콜 오류(없는 도구, JSON-RPC 모양)는 `rmcp`가 냄. 타입이 틀린 입력은 `rmcp`가 `isError: true`인 글로 냄 [실측]
 
 | 코드 | 언제 | 부른 쪽이 할 일 |
 |---|---|---|
@@ -583,7 +591,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 
 | 도구 | 견주는 상대 | 방법 |
 |---|---|---|
-| `ontology_query` | Go `ontology`가 쓴 골든 | `testdata/ontology/cases.txt`에서 도구로 적을 수 있는 사례(허용한 옵션과 명령, 기본 스키마, 저널 `alpha.db`·`beta.db`나 `projects`)를 골라 부르고 종료 코드와 표준 출력을 견줌. 지금 555개이고 500개보다 적게 고르면 실패 |
+| `ontology_query` | Go `ontology`가 쓴 골든 | `testdata/ontology/cases.txt`에서 도구로 적을 수 있는 사례(허용한 옵션과 명령, 기본 스키마, 저널 `alpha.db`·`beta.db`나 `projects`)를 골라 부르고 종료 코드와 표준 출력을 견줌. 단위 5의 구현이 578개를 고르고 500개보다 적게 고르면 실패 |
 | `journal_status` | Go `Journal.Board` | `testdata/journal/fixture.sql`로 만든 저널을 Go와 Rust가 읽고 같은 `board.json`과 견줌 |
 | `wiki_check` | Python `lint.py` | 도구가 부르는 `wiki::cli::cli`는 2단계 대조가 이미 봄. 도구 쪽은 enum마다 바뀐 인자와 결과가 `wiki` 실행 파일과 같은지 봄 |
 | `wiki_search` | 없음 | 새 기능. 고정 폴더의 기대 결과로 봄 |
@@ -609,7 +617,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `internal/journal/testdata/writer/main.go` | 2 | 대조용으로 저널에 쓰는 작은 Go 프로그램 |
 | `testdata/journal/go-schema.sql`, `testdata/journal/fixture.sql`, `testdata/journal/board.json` | 2 | 두 구현이 함께 읽는 자료 |
 | `.github/workflows/ci.yml` | 2 | `rust` 작업에 `setup-go`와 대조용 Go 프로그램 빌드, `JOURNAL_GO_BIN` |
-| `SPEC.md` | 2, 4, 7 | §3에 Rust가 소유한 표와 공존 규칙, 데몬과 훅 절 |
+| `SPEC.md` | 2, 4, 5, 7 | §3에 Rust가 소유한 표와 공존 규칙, 데몬과 훅 절. 5가 MCP 읽기 도구 절 |
 | `docs/지도.md` | 2, 8 | 저널을 쓰는 쪽과 데몬 줄 |
 | `crates/redact/Cargo.toml`, `crates/redact/src/lib.rs`, `crates/redact/src/shapes.rs` | 3 | 새 크레이트 |
 | `crates/redact/src/env-names.txt` | 3, 4 | 가릴 환경변수의 기본 이름. 4가 `FACTORYD_TOKEN`을 더함(`TestSecretNames_MatchRustList`가 Go와 같은 목록인지 봄) |
@@ -619,12 +627,12 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `cmd/factory/secrets_test.go` | 3, 4 | `TestSecretNames_MatchRustList`, `TestSecrets_IncludesFactorydToken` |
 | `cmd/factory/main.go` | 4 | `secretNames`에 `FACTORYD_TOKEN` |
 | `crates/factoryd/Cargo.toml` | 4, 5, 6 | 새 크레이트. `rmcp`와 `ontology`는 5, `wiki`는 6에서 더함 |
-| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4 | 명령, 종료 코드 |
+| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘김 |
 | `crates/factoryd/src/config.rs`, `crates/factoryd/src/projects.rs`, `crates/factoryd/src/lock.rs` | 4 | 설정, 프로젝트 찾기, 잠금 |
 | `crates/factoryd/src/http.rs` | 4, 5, 7 | 라우터와 거르기. 5가 `/mcp`, 7이 `/hooks`를 더함 |
 | `crates/factoryd/src/outgoing.rs` | 4 | 나가는 글의 입구 |
-| `crates/factoryd/src/recorder.rs`, `crates/factoryd/src/rss.rs` | 4 | 쓰기 큐, 표본, 지우기 |
-| `crates/factoryd/tests/serve.rs` | 4 | 시작 거절, 토큰, 잠금, 끝내기, 표본 |
+| `crates/factoryd/src/recorder.rs`, `crates/factoryd/src/rss.rs` | 4 | 쓰기 큐, 표본, 지우기. 5가 `recorder.rs`에 기다리는 수를 더함 |
+| `crates/factoryd/tests/serve.rs` | 4 | 시작 거절, 토큰, 잠금, 끝내기, 표본. 5에서 `/mcp`의 404가 406(`Accept` 없음)이 됨 |
 | `examples/personal/factoryd/factoryd.toml`, `examples/personal/systemd/factoryd.service` | 4 | 설정 예시, 사용자 서비스 |
 | `crates/factoryd/src/mcp.rs` | 5, 6 | 서버와 도구 목록 |
 | `crates/factoryd/src/tools/mod.rs`, `crates/factoryd/src/tools/ontology.rs`, `crates/factoryd/src/tools/status.rs` | 5 | 공통(자르기, 동시 실행 수, 오류)과 도구 둘 |
@@ -637,7 +645,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `crates/factoryd/tests/hooks.rs` | 7 | 훅 테스트 |
 | `examples/personal/factoryd/claude-settings.json` | 7 | 훅 설정 예시 |
 | `docs/위협.md` | 4, 7 | 로컬 데몬으로 들어오는 길과 막지 못하는 것 |
-| `docs/운영.md` | 4, 7 | 데몬 켜기와 끄기, 토큰, 편집이 막혔을 때 |
+| `docs/운영.md` | 4, 5, 7 | 데몬 켜기와 끄기, 토큰, 편집이 막혔을 때. 5가 지금 있는 기능의 한 줄 |
 | `docs/결정.md` | 2, 7 | 같은 파일을 함께 쓰는 까닭, `http` 훅과 `block`을 고른 까닭 |
 | `docs/러스트-이전.md` | 1~8 | 「진행」에 단위마다 한 줄, 8에서 3단계 끝남 |
 | `README.md` | 8 | 「상시 데몬」 절 |

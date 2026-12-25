@@ -316,7 +316,12 @@ fn every_route_needs_the_token() {
             assert_eq!((status, body.as_str()), (401, ""), "{route} {headers:?}");
         }
         let (status, _) = daemon.call(route, &format!("{HOST}{}", auth()));
-        let want = if route == "POST /healthz" { 405 } else { 404 };
+        let want = match route {
+            // 거르기를 지나 MCP 서버가 Accept 헤더가 없다고 답한다
+            "POST /mcp" => 406,
+            "POST /healthz" => 405,
+            _ => 404,
+        };
         assert_eq!(status, want, "{route}");
     }
     let (status, body) = daemon.call("GET /healthz", HOST);
@@ -365,8 +370,12 @@ fn oversized_bodies_are_refused_after_the_token() {
         let _ = conn.write_all(&vec![b'x'; len]);
         answer(conn).0
     };
-    for (path, limit) in [("/mcp", MIB), ("/hooks", 8 * MIB), ("/nope", MIB)] {
-        assert_eq!(post(path, &auth(), limit), 404, "{path}");
+    for (path, limit, want) in [
+        ("/mcp", MIB, 406),
+        ("/hooks", 8 * MIB, 404),
+        ("/nope", MIB, 404),
+    ] {
+        assert_eq!(post(path, &auth(), limit), want, "{path}");
     }
 
     // 길이를 적지 않고 나눠 보내도 센다. 상한을 1바이트 넘기고 끝을 보내지 않아 다 읽기를 기다리면 답이 없다
@@ -504,7 +513,7 @@ fn finishes_running_requests_on_sigterm() {
     // 기다리지 않는 데몬이면 이 사이에 끝난다
     thread::sleep(Duration::from_millis(500));
     conn.write_all(b"{}").unwrap();
-    assert_eq!(answer(conn).0, 404);
+    assert_eq!(answer(conn).0, 406);
     assert_eq!(daemon.wait().code(), Some(0));
 }
 

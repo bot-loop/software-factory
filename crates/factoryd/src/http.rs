@@ -14,13 +14,18 @@ use axum::Router;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use subtle::ConstantTimeEq;
 
+use crate::mcp;
+use crate::tools::ReadState;
+
 const HEALTH: &str = "/healthz";
+const MCP: &str = "/mcp";
 const MIB: usize = 1024 * 1024;
 
-pub fn router(token: &str) -> Router {
+pub fn router(token: &str, state: ReadState) -> Router {
     let token: Arc<[u8]> = token.as_bytes().into();
     Router::new()
         .route(HEALTH, get(|| async { "ok" }))
+        .route_service(MCP, mcp::service(state))
         .fallback(|| async { StatusCode::NOT_FOUND })
         // 앞에 더한 경로에만 걸리므로 맨 끝에 둔다
         .layer(from_fn_with_state(token, filter))
