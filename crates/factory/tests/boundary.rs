@@ -35,8 +35,14 @@ const LAYERS: &[(&str, Layer)] = &[
     ("io/mod.rs", Layer::Io),
     ("io/agent.rs", Layer::Io),
     ("io/git.rs", Layer::Io),
+    ("io/heartbeat.rs", Layer::Io),
+    ("io/host.rs", Layer::Io),
+    ("io/http.rs", Layer::Io),
+    ("io/localmd.rs", Layer::Io),
+    ("io/notify.rs", Layer::Io),
     ("io/proc.rs", Layer::Io),
     ("io/runner.rs", Layer::Io),
+    ("io/state.rs", Layer::Io),
 ];
 
 /// 순수한 층의 소스에 나오면 안 되는 이름이다. 주석과 공백을 지운 소스에서 찾는다.
@@ -93,6 +99,18 @@ const SPAWNS: &[&str] = &[
     "process::Child",
     "usestd::process;",
     "usestd::processas",
+];
+
+/// 네트워크로 나가는 길이다. `io/http.rs`에만 있어야 한다.
+const NETWORK: &[&str] = &[
+    "reqwest",
+    "hyper",
+    "std::net",
+    "std::os::unix::net",
+    "TcpStream",
+    "UdpSocket",
+    "UnixStream",
+    "ToSocketAddrs",
 ];
 
 fn root() -> PathBuf {
@@ -191,23 +209,36 @@ fn judge_modules_have_no_io() {
     }
 }
 
+/// `names`가 `only`에만 나오는지 본다. 심은 글로 찾기가 헛돌지 않는지도 본다.
+fn found_only_in(only: &str, names: &[&'static str]) {
+    let mut using = Vec::new();
+    for file in sources(&root()) {
+        let found = found_names(&read(&file), names);
+        if !found.is_empty() {
+            using.push((file, found));
+        }
+    }
+    let files: Vec<&str> = using.iter().map(|(f, _)| f.as_str()).collect();
+    assert_eq!(files, [only], "{using:?}");
+    for name in names {
+        let planted = format!("fn f() {{\n    {name} x\n}}\n");
+        assert!(found_names(&planted, names).contains(name), "{name}");
+    }
+}
+
 /// 인자가 셸을 거치지 않는지, 멈출 때 끝내는지를 `io/proc.rs` 한 곳에서만 지키면 되게 한다.
 #[test]
 fn only_proc_spawns() {
-    let mut spawning = Vec::new();
-    for file in sources(&root()) {
-        let found = found_names(&read(&file), SPAWNS);
-        if !found.is_empty() {
-            spawning.push((file, found));
-        }
-    }
-    let files: Vec<&str> = spawning.iter().map(|(f, _)| f.as_str()).collect();
-    assert_eq!(files, ["io/proc.rs"], "{spawning:?}");
+    found_only_in("io/proc.rs", SPAWNS);
     assert!(code(&read("io/proc.rs")).contains("Command::new("));
-    for name in SPAWNS {
-        let planted = format!("fn f() {{\n    {name} x\n}}\n");
-        assert!(found_names(&planted, SPAWNS).contains(name), "{name}");
-    }
+}
+
+/// 요청의 상한, 리다이렉트, 오류 글의 가림을 `io/http.rs` 한 곳에서만 지키면 되게 한다.
+#[test]
+fn only_http_reaches_the_network() {
+    found_only_in("io/http.rs", NETWORK);
+    let source = read("io/http.rs");
+    assert_eq!(code(&source).matches("Client::builder()").count(), 1);
 }
 
 /// 찾기가 헛돌지 않는지 심은 글로 본다.

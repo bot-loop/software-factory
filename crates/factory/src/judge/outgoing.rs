@@ -135,3 +135,33 @@ pub fn context_note(used: &[String], dropped: &[String]) -> String {
     }
     format!("\n{lines}")
 }
+
+/// 글을 `limit`자 이하의 조각으로 나눠 `most`개까지 돌려준다. Go `notify.split`.
+/// 조각의 뒤쪽 절반에 빈 줄이 있으면 거기서 나누고(요약의 프로젝트 묶음이 한 조각에 남는다), 없으면 줄에서, 한 줄이 `limit`보다 길면 그 줄을 끊는다.
+/// 앞쪽 절반의 빈 줄에서는 나누지 않는다. 묶음 하나가 `limit`보다 길 때 머리말만 든 짧은 조각이 먼저 나가기 때문이다.
+/// 나눈 자리의 줄바꿈은 조각에 넣지 않는다. `most`개에 다 담지 못하면 마지막 조각의 끝을 `…`로 바꾼다.
+pub fn split(msg: &Masked, limit: usize, most: usize) -> Vec<String> {
+    let all: Vec<char> = msg.0.chars().collect();
+    let mut rest = &all[..];
+    let mut out = Vec::new();
+    while rest.len() > limit {
+        if out.len() + 1 == most {
+            let mut last: String = rest[..limit - 1].iter().collect();
+            last.push('…');
+            out.push(last);
+            return out;
+        }
+        let blank = (limit / 2 + 1..=limit)
+            .rev()
+            .find(|&i| rest[i] == '\n' && rest[i - 1] == '\n');
+        let line = || (1..=limit).rev().find(|&i| rest[i] == '\n');
+        let (cut, skip) = match blank {
+            Some(i) => (i - 1, 2),
+            None => line().map_or((limit, 0), |i| (i, 1)),
+        };
+        out.push(rest[..cut].iter().collect());
+        rest = &rest[cut + skip..];
+    }
+    out.push(rest.iter().collect());
+    out
+}
