@@ -2,7 +2,9 @@ package workspace
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"testing"
@@ -45,22 +47,28 @@ func (c pathCase) judge(t *testing.T) pathCase {
 }
 
 func TestPathRules_SharedCases(t *testing.T) {
-	raw, err := os.ReadFile(pathsFile)
+	sharedCases(t, pathsFile, 30, pathCase.judge)
+}
+
+// sharedCases는 사례마다 Go의 결과를 적힌 것과 견준다. UPDATE_FACTORY_CASES=1이면 견주지 않고 다시 쓴다.
+func sharedCases[T any](t *testing.T, file string, atLeast int, judge func(T, *testing.T) T) {
+	t.Helper()
+	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []pathCase
+	var cases []T
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cases); err != nil {
-		t.Fatalf("%s: %v", pathsFile, err)
+		t.Fatalf("%s: %v", file, err)
 	}
-	if len(cases) < 30 {
-		t.Fatalf("%s: 사례가 %d개뿐임", pathsFile, len(cases))
+	if len(cases) < atLeast {
+		t.Fatalf("%s: 사례가 %d개뿐임", file, len(cases))
 	}
-	got := make([]pathCase, len(cases))
+	got := make([]T, len(cases))
 	for i, c := range cases {
-		got[i] = c.judge(t)
+		got[i] = judge(c, t)
 	}
 	if os.Getenv("UPDATE_FACTORY_CASES") == "1" {
 		var out bytes.Buffer
@@ -70,7 +78,7 @@ func TestPathRules_SharedCases(t *testing.T) {
 		if err := enc.Encode(got); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(pathsFile, out.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(file, out.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -80,4 +88,68 @@ func TestPathRules_SharedCases(t *testing.T) {
 			t.Errorf("%d번째 사례\n적힌 값 %+v\nGo 결과 %+v", i+1, cases[i], got[i])
 		}
 	}
+}
+
+// Rust crates/factory의 config가 같은 파일을 읽는다(crates/factory/tests/workspace.rs).
+const repoConfigFile = "../../testdata/factory/judge/repo-config.json"
+
+type repoConfigCase struct {
+	Name   string            `json:"name"`
+	Text   string            `json:"text"`
+	Syntax bool              `json:"syntax,omitempty"` // YAML 문법 오류. 문구는 해석기마다 달라 앞부분만 견준다
+	Error  string            `json:"error"`
+	Config *sharedRepoConfig `json:"config,omitempty"` // 오류가 없을 때 읽은 값
+}
+
+type sharedRepoConfig struct {
+	Setup            []string      `json:"setup"`
+	Verify           []string      `json:"verify"`
+	ProtectedPaths   []string      `json:"protected_paths"`
+	RefreshSetupOn   []string      `json:"refresh_setup_on"`
+	Checks           []sharedCheck `json:"checks"`
+	ChecksFullEvery  int           `json:"checks_full_every"`
+	RequiredSections []string      `json:"required_sections"`
+	VerifyBaseline   bool          `json:"verify_baseline"`
+	VerifyRerun      bool          `json:"verify_rerun"`
+	MaxChangedFiles  int           `json:"max_changed_files"`
+	RequireTestsFor  []string      `json:"require_tests_for"`
+	ThreatModel      string        `json:"threat_model"`
+}
+
+type sharedCheck struct {
+	Name    string   `json:"name"`
+	Run     string   `json:"run"`
+	Network bool     `json:"network"`
+	Done    []string `json:"done"`
+	Scope   []string `json:"scope"`
+	Every   int      `json:"every"`
+	Paths   []string `json:"paths"` // 적지 않은 것(null)과 빈 목록을 가른다
+}
+
+func (c repoConfigCase) judge(t *testing.T) repoConfigCase {
+	t.Helper()
+	cfg, err := readConfig(context.Background(), configRepo(t, map[string]string{ConfigPath: c.Text}), "HEAD")
+	c.Error, c.Config = "", nil
+	if err != nil {
+		if !errors.Is(err, ErrConfig) {
+			t.Errorf("%s: 설정 오류가 아님: %v", c.Name, err)
+		}
+		c.Error = err.Error()
+		return c
+	}
+	list := func(l []string) []string { return append([]string{}, l...) }
+	c.Config = &sharedRepoConfig{
+		Setup: list(cfg.Setup), Verify: list(cfg.Verify), ProtectedPaths: list(cfg.ProtectedPaths), RefreshSetupOn: list(cfg.RefreshSetupOn),
+		Checks: []sharedCheck{}, ChecksFullEvery: cfg.ChecksFullEvery, RequiredSections: list(cfg.RequiredSections),
+		VerifyBaseline: cfg.VerifyBaseline, VerifyRerun: cfg.VerifyRerun, MaxChangedFiles: cfg.MaxChangedFiles,
+		RequireTestsFor: list(cfg.RequireTestsFor), ThreatModel: cfg.ThreatModel,
+	}
+	for _, k := range cfg.Checks {
+		c.Config.Checks = append(c.Config.Checks, sharedCheck{k.Name, k.Run, k.Network, list(k.Done), list(k.Scope), k.Every, k.Paths})
+	}
+	return c
+}
+
+func TestRepoConfig_SharedCases(t *testing.T) {
+	sharedCases(t, repoConfigFile, 60, repoConfigCase.judge)
 }
