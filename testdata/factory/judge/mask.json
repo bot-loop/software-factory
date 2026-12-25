@@ -1,0 +1,120 @@
+[
+  {
+    "name": "비밀값이 없음",
+    "text": "그대로 둘 글",
+    "masked": "그대로 둘 글",
+    "line": "그대로 둘 글",
+    "cut": "그대로 둘 글"
+  },
+  {
+    "name": "8바이트보다 짧은 값",
+    "secrets": [
+      "ab1"
+    ],
+    "text": "x=ab1;",
+    "masked": "x=***;",
+    "line": "x=***;",
+    "cut": "x=***;"
+  },
+  {
+    "name": "빈 값",
+    "secrets": [
+      ""
+    ],
+    "text": "ab",
+    "masked": "ab",
+    "line": "ab",
+    "cut": "ab"
+  },
+  {
+    "name": "값의 모양이지만 모르는 값",
+    "secrets": [
+      "fake-value-1"
+    ],
+    "text": "password=abcdefgh1 postgres://u:abcdefgh1@db.internal/x",
+    "masked": "password=abcdefgh1 postgres://u:abcdefgh1@db.internal/x",
+    "line": "password=abcdefgh1 postgres://u:abcdefgh1@ db.internal/x",
+    "cut": "password=abcdefgh1 postgres://u:abcdefgh1@ db.internal/x"
+  },
+  {
+    "name": "모르는 개인 키",
+    "secrets": [
+      "fake-value-1"
+    ],
+    "text": "-----BEGIN PRIVATE KEY-----\nbody-line-1\n-----END PRIVATE KEY-----",
+    "masked": "-----BEGIN PRIVATE KEY-----\nbody-line-1\n-----END PRIVATE KEY-----",
+    "line": "-----BEGIN PRIVATE KEY----- body-line-1 -----END PRIVATE KEY-----",
+    "cut": "-----BEGIN PRIVATE KEY-----\nbody-line-1\n-----END PRIVATE KEY-----"
+  },
+  {
+    "name": "여러 줄 값의 한 줄만",
+    "secrets": [
+      "first-line-1\nsecond-line-2\n"
+    ],
+    "text": "x first-line-1 y",
+    "masked": "x first-line-1 y",
+    "line": "x first-line-1 y",
+    "cut": "x first-line-1 y"
+  },
+  {
+    "name": "여러 줄 값을 한 칸으로 이음",
+    "secrets": [
+      "first-line-1\nsecond-line-2\n"
+    ],
+    "text": "x first-line-1 second-line-2 y",
+    "masked": "x first-line-1 second-line-2 y",
+    "line": "x first-line-1 second-line-2 y",
+    "cut": "x first-line-1 second-line-2 y"
+  },
+  {
+    "name": "JSON으로 이스케이프한 값",
+    "secrets": [
+      "first-line-1\nsecond-line-2\n"
+    ],
+    "text": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}",
+    "masked": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}",
+    "line": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}",
+    "cut": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}"
+  },
+  {
+    "name": "여러 줄 값 전체",
+    "secrets": [
+      "first-line-1\nsecond-line-2\n"
+    ],
+    "text": "앞\nfirst-line-1\nsecond-line-2\n뒤",
+    "masked": "앞\n***뒤",
+    "line": "앞 ***뒤",
+    "cut": "앞\n***뒤"
+  },
+  {
+    "name": "CR로 나눈 값에서 CR이 빠짐",
+    "secrets": [
+      "a\rb-cr-key"
+    ],
+    "text": "x ab-cr-key y",
+    "masked": "x *** y",
+    "line": "x *** y",
+    "cut": "x *** y"
+  },
+  {
+    "name": "들여쓴 여러 줄 값",
+    "secrets": [
+      "first-line-1\nsecond-line-2\n"
+    ],
+    "text": "  first-line-1\n  second-line-2",
+    "masked": "  first-line-1\n  second-line-2",
+    "line": "first-line-1 second-line-2",
+    "cut": "  first-line-1\n  second-line-2"
+  },
+  {
+    "name": "긴 값이 짧은 값을 품음",
+    "secrets": [
+      "abcdefgh",
+      "abcdefgh-longer"
+    ],
+    "text": "abcdefgh-longer abcdefgh",
+    "masked": "*** ***",
+    "line": "*** ***",
+    "cut": "*** ***"
+  }
+]

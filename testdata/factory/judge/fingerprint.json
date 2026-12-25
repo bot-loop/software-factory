@@ -1,0 +1,107 @@
+[
+  {
+    "name": "빈 출력",
+    "output": "",
+    "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "name": "기준",
+    "output": "a.go:3: 낡음\nb: 실패\n",
+    "sha": "2846885973c45945adcd158d57e311bc075185badde55019b196e78e8484ebf9"
+  },
+  {
+    "name": "줄 번호만 다름",
+    "output": "a.go:9: 낡음\nb: 실패\n",
+    "sha": "2846885973c45945adcd158d57e311bc075185badde55019b196e78e8484ebf9"
+  },
+  {
+    "name": "줄 순서와 되풀이",
+    "output": "b: 실패\n\na.go:9: 낡음\nb: 실패  \t\r\n",
+    "sha": "2846885973c45945adcd158d57e311bc075185badde55019b196e78e8484ebf9"
+  },
+  {
+    "name": "색",
+    "output": "\u001b[31ma.go:9: 낡음\u001b[0m\nb: 실패\n",
+    "sha": "2846885973c45945adcd158d57e311bc075185badde55019b196e78e8484ebf9"
+  },
+  {
+    "name": "이름이 다름",
+    "output": "c.go:3: 낡음\nb: 실패\n",
+    "sha": "03bea7c5574168e7b529177108e394e423097ba41fe41a39d4faa7fb4d2a3de9"
+  },
+  {
+    "name": "작업 폴더",
+    "output": "{work}/a.go:3 {real}/b.go:4:5",
+    "sha": "be4ff5bedf385d8677088dfaf47a94705d2dc4aa0ad2c077a440767460e9332f"
+  },
+  {
+    "name": "작업 폴더 대신 표시",
+    "output": "<work>/a.go:1 <work>/b.go:1:1",
+    "sha": "be4ff5bedf385d8677088dfaf47a94705d2dc4aa0ad2c077a440767460e9332f"
+  },
+  {
+    "name": "시각",
+    "output": "2026-12-08T09:00:00Z 2026-12-08T09:00:00.123+09:00 끝",
+    "sha": "f523863be5bc400437f66fcedec30e497d87f67eb57f709bd787fdd077831002"
+  },
+  {
+    "name": "시각 모양이 아님",
+    "output": "2026-12-08 09:00:00 끝",
+    "sha": "f5e1ee84d3fa6948da9ecba34da1aa6ea09af4ce809f2012210b2363f91a986d"
+  },
+  {
+    "name": "걸린 시간",
+    "output": "ok 1.23s 4ms 1h2m3s 5µs 6us 7ns 8m",
+    "sha": "a10c3f2d1a38c2e99bedf9fab545a1a68068d937103411bb98d0703b087f5828"
+  },
+  {
+    "name": "시간 뒤 글자",
+    "output": "3seconds a4s 5s_ 6s",
+    "sha": "200b45497d29282442b6583b90544cdcdc5eb3b7bb7df2366f5adf329de6034e"
+  },
+  {
+    "name": "한글이 붙은 시간",
+    "output": "약3s 3s뒤 걸린5ms",
+    "sha": "f33bb2d17b060e4c5d54d306850e44e333c1d5d85dfdde1dd6c71f3719ddd858"
+  },
+  {
+    "name": "주소",
+    "output": "0xdeadBEEF 0x1g x0x12 가0x12",
+    "sha": "06645ad617852eb4083d50c46738899e246dad91d5f32f9a2ccccb0caad66692"
+  },
+  {
+    "name": "파일 이름",
+    "output": "Makefile:12 Dockerfile:3:4 xMakefile:5 가Makefile:6 a.b1:7 .:8 a.9:1",
+    "sha": "aa2c8f9901bcd664d3551e6a373bc7fe6227cccea1b333a4e999ed6418a5de5c"
+  },
+  {
+    "name": "숫자는 남김",
+    "output": "실패 3개, 경고 12개",
+    "sha": "ac0890429720dee25e17cc85c06b592ff1a43e9999598923718f9de49fb434a7"
+  },
+  {
+    "name": "아랍 숫자",
+    "output": "٣s a.go:٣",
+    "sha": "bd6075eb7463c2a58e5d0b6adcb2150d7ab574244f344e76c391c4c14c7bcd38"
+  },
+  {
+    "name": "커서 이동",
+    "output": "\u001b[2K\u001b[1;32m통과\u001b[?25h",
+    "sha": "07b9cb2b98b45f03b19bf9e7fd4cd66f343d35f727a282315df9dfbc2b2f34a4"
+  },
+  {
+    "name": "시각 안의 줄 번호",
+    "output": "x.go:12:30 at 2026-12-08T09:00:00Z",
+    "sha": "592495a926829b2cf771e2acd306cb99c6b078f3cb7c81c5e0393f080f75eadf"
+  },
+  {
+    "name": "공백뿐인 줄",
+    "output": "  \n\t\n x",
+    "sha": "830a815db067f9501633539c2505e8c8a82ecc045b2adea256a55365ef516c4b"
+  },
+  {
+    "name": "치환 글자",
+    "output": "$1.go:3 $time 3s",
+    "sha": "dab9cbd985b0dad611742fd58080d1752e99d1888739bc9b6dffc8a6f3bd196a"
+  }
+]

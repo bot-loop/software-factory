@@ -9,13 +9,17 @@ publish.workspace = true
 
 [dependencies]
 regex = "1"
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 # 에이전트 답의 JSON을 값으로 풀지 않은 글로 받아 Go encoding/json의 규칙대로 읽는다
 serde_json = { version = "1", features = ["raw_value"] }
 # 바깥 글을 감싸는 태그 이름
 sha2 = "0.10"
 # Go 꼴의 소문자, 실수, JSON 글
 gocompat = { path = "../gocompat" }
+# 나가는 글에서 비밀값 가리기
+redact = { path = "../redact" }
+# 점검 주기, 검토 대기, 요약의 시각. 지금 시각은 인자로 받는다
+jiff = "0.2"
 
 [lints]
 workspace = true

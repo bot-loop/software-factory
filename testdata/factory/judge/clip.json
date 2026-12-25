@@ -1,0 +1,91 @@
+[
+  {
+    "name": "짧은 글",
+    "pad": 0,
+    "text": "그대로",
+    "bytes": 100,
+    "clipped": "그대로",
+    "tail": "그대로"
+  },
+  {
+    "name": "상한과 같음",
+    "pad": 1997,
+    "text": "나다라",
+    "bytes": 9,
+    "clipped": "나다라",
+    "tail": "…나다라"
+  },
+  {
+    "name": "한 글자 넘음",
+    "pad": 1997,
+    "text": "나다라마",
+    "bytes": 9,
+    "clipped": "나다라…",
+    "tail": "…다라마"
+  },
+  {
+    "name": "비밀값이 앞에서 자르는 경계에 걸침",
+    "secrets": [
+      "fake-value-1"
+    ],
+    "pad": 1995,
+    "text": "fake-value-1 뒤",
+    "bytes": 100,
+    "clipped": "*** 뒤",
+    "tail": "…가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가*** 뒤"
+  },
+  {
+    "name": "비밀값이 뒤에서 자르는 경계에 걸침",
+    "secrets": [
+      "fake-value-1"
+    ],
+    "pad": 3,
+    "text": "fake-value-1 뒤",
+    "bytes": 10,
+    "clipped": "*** 뒤",
+    "tail": "…가*** 뒤"
+  },
+  {
+    "name": "가리면 상한 안",
+    "secrets": [
+      "fake-value-1"
+    ],
+    "pad": 1990,
+    "text": "fake-value-1끝",
+    "bytes": 5,
+    "clipped": "***끝",
+    "tail": "…**끝"
+  },
+  {
+    "name": "글자 중간에서 자름",
+    "pad": 2,
+    "text": "나다라",
+    "bytes": 4,
+    "clipped": "나다라",
+    "tail": "…라"
+  },
+  {
+    "name": "남길 자리가 글자보다 짧음",
+    "pad": 2,
+    "text": "나다라",
+    "bytes": 2,
+    "clipped": "나다라",
+    "tail": "…"
+  },
+  {
+    "name": "0바이트",
+    "pad": 1,
+    "text": "abc",
+    "bytes": 0,
+    "clipped": "abc",
+    "tail": "…"
+  },
+  {
+    "name": "네 바이트 글자",
+    "pad": 1999,
+    "text": "𝄞𝄞",
+    "bytes": 5,
+    "clipped": "𝄞…",
+    "tail": "…𝄞"
+  }
+]

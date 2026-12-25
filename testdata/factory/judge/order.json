@@ -1,0 +1,59 @@
+[
+  {
+    "tasks": [
+      {
+        "id": "T-2",
+        "priority": 3
+      },
+      {
+        "id": "T-10",
+        "priority": 3
+      },
+      {
+        "id": "T-1",
+        "priority": 5
+      },
+      {
+        "id": "B-9",
+        "priority": 1
+      },
+      {
+        "id": "가-1",
+        "priority": 3
+      },
+      {
+        "id": "t-1",
+        "priority": 3
+      }
+    ],
+    "order": [
+      "B-9",
+      "T-10",
+      "T-2",
+      "t-1",
+      "가-1",
+      "T-1"
+    ]
+  },
+  {
+    "tasks": [
+      {
+        "id": "b",
+        "priority": 2
+      },
+      {
+        "id": "a",
+        "priority": 2
+      },
+      {
+        "id": "c",
+        "priority": 1
+      }
+    ],
+    "order": [
+      "c",
+      "a",
+      "b"
+    ]
+  }
+]

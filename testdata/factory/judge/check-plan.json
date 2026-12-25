@@ -1,0 +1,337 @@
+[
+  {
+    "name": "기록 없음",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 0,
+    "full_every": 7,
+    "last": null,
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "full"
+  },
+  {
+    "name": "명령이 바뀜",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 7,
+    "full_every": 7,
+    "last": {
+      "command_changed": true,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "full"
+  },
+  {
+    "name": "늘 돌림",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "run"
+  },
+  {
+    "name": "주기 전",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 2,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "주기 전"
+  },
+  {
+    "name": "주기 1초 전, 여유 안",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 2,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-06T09:59:59Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "run"
+  },
+  {
+    "name": "여유의 경계",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 2,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-06T10:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "run"
+  },
+  {
+    "name": "여유 바로 밖",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 2,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-06T10:00:00.001Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "주기 전"
+  },
+  {
+    "name": "주기 전이면 전체 주기가 지나도 건너뜀",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 2,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-11-01T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "주기 전"
+  },
+  {
+    "name": "전체 주기",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-01T10:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "full"
+  },
+  {
+    "name": "전체 주기 직전",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-01T10:00:01Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "run"
+  },
+  {
+    "name": "전체 주기면 묻지 않음",
+    "run": "make check",
+    "network": false,
+    "paths": [
+      "docs/"
+    ],
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-01T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": [],
+    "sha": "52e1b97d91aa5875427a52d6766445cd31b73f04569bb1eae0fbc03dd857cc3a",
+    "asked": false,
+    "plan": "full"
+  },
+  {
+    "name": "경로 안이 바뀜",
+    "run": "make check",
+    "network": false,
+    "paths": [
+      "docs/",
+      "*.go"
+    ],
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": [
+      "x/a.go",
+      "b.txt"
+    ],
+    "sha": "c06abcbc3ea242d89140a0a8dd535da77b2aaa30b64c757bb68349a6699f0130",
+    "asked": true,
+    "plan": "run"
+  },
+  {
+    "name": "경로 밖만 바뀜",
+    "run": "make check",
+    "network": false,
+    "paths": [
+      "docs/"
+    ],
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": [
+      "x/a.go"
+    ],
+    "sha": "52e1b97d91aa5875427a52d6766445cd31b73f04569bb1eae0fbc03dd857cc3a",
+    "asked": true,
+    "plan": "바뀐 파일 없음"
+  },
+  {
+    "name": "바뀐 파일 없음",
+    "run": "make check",
+    "network": false,
+    "paths": [
+      "docs/"
+    ],
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": [],
+    "sha": "52e1b97d91aa5875427a52d6766445cd31b73f04569bb1eae0fbc03dd857cc3a",
+    "asked": true,
+    "plan": "바뀐 파일 없음"
+  },
+  {
+    "name": "지난 커밋을 모름",
+    "run": "make check",
+    "network": false,
+    "paths": [
+      "docs/"
+    ],
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "52e1b97d91aa5875427a52d6766445cd31b73f04569bb1eae0fbc03dd857cc3a",
+    "asked": true,
+    "plan": "run"
+  },
+  {
+    "name": "빈 경로 목록",
+    "run": "make check",
+    "network": false,
+    "paths": [],
+    "every": 0,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-07T09:00:00Z",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": [],
+    "sha": "7e7418c88804e3c333d317c300f64a4d09c94c84e509bf6d00748cc4afcac067",
+    "asked": false,
+    "plan": "run"
+  },
+  {
+    "name": "다른 시간대",
+    "run": "make check",
+    "network": false,
+    "paths": null,
+    "every": 2,
+    "full_every": 7,
+    "last": {
+      "command_changed": false,
+      "ran_at": "2026-12-06T19:00:00+09:00",
+      "full_at": "2026-12-07T09:00:00Z"
+    },
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "4e8ace10b37b9664899d0fb6e19902054bc1407a3dc925f33d7ef1633d9b2603",
+    "asked": false,
+    "plan": "run"
+  },
+  {
+    "name": "해시의 HTML 글자",
+    "run": "a && b <c> \"d\" \u2028 한글\\",
+    "network": true,
+    "paths": [
+      "a&b/",
+      "<x>"
+    ],
+    "every": 0,
+    "full_every": 7,
+    "last": null,
+    "now": "2026-12-08T09:00:00Z",
+    "changed": null,
+    "sha": "97bebe63b681516711628d5c76938f4f6e2046240b8a6b5774cd65e1e0ee6353",
+    "asked": false,
+    "plan": "full"
+  }
+]

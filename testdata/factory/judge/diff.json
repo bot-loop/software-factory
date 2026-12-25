@@ -1,0 +1,733 @@
+[
+  {
+    "name": "빈 diff",
+    "diff": "",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 0개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "코드만",
+    "diff": "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+x\n-y\n z\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "이진 파일",
+    "diff": "diff --git a/a.png b/a.png\nindex 1..2 100644\nBinary files a/a.png and b/a.png differ\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트 경로들",
+    "diff": "diff --git a/tests/a.c b/tests/a.c\n--- a/tests/a.c\n+++ b/tests/a.c\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/Test/b.c b/Test/b.c\n--- a/Test/b.c\n+++ b/Test/b.c\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/x/__tests__/c.js b/x/__tests__/c.js\n--- a/x/__tests__/c.js\n+++ b/x/__tests__/c.js\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/spec/d.rb b/spec/d.rb\n--- a/spec/d.rb\n+++ b/spec/d.rb\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/b_test.RS b/b_test.RS\n--- a/b_test.RS\n+++ b/b_test.RS\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/test_e.py b/test_e.py\n--- a/test_e.py\n+++ b/test_e.py\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/x/test_f.py b/x/test_f.py\n--- a/x/test_f.py\n+++ b/x/test_f.py\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/FooTest.java b/FooTest.java\n--- a/FooTest.java\n+++ b/FooTest.java\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/FooTests.kt b/FooTests.kt\n--- a/FooTests.kt\n+++ b/FooTests.kt\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/a.test.tsx b/a.test.tsx\n--- a/a.test.tsx\n+++ b/a.test.tsx\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/a.spec.js b/a.spec.js\n--- a/a.spec.js\n+++ b/a.spec.js\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/teſt/g.c b/teſt/g.c\n--- a/teſt/g.c\n+++ b/teſt/g.c\n@@ -1,2 +1,2 @@\n+assert(x)\n",
+    "leaked": [],
+    "test_files": 13,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      13,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 13개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +13/-0",
+    "size": [
+      13,
+      13,
+      0,
+      13,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 13개, 추가 13줄, 삭제 0줄 (테스트 파일 추가 13줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트가 아닌 경로들",
+    "diff": "diff --git a/testing/a.c b/testing/a.c\n--- a/testing/a.c\n+++ b/testing/a.c\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/a_test.c b/a_test.c\n--- a/a_test.c\n+++ b/a_test.c\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/xtest_e.py b/xtest_e.py\n--- a/xtest_e.py\n+++ b/xtest_e.py\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/contest/x.c b/contest/x.c\n--- a/contest/x.c\n+++ b/contest/x.c\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/footest.go b/footest.go\n--- a/footest.go\n+++ b/footest.go\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/a.spec.py b/a.spec.py\n--- a/a.spec.py\n+++ b/a.spec.py\n@@ -1,2 +1,2 @@\n+assert(x)\ndiff --git a/latest.go b/latest.go\n--- a/latest.go\n+++ b/latest.go\n@@ -1,2 +1,2 @@\n+assert(x)\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      7,
+      7,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 7개, 추가 7줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "지운 테스트 파일",
+    "diff": "diff --git a/a_test.go b/a_test.go\ndeleted file mode 100644\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n-assert.Equal(x)\n-ok\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      1
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-1",
+    "size": [
+      1,
+      0,
+      2,
+      0,
+      2
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 2줄 (테스트 파일 추가 0줄, 삭제 2줄)"
+  },
+  {
+    "name": "지운 코드 파일",
+    "diff": "diff --git a/a.go b/a.go\ndeleted file mode 100644\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n-x\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      0,
+      1,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "건너뛰기 표시",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+@Disabled\n+@Ignore\n+@Ignored\n+t.Skip()\n+t.SkipNow()\n+at.Skip()\n+#[ignore]\n+it.skip(\n+xit(\n+xdescribe(\n+exit(\n+pytest.mark.skip\n+unittest.skip\n-t.Skip()\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 10,
+    "skipped": [
+      "a_test.go"
+    ],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트에 건너뛰기 표시를 10줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 10줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      13,
+      1,
+      13,
+      1
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 13줄, 삭제 1줄 (테스트 파일 추가 13줄, 삭제 1줄)"
+  },
+  {
+    "name": "한글이 붙은 표시",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+가t.Skip()\n+@Ignore가\n+가xit(\n+가assert\n+가t.Fatal\n+//go:build가\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 4,
+    "skipped": [
+      "a_test.go"
+    ],
+    "asserts": [
+      2,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트에 건너뛰기 표시를 4줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 4줄, 단언 줄 +2/-0",
+    "size": [
+      1,
+      6,
+      0,
+      6,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 6줄, 삭제 0줄 (테스트 파일 추가 6줄, 삭제 0줄)"
+  },
+  {
+    "name": "두 파일의 건너뛰기",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+t.Skip()\ndiff --git a/b_test.go b/b_test.go\n--- a/b_test.go\n+++ b/b_test.go\n@@ -1,2 +1,2 @@\n+t.Skipf(\"x\")\n+t.Skip()\n",
+    "leaked": [],
+    "test_files": 2,
+    "deleted": [],
+    "skips": 3,
+    "skipped": [
+      "a_test.go",
+      "b_test.go"
+    ],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트에 건너뛰기 표시를 3줄 더했습니다: a_test.go, b_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go, b_test.go"
+    },
+    "test_summary": "테스트 파일 2개 변경(삭제 0개), 건너뛰기 표시 추가 3줄, 단언 줄 +0/-0",
+    "size": [
+      2,
+      3,
+      0,
+      3,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 2개, 추가 3줄, 삭제 0줄 (테스트 파일 추가 3줄, 삭제 0줄)"
+  },
+  {
+    "name": "단언 줄",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+assertEqual\n+ASSERT(\n+expect(x)\n+expects(x)\n+verify(x)\n+require.NoError\n+t.Error(x)\n+t.Fatalf(x)\n+reassert\n-assert x\n-t.Errorf()\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      7,
+      2
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +7/-2",
+    "size": [
+      1,
+      9,
+      2,
+      9,
+      2
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 9줄, 삭제 2줄 (테스트 파일 추가 9줄, 삭제 2줄)"
+  },
+  {
+    "name": "단언이 줄어듦",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n-assert a\n-assert b\n+assert a\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      1,
+      2
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-2",
+    "size": [
+      1,
+      1,
+      2,
+      1,
+      2
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 2줄 (테스트 파일 추가 1줄, 삭제 2줄)"
+  },
+  {
+    "name": "빌드 제약",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+//go:build ignore\n+ // +build ignore\n+//\tgo:builder\n+x //go:build y\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 2,
+    "skipped": [
+      "a_test.go"
+    ],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트에 건너뛰기 표시를 2줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 2줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      4,
+      0,
+      4,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 4줄, 삭제 0줄 (테스트 파일 추가 4줄, 삭제 0줄)"
+  },
+  {
+    "name": "TestMain",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+func TestMain(m *testing.M) {\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [
+      "a_test.go"
+    ],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0, 테스트 실행 설정 파일 1개 변경 (a_test.go)",
+    "size": [
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
+  },
+  {
+    "name": "코드의 TestMain",
+    "diff": "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+func TestMain(m *testing.M) {\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "실행 설정 파일",
+    "diff": "diff --git a/conftest.py b/conftest.py\n--- a/conftest.py\n+++ b/conftest.py\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/x/pytest.ini b/x/pytest.ini\n--- a/x/pytest.ini\n+++ b/x/pytest.ini\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/tox.ini b/tox.ini\n--- a/tox.ini\n+++ b/tox.ini\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/setup.cfg b/setup.cfg\n--- a/setup.cfg\n+++ b/setup.cfg\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/noxfile.py b/noxfile.py\n--- a/noxfile.py\n+++ b/noxfile.py\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/Makefile b/Makefile\n--- a/Makefile\n+++ b/Makefile\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/justfile b/justfile\n--- a/justfile\n+++ b/justfile\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/Taskfile.yml b/Taskfile.yml\n--- a/Taskfile.yml\n+++ b/Taskfile.yml\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/.golangci.yml b/.golangci.yml\n--- a/.golangci.yml\n+++ b/.golangci.yml\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/.golangci.yaml b/.golangci.yaml\n--- a/.golangci.yaml\n+++ b/.golangci.yaml\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/makefile b/makefile\n--- a/makefile\n+++ b/makefile\n@@ -1,2 +1,2 @@\n+a\n+b\ndiff --git a/Makefile.am b/Makefile.am\n--- a/Makefile.am\n+++ b/Makefile.am\n@@ -1,2 +1,2 @@\n+a\n+b\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [
+      "conftest.py",
+      "x/pytest.ini",
+      "tox.ini",
+      "setup.cfg",
+      "noxfile.py",
+      "Makefile",
+      "justfile",
+      "Taskfile.yml",
+      ".golangci.yml",
+      ".golangci.yaml"
+    ],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 10개 변경 (conftest.py, x/pytest.ini, tox.ini, setup.cfg, noxfile.py, Makefile, justfile, Taskfile.yml, .golangci.yml, .golangci.yaml)",
+    "size": [
+      12,
+      24,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 12개, 추가 24줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트 폴더의 conftest.py",
+    "diff": "diff --git a/tests/conftest.py b/tests/conftest.py\n--- a/tests/conftest.py\n+++ b/tests/conftest.py\n@@ -1,2 +1,2 @@\n+assert x\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      1,
+      0
+    ],
+    "harness": [
+      "tests/conftest.py"
+    ],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-0, 테스트 실행 설정 파일 1개 변경 (tests/conftest.py)",
+    "size": [
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
+  },
+  {
+    "name": "pyproject의 pytest 설정",
+    "diff": "diff --git a/pyproject.toml b/pyproject.toml\n--- a/pyproject.toml\n+++ b/pyproject.toml\n@@ -1,2 +1,2 @@\n+addopts = \"-k x\"\n-testpaths = [\"a\"]\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [
+      "pyproject.toml"
+    ],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (pyproject.toml)",
+    "size": [
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "pyproject의 버전",
+    "diff": "diff --git a/py/pyproject.toml b/py/pyproject.toml\n--- a/py/pyproject.toml\n+++ b/py/pyproject.toml\n@@ -1,2 +1,2 @@\n-version = \"1\"\n+version = \"2\"\n [tool.pytest.ini_options]\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "내용이 +와 -로 시작",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n---i; assert(x)\n+++y; assert(y)\n 문맥\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      1,
+      1
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-1",
+    "size": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 1줄, 삭제 1줄)"
+  },
+  {
+    "name": "hunk 앞의 추가 줄",
+    "diff": "diff --git a/a_test.go b/a_test.go\n+assert x\n-assert y\n--- a/a_test.go\n+++ b/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      1,
+      1
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-1",
+    "size": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 1줄, 삭제 1줄)"
+  },
+  {
+    "name": "이름 바꾸기",
+    "diff": "diff --git a/a_test.go b/b/a.go\nsimilarity index 100%\nrename from a_test.go\nrename to b/a.go\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "따옴표로 감싼 이름",
+    "diff": "diff --git \"a/\\355_test.go\" \"b/\\355_test.go\"\n--- \"a/x\"\n+++ \"b/x\"\n@@ -1 +1 @@\n+assert x\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "빈칸이 든 이름",
+    "diff": "diff --git a/a b/c_test.go b/a b/c_test.go\n--- a/a b/c_test.go\n+++ b/a b/c_test.go\n@@ -1,2 +1,2 @@\n+x\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
+  },
+  {
+    "name": "CRLF 줄",
+    "diff": "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n+assert x\r\n+//go:build x\r\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 1,
+    "skipped": [
+      "a_test.go"
+    ],
+    "asserts": [
+      1,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트에 건너뛰기 표시를 1줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 1줄, 단언 줄 +1/-0",
+    "size": [
+      1,
+      2,
+      0,
+      2,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 2줄, 삭제 0줄 (테스트 파일 추가 2줄, 삭제 0줄)"
+  },
+  {
+    "name": "지움과 건너뛰기",
+    "diff": "diff --git a/a_test.go b/a_test.go\ndeleted file mode 100644\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1,2 +1,2 @@\n-x\ndiff --git a/b_test.go b/b_test.go\ndeleted file mode 100644\n--- a/b_test.go\n+++ b/b_test.go\n@@ -1,2 +1,2 @@\n-y\ndiff --git a/c_test.go b/c_test.go\n--- a/c_test.go\n+++ b/c_test.go\n@@ -1,2 +1,2 @@\n+t.Skip()\n",
+    "leaked": [],
+    "test_files": 3,
+    "deleted": [
+      "a_test.go",
+      "b_test.go"
+    ],
+    "skips": 1,
+    "skipped": [
+      "c_test.go"
+    ],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: a_test.go, b_test.go\n테스트에 건너뛰기 표시를 1줄 더했습니다: c_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go, b_test.go\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: c_test.go"
+    },
+    "test_summary": "테스트 파일 3개 변경(삭제 2개), 건너뛰기 표시 추가 1줄, 단언 줄 +0/-0",
+    "size": [
+      3,
+      1,
+      2,
+      1,
+      2
+    ],
+    "size_summary": "변경 크기: 파일 3개, 추가 1줄, 삭제 2줄 (테스트 파일 추가 1줄, 삭제 2줄)"
+  },
+  {
+    "name": ".factory.yaml",
+    "diff": "diff --git a/.factory.yaml b/.factory.yaml\n--- a/.factory.yaml\n+++ b/.factory.yaml\n@@ -1,2 +1,2 @@\n-verify: [\"x\"]\n+verify: [\"true\"]\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      1,
+      1,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  }
+]

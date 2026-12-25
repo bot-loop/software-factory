@@ -1,0 +1,42 @@
+[
+  {
+    "in_review": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "unfinished": [
+      "T-2"
+    ],
+    "candidates": [
+      "T-1",
+      "T-3"
+    ]
+  },
+  {
+    "in_review": [
+      "T-1"
+    ],
+    "unfinished": [],
+    "candidates": [
+      "T-1"
+    ]
+  },
+  {
+    "in_review": [
+      "T-1"
+    ],
+    "unfinished": [
+      "T-1",
+      "T-9"
+    ],
+    "candidates": []
+  },
+  {
+    "in_review": [],
+    "unfinished": [
+      "T-1"
+    ],
+    "candidates": []
+  }
+]

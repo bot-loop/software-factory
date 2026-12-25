@@ -1,6 +1,7 @@
 //! 글에서 비밀값을 `***`로 바꾸는 판정. 파일, 환경변수, 소켓을 모른다.
 //!
 //! 두 층이다. 아는 값은 값으로 찾고(Go `pipeline.Redact`와 같다), 모르는 값은 모양으로 찾는다(`shapes`).
+//! `Redactor::values_only`는 앞 층만 쓴다. `factory`가 Go와 같은 글을 남겨야 하는 동안 쓴다.
 
 mod shapes;
 
@@ -21,6 +22,8 @@ const MIN_BYTES: usize = 8;
 pub struct Redactor {
     /// 값의 변형들. 한 값이 다른 값을 품을 수 있어 긴 것부터 둔다.
     forms: Vec<String>,
+    /// 모르는 값을 모양으로도 찾는지
+    shapes: bool,
 }
 
 impl Redactor {
@@ -33,9 +36,22 @@ impl Redactor {
                 add_forms(value, &mut forms);
             }
         }
+        Redactor::with_forms(forms, true)
+    }
+
+    /// Go `pipeline.Redact`와 글자까지 같게 가린다. 찾는 꼴은 Go `secretForms`뿐이고 모양 규칙과 줄 단위 찾기는 없다.
+    /// Go처럼 짧은 값도 넣는다. 8바이트보다 짧은 값을 거르는 것은 비밀값을 모으는 쪽의 일이다(SPEC §4).
+    pub fn values_only<S: AsRef<str>>(values: impl IntoIterator<Item = S>) -> Redactor {
+        let forms = values.into_iter().flat_map(|v| go_forms(v.as_ref()));
+        Redactor::with_forms(forms.collect(), false)
+    }
+
+    fn with_forms(mut forms: BTreeSet<String>, shapes: bool) -> Redactor {
+        // 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다
+        forms.remove("");
         let mut forms: Vec<String> = forms.into_iter().collect();
         forms.sort_by_key(|f| Reverse(f.len()));
-        Redactor { forms }
+        Redactor { forms, shapes }
     }
 
     /// 아는 값을 먼저 바꾸고 모양을 찾는다. 모양을 먼저 바꾸면 값의 일부만 가려져 나머지를 찾지 못한다.
@@ -44,7 +60,11 @@ impl Redactor {
         for form in &self.forms {
             out = out.replace(form.as_str(), REDACTED);
         }
-        shapes::mask(&out)
+        if self.shapes {
+            shapes::mask(&out)
+        } else {
+            out
+        }
     }
 }
 
@@ -70,8 +90,6 @@ fn add_forms(value: &str, out: &mut BTreeSet<String>) {
     let escaped: Vec<String> = forms.iter().map(|f| json_escape(f)).collect();
     out.extend(forms);
     out.extend(escaped);
-    // 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다
-    out.remove("");
 }
 
 /// Go `secretForms`와 같은 꼴: 원래 값과 숨은 글을 지운 값, 그 둘의 줄바꿈을 LF나 CRLF로 통일한 값,

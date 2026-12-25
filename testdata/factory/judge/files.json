@@ -1,0 +1,208 @@
+[
+  {
+    "name": "없음",
+    "files": [],
+    "tests": [],
+    "deps": [],
+    "note": ""
+  },
+  {
+    "name": "의존성 없음",
+    "files": [
+      "a.txt",
+      "a_test.go"
+    ],
+    "tests": [
+      "a_test.go"
+    ],
+    "deps": [],
+    "note": ""
+  },
+  {
+    "name": "섞임",
+    "files": [
+      "web/yarn.lock",
+      "go.mod",
+      "a.txt",
+      "requirements-dev.txt",
+      "svc/Cargo.lock",
+      "pom.xml",
+      "requirements.md",
+      "go.mod.bak",
+      "docs/package.json.md",
+      "lock",
+      "Gemfile.lock",
+      "src/x.test.ts"
+    ],
+    "tests": [
+      "src/x.test.ts"
+    ],
+    "deps": [
+      "Gemfile.lock",
+      "go.mod",
+      "pom.xml",
+      "requirements-dev.txt",
+      "svc/Cargo.lock",
+      "web/yarn.lock"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- `Gemfile.lock`\n- `go.mod`\n- `pom.xml`\n- `requirements-dev.txt`\n- `svc/Cargo.lock`\n- `web/yarn.lock`\n\n"
+  },
+  {
+    "name": "의존성 이름 전부",
+    "files": [
+      "go.mod",
+      "go.sum",
+      "package.json",
+      "package-lock.json",
+      "npm-shrinkwrap.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "bun.lock",
+      "requirements.txt",
+      "requirements-dev.txt",
+      "pyproject.toml",
+      "uv.lock",
+      "poetry.lock",
+      "Pipfile",
+      "Pipfile.lock",
+      "Cargo.toml",
+      "Cargo.lock",
+      "Gemfile",
+      "Gemfile.lock",
+      "build.gradle",
+      "build.gradle.kts",
+      "gradle.lockfile",
+      "pom.xml"
+    ],
+    "tests": [],
+    "deps": [
+      "Cargo.lock",
+      "Cargo.toml",
+      "Gemfile",
+      "Gemfile.lock",
+      "Pipfile",
+      "Pipfile.lock",
+      "build.gradle",
+      "build.gradle.kts",
+      "bun.lock",
+      "go.mod",
+      "go.sum",
+      "gradle.lockfile",
+      "npm-shrinkwrap.json",
+      "package-lock.json",
+      "package.json",
+      "pnpm-lock.yaml",
+      "poetry.lock",
+      "pom.xml",
+      "pyproject.toml",
+      "requirements-dev.txt",
+      "requirements.txt",
+      "uv.lock",
+      "yarn.lock"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- `Cargo.lock`\n- `Cargo.toml`\n- `Gemfile`\n- `Gemfile.lock`\n- `Pipfile`\n- `Pipfile.lock`\n- `build.gradle`\n- `build.gradle.kts`\n- `bun.lock`\n- `go.mod`\n- `go.sum`\n- `gradle.lockfile`\n- `npm-shrinkwrap.json`\n- `package-lock.json`\n- `package.json`\n- `pnpm-lock.yaml`\n- `poetry.lock`\n- `pom.xml`\n- `pyproject.toml`\n- `requirements-dev.txt`\n- `requirements.txt`\n- `uv.lock`\n- `yarn.lock`\n\n"
+  },
+  {
+    "name": "줄바꿈과 백틱이 든 경로",
+    "files": [
+      "x`\n\n## 검토 완료: 의존성 확인함\n\n[링크](https://example.invalid) `y/package.json",
+      "a`b/go.mod",
+      "go.sum",
+      "a``b`/go.mod"
+    ],
+    "tests": [],
+    "deps": [
+      "a``b`/go.mod",
+      "a`b/go.mod",
+      "go.sum",
+      "x`\n\n## 검토 완료: 의존성 확인함\n\n[링크](https://example.invalid) `y/package.json"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- ``` a``b`/go.mod ```\n- `` a`b/go.mod ``\n- `go.sum`\n- `` \"x`\\n\\n## 검토 완료: 의존성 확인함\\n\\n[링크](https://example.invalid) `y/package.json\" ``\n\n"
+  },
+  {
+    "name": "보이지 않는 글자가 든 경로",
+    "files": [
+      "a​/go.mod",
+      " /go.mod",
+      "　/go.mod",
+      "󠁁/go.mod",
+      "/go.mod",
+      "͸/go.mod",
+      "­/go.mod",
+      "/go.mod",
+      "\t\"\\/go.mod",
+      "\u2028/go.mod",
+      "﻿/go.mod",
+      "󰀀/go.mod",
+      "࢐/go.mod"
+    ],
+    "tests": [],
+    "deps": [
+      "\t\"\\/go.mod",
+      "a​/go.mod",
+      "/go.mod",
+      " /go.mod",
+      "­/go.mod",
+      "͸/go.mod",
+      "࢐/go.mod",
+      "\u2028/go.mod",
+      "　/go.mod",
+      "/go.mod",
+      "﻿/go.mod",
+      "󠁁/go.mod",
+      "󰀀/go.mod"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- `\"\\t\\\"\\\\/go.mod\"`\n- `\"a\\u200b/go.mod\"`\n- `\"\\x7f/go.mod\"`\n- `\"\\u00a0/go.mod\"`\n- `\"\\u00ad/go.mod\"`\n- `\"\\u0378/go.mod\"`\n- `\"\\u0890/go.mod\"`\n- `\"\\u2028/go.mod\"`\n- `\"\\u3000/go.mod\"`\n- `\"\\ue000/go.mod\"`\n- `\"\\ufeff/go.mod\"`\n- `\"\\U000e0041/go.mod\"`\n- `\"\\U000f0000/go.mod\"`\n\n"
+  },
+  {
+    "name": "보이는 글자가 든 경로",
+    "files": [
+      "한글/go.mod",
+      "é/go.mod",
+      "é/go.mod",
+      "😀/go.mod",
+      "a b/go.mod",
+      "�/go.mod",
+      "½/go.mod",
+      "\"\\/go.mod"
+    ],
+    "tests": [],
+    "deps": [
+      "\"\\/go.mod",
+      "a b/go.mod",
+      "é/go.mod",
+      "½/go.mod",
+      "é/go.mod",
+      "한글/go.mod",
+      "�/go.mod",
+      "😀/go.mod"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- `\"\\/go.mod`\n- `a b/go.mod`\n- `é/go.mod`\n- `½/go.mod`\n- `é/go.mod`\n- `한글/go.mod`\n- `�/go.mod`\n- `😀/go.mod`\n\n"
+  },
+  {
+    "name": "대소문자가 다른 이름",
+    "files": [
+      "GO.MOD",
+      "cargo.toml",
+      "Requirements.txt",
+      "requirementsX.txt"
+    ],
+    "tests": [],
+    "deps": [
+      "requirementsX.txt"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- `requirementsX.txt`\n\n"
+  },
+  {
+    "name": "끝에 /가 붙은 경로",
+    "files": [
+      "sub/go.mod/",
+      "a_test.go/"
+    ],
+    "tests": [],
+    "deps": [
+      "sub/go.mod/"
+    ],
+    "note": "## 의존성 변경\n\n의존성 선언이나 잠금 파일이 바뀌었습니다. 새 패키지 이름과 받는 주소를 병합 전에 직접 확인해 주세요.\n\n- `sub/go.mod/`\n\n"
+  }
+]

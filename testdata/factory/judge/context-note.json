@@ -1,0 +1,28 @@
+[
+  {
+    "note": ""
+  },
+  {
+    "used": [
+      "a.md"
+    ],
+    "note": "\n\n지시에 넣은 문맥 페이지: `a.md`"
+  },
+  {
+    "dropped": [
+      "b.md",
+      "c/d.md"
+    ],
+    "note": "\n\n문맥 상한(memory.max_bytes) 때문에 넣지 못한 페이지: `b.md`, `c/d.md`"
+  },
+  {
+    "used": [
+      "a.md",
+      "규칙/b.md"
+    ],
+    "dropped": [
+      "c.md"
+    ],
+    "note": "\n\n지시에 넣은 문맥 페이지: `a.md`, `규칙/b.md`\n문맥 상한(memory.max_bytes) 때문에 넣지 못한 페이지: `c.md`"
+  }
+]

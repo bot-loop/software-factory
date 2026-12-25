@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -9,10 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"software-factory/internal/core"
@@ -367,4 +370,394 @@ func TestJudge_SharedCasesCoverEveryInstruction(t *testing.T) {
 			t.Errorf("지시 %s의 사례가 없음", i.Name)
 		}
 	}
+}
+
+// maskCase는 비밀값과 글이다. 뒤의 칸이 Go의 결과다.
+type maskCase struct {
+	Name    string   `json:"name"`
+	Secrets []string `json:"secrets,omitempty"`
+	Text    string   `json:"text"`
+	Masked  string   `json:"masked"`
+	Line    string   `json:"line"` // bodyLine
+	Cut     string   `json:"cut"`  // 가린 글을 cutRefs로 끊은 것
+}
+
+func secretsOf(values []string) map[string]string {
+	secrets := map[string]string{}
+	for i, v := range values {
+		secrets["S"+strconv.Itoa(i)] = v
+	}
+	return secrets
+}
+
+func (c maskCase) fill() maskCase {
+	d := Deps{Secrets: secretsOf(c.Secrets)}
+	c.Masked, c.Line, c.Cut = d.redact(c.Text), d.bodyLine(c.Text), cutRefs(d.redact(c.Text))
+	return c
+}
+
+// crates/redact의 values_only도 이 사례를 읽는다. testdata/redact/cases.json과 달리 Rust의 모양 규칙이라면 가릴 글도 넣는다.
+func TestRedactValuesOnly_SharedCases(t *testing.T) {
+	sharedCases(t, "mask.json", 10, func(_ *testing.T, c maskCase) maskCase { return c.fill() })
+}
+
+func TestBodyLine_SharedCases(t *testing.T) {
+	sharedCases(t, "body-line.json", 20, func(_ *testing.T, c maskCase) maskCase { return c.fill() })
+}
+
+func TestCutRefs_SharedCases(t *testing.T) {
+	sharedCases(t, "cut-refs.json", 15, func(_ *testing.T, c maskCase) maskCase { return c.fill() })
+}
+
+func TestClip_SharedCases(t *testing.T) {
+	type clipCase struct {
+		Name    string   `json:"name"`
+		Secrets []string `json:"secrets,omitempty"`
+		Pad     int      `json:"pad"` // 글 앞에 붙이는 「가」의 수
+		Text    string   `json:"text"`
+		Bytes   int      `json:"bytes"`   // 끝에서 남길 바이트
+		Clipped string   `json:"clipped"` // clipNote의 결과에서 앞에 붙인 글을 뺀 것
+		Tail    string   `json:"tail"`
+	}
+	sharedCases(t, "clip.json", 8, func(t *testing.T, c clipCase) clipCase {
+		d := Deps{Secrets: secretsOf(c.Secrets)}
+		pad := strings.Repeat("가", c.Pad)
+		clipped, ok := strings.CutPrefix(clipNote(d.redact(pad+c.Text)), pad)
+		if !ok {
+			t.Fatalf("%s: 앞에 붙인 글이 잘림. pad를 %d까지로 줄임", c.Name, noteMaxRunes)
+		}
+		c.Clipped, c.Tail = clipped, d.tail(pad+c.Text, c.Bytes)
+		return c
+	})
+}
+
+func TestContextNote_SharedCases(t *testing.T) {
+	type noteCase struct {
+		Used    []string `json:"used,omitempty"`
+		Dropped []string `json:"dropped,omitempty"`
+		Note    string   `json:"note"`
+	}
+	sharedCases(t, "context-note.json", 4, func(_ *testing.T, c noteCase) noteCase {
+		c.Note = contextNote(c.Used, c.Dropped)
+		return c
+	})
+}
+
+type removal struct {
+	Reason   string `json:"reason"`
+	Feedback string `json:"feedback"`
+}
+
+type diffCase struct {
+	Name        string            `json:"name"`
+	Secrets     map[string]string `json:"secrets,omitempty"`
+	Diff        string            `json:"diff"`
+	Leaked      []string          `json:"leaked"`
+	TestFiles   int               `json:"test_files"`
+	Deleted     []string          `json:"deleted"`
+	Skips       int               `json:"skips"`
+	Skipped     []string          `json:"skipped"`
+	Asserts     [2]int            `json:"asserts"` // 추가, 삭제
+	Harness     []string          `json:"harness"`
+	Weakened    bool              `json:"weakened"`
+	Removed     *removal          `json:"removed"`
+	TestSummary string            `json:"test_summary"`
+	Size        [5]int            `json:"size"` // 파일, 추가, 삭제, 테스트 추가, 테스트 삭제
+	SizeSummary string            `json:"size_summary"`
+}
+
+func (c diffCase) read(t *testing.T) diffCase {
+	c.Leaked = list(leakedSecrets(c.Diff, c.Secrets))
+	tests := CountTestChanges(c.Diff)
+	if tests.Deleted != len(tests.DeletedPaths) || tests.HarnessFiles != len(tests.HarnessPaths) {
+		t.Fatalf("%s: 센 수와 경로 수가 다름: %+v", c.Name, tests)
+	}
+	c.TestFiles, c.Deleted, c.Skips, c.Skipped = tests.Files, list(tests.DeletedPaths), tests.SkipsAdded, list(tests.SkipPaths)
+	c.Asserts, c.Harness = [2]int{tests.AssertsAdded, tests.AssertsRemoved}, list(tests.HarnessPaths)
+	c.Weakened, c.TestSummary, c.Removed = tests.Weakened(), tests.Summary(), nil
+	if reason, feedback, ok := tests.Removed(); ok {
+		c.Removed = &removal{reason, feedback}
+	}
+	size := DiffSize(c.Diff)
+	c.Size = [5]int{size.Files, size.Added, size.Removed, size.TestAdded, size.TestRemoved}
+	c.SizeSummary = size.Summary()
+	return c
+}
+
+func TestSecretScan_SharedCases(t *testing.T) {
+	sharedCases(t, "secret-diff.json", 35, func(t *testing.T, c diffCase) diffCase { return c.read(t) })
+}
+
+func TestDiff_SharedCases(t *testing.T) {
+	sharedCases(t, "diff.json", 20, func(t *testing.T, c diffCase) diffCase { return c.read(t) })
+}
+
+func TestChangedFiles_SharedCases(t *testing.T) {
+	type filesCase struct {
+		Name  string   `json:"name"`
+		Files []string `json:"files"`
+		Tests []string `json:"tests"`
+		Deps  []string `json:"deps"`
+		Note  string   `json:"note"`
+	}
+	sharedCases(t, "files.json", 8, func(_ *testing.T, c filesCase) filesCase {
+		c.Tests, c.Deps, c.Note = list(TestFiles(c.Files)), list(dependencyFiles(c.Files)), dependencyNote(c.Files)
+		return c
+	})
+}
+
+func TestShadow_SharedCases(t *testing.T) {
+	type shadowCase struct {
+		Name     string   `json:"name"`
+		Files    []string `json:"files"`
+		More     int      `json:"more,omitempty"` // files 뒤에 더할 a0.go, a1.go, … 의 수
+		Added    int      `json:"added"`
+		Removed  int      `json:"removed"`
+		Skips    int      `json:"skips,omitempty"`
+		Attempt  int      `json:"attempt"`
+		Flaky    bool     `json:"flaky"`
+		Reviewed bool     `json:"reviewed"`
+		Second   bool     `json:"second"`
+		Risk     string   `json:"risk"`
+		Merge    bool     `json:"merge"`
+		Reason   string   `json:"reason"`
+	}
+	sharedCases(t, "shadow.json", 20, func(_ *testing.T, c shadowCase) shadowCase {
+		v := JudgeShadow(ShadowInput{
+			Files: append(list(c.Files), many(c.More)...), Size: Size{Added: c.Added, Removed: c.Removed},
+			Tests: TestChange{SkipsAdded: c.Skips}, Attempt: c.Attempt, Flaky: c.Flaky, Reviewed: c.Reviewed, SecondReviewed: c.Second,
+		})
+		c.Risk, c.Merge, c.Reason = v.Risk, v.Merge, v.Reason
+		return c
+	})
+}
+
+func TestCheckPlan_SharedCases(t *testing.T) {
+	type last struct {
+		Changed bool      `json:"command_changed"` // 기록의 명령 해시가 지금과 다름
+		RanAt   time.Time `json:"ran_at"`
+		FullAt  time.Time `json:"full_at"`
+	}
+	type planCase struct {
+		Name      string    `json:"name"`
+		Run       string    `json:"run"`
+		Network   bool      `json:"network"`
+		Paths     []string  `json:"paths"` // null과 빈 목록의 해시가 다름
+		Every     int       `json:"every"`
+		FullEvery int       `json:"full_every"`
+		Last      *last     `json:"last"`
+		Now       time.Time `json:"now"`
+		Files     []string  `json:"changed"` // null이면 지난 커밋을 모름
+		SHA       string    `json:"sha"`
+		Asked     bool      `json:"asked"` // 바뀐 파일을 물었는지
+		Plan      string    `json:"plan"`
+	}
+	sharedCases(t, "check-plan.json", 15, func(t *testing.T, c planCase) planCase {
+		check := workspace.Check{Run: c.Run, Network: c.Network, Paths: c.Paths, Every: c.Every}
+		sha, err := commandSHA(check)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var prev checkRecord
+		if c.Last != nil {
+			prev = checkRecord{CommandSHA: sha, BaseSHA: "base-1", RanAt: c.Last.RanAt, FullAt: c.Last.FullAt}
+			if c.Last.Changed {
+				prev.CommandSHA = "다른 명령"
+			}
+		}
+		c.SHA, c.Asked = sha, false
+		plan, err := planCheck(check, sha, c.FullEvery, prev, c.Last != nil, c.Now, func(sha string) ([]string, bool, error) {
+			c.Asked = true
+			if sha != "base-1" {
+				t.Errorf("%s: 물은 커밋 = %q", c.Name, sha)
+			}
+			return c.Files, c.Files != nil, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Plan = plan.skip
+		switch {
+		case plan.full:
+			c.Plan = "full"
+		case plan.skip == "":
+			c.Plan = "run"
+		}
+		return c
+	})
+}
+
+// output의 {work}는 작업 폴더, {real}은 그 폴더의 링크를 따라간 경로다.
+func TestCheckFingerprint_SharedCases(t *testing.T) {
+	type printCase struct {
+		Name   string `json:"name"`
+		Output string `json:"output"`
+		SHA    string `json:"sha"`
+	}
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, work); err != nil {
+		t.Fatal(err)
+	}
+	sharedCases(t, "fingerprint.json", 20, func(_ *testing.T, c printCase) printCase {
+		c.SHA = checkFingerprint(strings.NewReplacer("{work}", work, "{real}", real).Replace(c.Output), work)
+		return c
+	})
+}
+
+// poll이 준비된 일감을 보는 차례다. 완료 조건이 없는 일감이라 접수하지 않고 알림만 남는다.
+func TestReadyOrder_SharedCases(t *testing.T) {
+	type orderCase struct {
+		Tasks []struct {
+			ID       string `json:"id"`
+			Priority int    `json:"priority"`
+		} `json:"tasks"`
+		Order []string `json:"order"`
+	}
+	sharedCases(t, "order.json", 2, func(t *testing.T, c orderCase) orderCase {
+		var tasks []core.Task
+		for _, i := range c.Tasks {
+			tasks = append(tasks, core.Task{ID: i.ID, Title: "제목", Status: core.StatusReady, Priority: i.Priority})
+		}
+		d, f := setup(t, tasks...)
+		if _, err := Poll(context.Background(), d, 0); err != nil {
+			t.Fatal(err)
+		}
+		c.Order = nil
+		for _, msg := range f.notified {
+			id, ok := strings.CutPrefix(msg, "["+headSkipped+"] ")
+			if id, _, _ = strings.Cut(id, " "); !ok {
+				t.Fatalf("알림 = %q", msg)
+			}
+			c.Order = append(c.Order, id)
+		}
+		return c
+	})
+}
+
+// askedPublisher는 수정 요청을 물어본 일감을 적는다.
+type askedPublisher struct {
+	*fakes
+	tasks []string
+}
+
+func (p *askedPublisher) ChangesRequested(_ context.Context, task, _ string, _ time.Time) ([]core.Feedback, error) {
+	p.tasks = append(p.tasks, task)
+	return nil, nil
+}
+
+func TestReworkCandidates_SharedCases(t *testing.T) {
+	type candidateCase struct {
+		Review     []string `json:"in_review"`
+		Unfinished []string `json:"unfinished"`
+		Candidates []string `json:"candidates"`
+	}
+	sharedCases(t, "rework.json", 3, func(t *testing.T, c candidateCase) candidateCase {
+		var tasks []core.Task
+		for _, id := range c.Review {
+			tasks = append(tasks, core.Task{ID: id, Status: core.StatusReview})
+		}
+		d, f := setup(t, tasks...)
+		p := &askedPublisher{fakes: f}
+		d.Publisher = p
+		for _, id := range c.Unfinished {
+			if _, err := d.Journal.Start(id, "제목", false, d.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Rework(context.Background(), d); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(p.tasks) // 가짜 창구가 맵을 돌아 순서가 없음
+		c.Candidates = list(p.tasks)
+		return c
+	})
+}
+
+func TestCIRework_SharedCases(t *testing.T) {
+	type ciCase struct {
+		Name    string   `json:"name"`
+		Max     int      `json:"max"`
+		Failed  int      `json:"failed"`
+		Heads   []string `json:"heads"` // 이미 연 CI 재작업의 head 커밋. 지금 head는 now
+		Verdict string   `json:"verdict"`
+	}
+	sharedCases(t, "ci-rework.json", 8, func(t *testing.T, c ciCase) ciCase {
+		task := core.Task{ID: "T-1", Title: "제목", Status: core.StatusReview}
+		d, f := setup(t, task)
+		d.MaxCIReworks = c.Max
+		d.Publisher = &ciFakes{fakes: f, head: "now", failed: make([]core.Feedback, c.Failed)}
+		for _, head := range c.Heads {
+			run, err := d.Journal.Start(task.ID, task.Title, false, d.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Journal.CIRework(run, head); err != nil {
+				t.Fatal(err)
+			}
+		}
+		failed, _, err := d.failedChecks(context.Background(), task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case len(failed) > 0:
+			c.Verdict = "start"
+		case len(f.notified) > 0:
+			c.Verdict = "limit"
+		default:
+			c.Verdict = "nothing"
+		}
+		return c
+	})
+}
+
+var waitedDays = regexp.MustCompile(`검토 요청이 (-?\d+)일째`)
+
+func TestReminder_SharedCases(t *testing.T) {
+	type reminderCase struct {
+		Name      string     `json:"name"`
+		Published time.Time  `json:"published"`
+		Reminded  *time.Time `json:"reminded"`
+		Hours     int        `json:"every_hours"`
+		Now       time.Time  `json:"now"`
+		Days      *int       `json:"days"` // 알리지 않으면 null
+	}
+	sharedCases(t, "reminder.json", 8, func(t *testing.T, c reminderCase) reminderCase {
+		task := core.Task{ID: "T-1", Title: "제목", Status: core.StatusReview}
+		d, f := setup(t, task)
+		d.ReviewReminder = time.Duration(c.Hours) * time.Hour
+		d.Now = func() time.Time { return c.Now }
+		run, err := d.Journal.Start(task.ID, task.Title, false, c.Published)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Journal.Finish(run, core.OutcomePublished, 1, "cr://1", "", c.Published); err != nil {
+			t.Fatal(err)
+		}
+		if c.Reminded != nil {
+			if err := d.Journal.Remind(run, *c.Reminded); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := Remind(context.Background(), d); err != nil {
+			t.Fatal(err)
+		}
+		c.Days = nil
+		if len(f.notified) > 0 {
+			m := waitedDays.FindStringSubmatch(f.notified[0])
+			if m == nil {
+				t.Fatalf("알림 = %q", f.notified[0])
+			}
+			days, err := strconv.Atoi(m[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Days = &days
+		}
+		return c
+	})
 }

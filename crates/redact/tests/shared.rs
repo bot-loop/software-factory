@@ -40,6 +40,25 @@ fn matches_go_on_shared_cases() {
     assert!(bad.is_empty(), "{}개 다름:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// `values_only`는 Go `Redact`와 글자까지 같다. 뒤의 사례에는 `new`라면 모양이나 줄 단위로 더 가릴 글과 짧은 값이 있다.
+#[test]
+fn values_only_matches_go() {
+    for (file, want) in [
+        ("redact/cases.json", "want"),
+        ("factory/judge/mask.json", "masked"),
+    ] {
+        let cases = load(file);
+        let cases = cases.as_array().expect("배열이 아님");
+        assert!(cases.len() >= 10, "{file}: 사례가 {}개뿐임", cases.len());
+        for row in cases {
+            let secrets = row["secrets"].as_array().into_iter().flatten();
+            let secrets = secrets.map(|s| s.as_str().expect("글이 아님"));
+            let got = Redactor::values_only(secrets).text(text(row, "text"));
+            assert_eq!(got, text(row, want), "{file}: {}", text(row, "name"));
+        }
+    }
+}
+
 /// (`secret_hits`의 종류, 찾아야 할 글, 가린 글).
 fn shapes() -> Vec<(&'static str, String, &'static str)> {
     let a = |n: usize| "a1".repeat(n / 2);
