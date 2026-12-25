@@ -266,12 +266,12 @@ pub fn docker_args(d: &Docker, name: &str, dir: &Path, phase: Phase, argv: &[Str
 ### `io::workspace`
 
 ```rust
-pub struct Workspace { /* Go Workspace와 같은 폴더 셋(clean, tree, setup)과 대상 레포 설정 */ }
-impl Workspace {
-    pub fn prepare(cx: &Cancel, r: &dyn Runner, repo: &RepoRef, root: &Path, task: &str, continued: bool) -> Result<Workspace, WorkspaceError>;
+pub struct Workspace<'a> { /* Go Workspace와 같은 폴더 셋(clean, tree, setup)과 대상 레포 설정 */ }
+impl<'a> Workspace<'a> {
+    pub fn prepare(cx: &Cancel, r: &'a dyn Runner, repo: &RepoRef, root: &Path, task: &str, continued: bool) -> Result<Workspace<'a>, WorkspaceError>;
     pub fn collect(&self, cx: &Cancel) -> Result<Collected, WorkspaceError>;          // diff, 파일 목록, 바뀌었는지
     pub fn delete(&self, path: &str) -> Result<(), WorkspaceError>;
-    pub fn run_setup(&self, cx: &Cancel) -> Result<Ran3, WorkspaceError>;              // 됐는지, 실패한 명령, 출력
+    pub fn run_setup(&mut self, cx: &Cancel) -> Result<Ran3, WorkspaceError>;          // 됐는지, 실패한 명령, 출력
     pub fn refresh_setup(&mut self, cx: &Cancel, files: &[String]) -> Result<Refreshed, WorkspaceError>;
     pub fn run_verify(&self, cx: &Cancel) -> Result<Ran3, WorkspaceError>;
     pub fn run_verify_on_base(&self, cx: &Cancel, overlay: &[String]) -> Result<Ran3, WorkspaceError>;
@@ -282,6 +282,17 @@ pub fn inside<'a>(rules: &Rules, files: &'a [String]) -> Vec<&'a str>;
 /// 일감이 정한 고쳐도 되는 경로 밖
 pub fn outside<'a>(rules: &Rules, files: &'a [String]) -> Vec<&'a str>;
 ```
+
+단위 5를 구현하며 더하거나 바꾼 것은 아래임.
+
+- `Workspace`가 실행기를 빌려 쥠. 뒤의 메서드가 실행기를 다시 받지 않으므로 수명 인자가 붙음
+- `run_setup`이 `&mut self`임. 준비 명령이 만든 파일의 목록을 적어 두고, 다시 준비할 때 에이전트의 폴더에서 그것을 지움
+- `Refreshed`는 `NotNeeded`, `Failed(Ran3)`, `Done(Collected)`임. Go는 돌았는지와 성공했는지를 논리값 둘로 돌려줌
+- 원격 주소 앞에 늘 `--`를 둠. Go `Prepare`의 `git clone`에는 없음
+- 홈 폴더를 옮길 때 받는 쪽에 같은 이름이 있으면 지우고 새로 씀. 에이전트가 자기 홈 폴더에 심은 링크를 따라 폴더 밖에 쓰지 않게 함
+- `clean`, `tree`, 홈 폴더 자리에 링크가 놓였으면 따라가지 않고 `WorkspaceError`로 멈춤
+- `sh -c`를 쓰는 정해진 두 곳 가운데 이 단위에는 `io::workspace` 하나만 있음. `doctor`는 단위 12가 `tests/boundary.rs`의 `SHELL_SITES`에 더함
+- `gocompat::yaml::Decoder`에 `int`와 `boolean`을 더함. 대상 레포 설정에 정수와 논리값 칸이 있음
 
 ### 저널(`journal::core`)
 
@@ -497,12 +508,14 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | 에이전트 출력의 비용이나 턴 수가 64비트를 넘침 | 음수로 돎 | 최댓값에 멈춤 | 비용 상한을 피해 가지 않게 함. 실제로 나올 수 없는 값임 |
 | 에이전트 답의 JSON이 만 겹 넘게 겹침 | 읽지 못함 | 읽음 | `serde_json`이 읽지 않는 값의 깊이를 세지 않음 |
 | 유니코드 17에 새로 든 글자가 의존성 파일의 경로에 있음 | 검토 요청 본문에 그대로 적음 | `\u088f`처럼 이스케이프해 적음 | Go 1.27은 유니코드 17, `regex` 1.13은 16의 표를 씀. 모르는 글자를 보이지 않는 글자로 침 |
+| 다시 준비할 때 에이전트의 홈 폴더에 같은 이름의 링크가 있음 | 링크를 옮기는 중이면 오류로 멈추고, 파일을 옮기는 중이면 링크 너머에 씀 | 링크를 지우고 새로 씀 | 폴더 밖의 파일을 고치지 않게 함. 준비 명령이 홈 폴더에 링크를 만들어도 다시 준비가 됨 |
 | 웹훅이 받은 오류 답에 주소의 조각이 들어 있음 | 그대로 둠 | `***` | 주소가 비밀값임. Rust가 더 가리는 차이임 |
 | HTTP 요청 중 신호 | 바로 끊음 | 그 요청이 끝난 뒤(60초까지) | blocking 클라이언트의 한계 |
 
 - `factory_version`은 `NORMALIZED`에 있어 허용 차이 파일에 적지 않음
+- 홈 폴더의 링크는 컨테이너에서만 나와 재생 사례로 만들지 않고 `the_home_folder_is_copied_without_following_links`로 봄
 - `git`의 손자는 재생 사례로 만들지 않고 `grandchildren_holding_the_output_do_not_hang_the_run`으로 봄
-- 이름이나 값이 UTF-8이 아닌 둘과 HTTP 신호는 재생 사례로 만들지 않고 Rust 테스트로만 봄: `non_utf8_file_name_stops_the_run`, `non_utf8_secret_refuses_to_start`(단위 9), `signal_waits_for_the_running_request`(단위 7)
+- 이름이나 값이 UTF-8이 아닌 둘과 HTTP 신호는 재생 사례로 만들지 않고 Rust 테스트로만 봄: `non_utf8_file_name_stops_the_run`(단위 5), `non_utf8_secret_refuses_to_start`(단위 9), `signal_waits_for_the_running_request`(단위 7)
 
 ## 안전장치와 테스트
 

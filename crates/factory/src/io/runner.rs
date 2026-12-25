@@ -216,7 +216,7 @@ pub fn home_dir(dir: &Path) -> PathBuf {
 }
 
 /// 다른 실행의 것과 겹치지 않을 이름 조각이다. 짐작하기 어려워야 하는 값은 아니다.
-fn unique() -> String {
+pub(super) fn unique() -> String {
     let part = || RandomState::new().build_hasher().finish();
     format!("{:016x}{:016x}", part(), part())
 }

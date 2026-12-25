@@ -1,0 +1,888 @@
+[
+  {
+    "name": "모든 칸",
+    "text": "setup:\n  - go mod download\nverify:\n  - go test ./...\n  - |\n    echo 두 줄\n    echo 명령\nprotected_paths: [norms/, \"*.lock\"]\nrefresh_setup_on: [go.mod, go.sum]\nchecks:\n  - name: 취약점\n    run: govulncheck ./...\n    network: true\n    done: [기준을 낮추지 않는다]\n    scope: [\"internal/**\", \"*_test.go\"]\n    every: 7\n    paths: [go.sum]\n  - {name: 형식, run: gofmt -l .}\nchecks_full_every: 14\nrequired_sections: [범위, 완료 조건]\nverify_baseline: true\nverify_rerun: true\nmax_changed_files: 5\nrequire_tests_for: [\"*.go\"]\nthreat_model: docs/위협.md\n",
+    "error": "",
+    "config": {
+      "setup": [
+        "go mod download"
+      ],
+      "verify": [
+        "go test ./...",
+        "echo 두 줄\necho 명령\n"
+      ],
+      "protected_paths": [
+        "norms/",
+        "*.lock"
+      ],
+      "refresh_setup_on": [
+        "go.mod",
+        "go.sum"
+      ],
+      "checks": [
+        {
+          "name": "취약점",
+          "run": "govulncheck ./...",
+          "network": true,
+          "done": [
+            "기준을 낮추지 않는다"
+          ],
+          "scope": [
+            "internal/**",
+            "*_test.go"
+          ],
+          "every": 7,
+          "paths": [
+            "go.sum"
+          ]
+        },
+        {
+          "name": "형식",
+          "run": "gofmt -l .",
+          "network": false,
+          "done": [],
+          "scope": [],
+          "every": 0,
+          "paths": null
+        }
+      ],
+      "checks_full_every": 14,
+      "required_sections": [
+        "범위",
+        "완료 조건"
+      ],
+      "verify_baseline": true,
+      "verify_rerun": true,
+      "max_changed_files": 5,
+      "require_tests_for": [
+        "*.go"
+      ],
+      "threat_model": "docs/위협.md"
+    }
+  },
+  {
+    "name": "verify만",
+    "text": "verify: [x]\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "빈 파일",
+    "text": "",
+    "error": "대상 레포 설정 오류: .factory.yaml: EOF"
+  },
+  {
+    "name": "주석만",
+    "text": "# 아직 없음\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: EOF"
+  },
+  {
+    "name": "null 문서",
+    "text": "---\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 verify가 비어 있습니다"
+  },
+  {
+    "name": "목록 문서",
+    "text": "- a\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into workspace.repoConfig"
+  },
+  {
+    "name": "글 문서",
+    "text": "verify\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `verify` into workspace.repoConfig"
+  },
+  {
+    "name": "verify 없음",
+    "text": "setup: [x]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 verify가 비어 있습니다"
+  },
+  {
+    "name": "verify가 빈 목록",
+    "text": "verify: []\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 verify가 비어 있습니다"
+  },
+  {
+    "name": "verify가 null",
+    "text": "verify:\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 verify가 비어 있습니다"
+  },
+  {
+    "name": "verify가 글",
+    "text": "verify: go test\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 1: cannot unmarshal !!str `go test` into []string"
+  },
+  {
+    "name": "verify의 원소가 null",
+    "text": "verify: [~, x]\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "verify의 원소가 논리값과 수",
+    "text": "verify: [true, 1, 1.5, 2026-01-02]\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "true",
+        "1",
+        "1.5",
+        "2026-01-02"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "verify의 원소가 사전",
+    "text": "verify:\n  - a: b\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!map into string"
+  },
+  {
+    "name": "모르는 칸",
+    "text": "verify: [x]\nunknown: 1\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: field unknown not found in type workspace.repoConfig"
+  },
+  {
+    "name": "모르는 칸 둘",
+    "text": "verify: [x]\na: 1\nb: 2\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: field a not found in type workspace.repoConfig\n  line 3: field b not found in type workspace.repoConfig"
+  },
+  {
+    "name": "되풀이한 칸",
+    "text": "verify: [x]\nverify: [y]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: mapping key \"verify\" already defined at line 1"
+  },
+  {
+    "name": "점검의 모르는 칸",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    when: always\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 5: field when not found in type workspace.Check"
+  },
+  {
+    "name": "점검이 글",
+    "text": "verify: [x]\nchecks: [lint]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `lint` into workspace.Check"
+  },
+  {
+    "name": "점검이 사전",
+    "text": "verify: [x]\nchecks: {name: a, run: b}\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!map into []workspace.Check"
+  },
+  {
+    "name": "점검이 null",
+    "text": "verify: [x]\nchecks: [~]\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "사전인 글",
+    "text": "verify: [x]\nthreat_model: {a: b}\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!map into string"
+  },
+  {
+    "name": "병합 열쇠",
+    "text": "verify: [x]\nchecks:\n  - &a {name: a, run: r, every: 3}\n  - {<<: *a, name: b}\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [
+        {
+          "name": "a",
+          "run": "r",
+          "network": false,
+          "done": [],
+          "scope": [],
+          "every": 3,
+          "paths": null
+        },
+        {
+          "name": "b",
+          "run": "r",
+          "network": false,
+          "done": [],
+          "scope": [],
+          "every": 3,
+          "paths": null
+        }
+      ],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "별칭",
+    "text": "setup: &s [x]\nverify: *s\n",
+    "error": "",
+    "config": {
+      "setup": [
+        "x"
+      ],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "논리값 yes",
+    "text": "verify: [x]\nverify_baseline: yes\nverify_rerun: \"on\"\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": true,
+      "verify_rerun": true,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "논리값 off",
+    "text": "verify: [x]\nverify_baseline: off\nverify_rerun: No\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "논리값 대문자",
+    "text": "verify: [x]\nverify_baseline: TRUE\nverify_rerun: False\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": true,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "논리값 자리에 수",
+    "text": "verify: [x]\nverify_baseline: 1\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!int `1` into bool"
+  },
+  {
+    "name": "논리값 자리에 다른 글",
+    "text": "verify: [x]\nverify_rerun: 네\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `네` into bool"
+  },
+  {
+    "name": "논리값 자리에 null",
+    "text": "verify: [x]\nverify_rerun: ~\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "논리값 자리에 목록",
+    "text": "verify: [x]\nverify_rerun: [true]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!seq into bool"
+  },
+  {
+    "name": "16진수와 밑줄",
+    "text": "verify: [x]\nmax_changed_files: 0x1_0\nchecks_full_every: 0b111\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 7,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 16,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "8진수",
+    "text": "verify: [x]\nmax_changed_files: 010\nchecks_full_every: 0o17\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 15,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 8,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "8진수가 아닌 0",
+    "text": "verify: [x]\nmax_changed_files: 09\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 9,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "부호",
+    "text": "verify: [x]\nmax_changed_files: +5\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 5,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "실수는 버림",
+    "text": "verify: [x]\nmax_changed_files: 2.9\nchecks_full_every: 1e1\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 10,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 2,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "무한대",
+    "text": "verify: [x]\nmax_changed_files: .inf\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!float `.inf` into int"
+  },
+  {
+    "name": "음의 무한대",
+    "text": "verify: [x]\nmax_changed_files: -.inf\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)"
+  },
+  {
+    "name": "수가 아님",
+    "text": "verify: [x]\nmax_changed_files: .nan\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!float `.nan` into int"
+  },
+  {
+    "name": "따옴표 친 수",
+    "text": "verify: [x]\nmax_changed_files: \"5\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `5` into int"
+  },
+  {
+    "name": "수 자리에 글",
+    "text": "verify: [x]\nmax_changed_files: 아주 많이 바꿔도 됨\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `아주 ...` into int"
+  },
+  {
+    "name": "수 자리에 논리값",
+    "text": "verify: [x]\nmax_changed_files: true\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!bool `true` into int"
+  },
+  {
+    "name": "수 자리에 null",
+    "text": "verify: [x]\nmax_changed_files:\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "64비트 정수의 끝",
+    "text": "verify: [x]\nmax_changed_files: 9223372036854775807\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 9223372036854775807,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "64비트 정수를 하나 넘김",
+    "text": "verify: [x]\nmax_changed_files: 9223372036854775808\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!int `9223372...` into int"
+  },
+  {
+    "name": "음수 상한",
+    "text": "verify: [x]\nmax_changed_files: -1\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 max_changed_files는 0 이상이어야 합니다 (0이면 세지 않음)"
+  },
+  {
+    "name": "전체 점검 주기 음수",
+    "text": "verify: [x]\nchecks_full_every: -1\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 checks_full_every는 1에서 365 사이여야 합니다 (0이면 7)"
+  },
+  {
+    "name": "전체 점검 주기 365",
+    "text": "verify: [x]\nchecks_full_every: 365\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 365,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "전체 점검 주기 366",
+    "text": "verify: [x]\nchecks_full_every: 366\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 checks_full_every는 1에서 365 사이여야 합니다 (0이면 7)"
+  },
+  {
+    "name": "잘못된 보호 경로",
+    "text": "verify: [x]\nprotected_paths: [\"/abs\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 protected_paths 규칙 \"/abs\"를 읽을 수 없습니다: 빈 단계나 . .. 단계가 있습니다 (맨 앞의 / 포함)"
+  },
+  {
+    "name": "잘못된 테스트 규칙",
+    "text": "verify: [x]\nrequire_tests_for: [\"a/**b\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 require_tests_for 규칙 \"a/**b\"를 읽을 수 없습니다: **는 단계 하나 전체로만 씁니다 (app/**/*.go)"
+  },
+  {
+    "name": "잘못된 다시 준비 규칙",
+    "text": "verify: [x]\nrefresh_setup_on: [\"../x\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 refresh_setup_on 규칙 \"../x\"를 읽을 수 없습니다: 빈 단계나 . .. 단계가 있습니다 (맨 앞의 / 포함)"
+  },
+  {
+    "name": "닫지 않은 glob",
+    "text": "verify: [x]\nprotected_paths: [ok, \"a/[b\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 protected_paths 규칙 \"a/[b\"를 읽을 수 없습니다: syntax error in pattern"
+  },
+  {
+    "name": "틀린 규칙이 여럿이면 보호 경로가 먼저",
+    "text": "verify: [x]\nrefresh_setup_on: [\"/r\"]\nrequire_tests_for: [\"/t\"]\nprotected_paths: [\"/p\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 protected_paths 규칙 \"/p\"를 읽을 수 없습니다: 빈 단계나 . .. 단계가 있습니다 (맨 앞의 / 포함)"
+  },
+  {
+    "name": "틀린 것이 여럿이면 verify가 먼저",
+    "text": "max_changed_files: -1\nprotected_paths: [\"/p\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 verify가 비어 있습니다"
+  },
+  {
+    "name": "형과 모르는 칸 오류를 함께",
+    "text": "verify: [x]\nverify_rerun: 네\nunknown: 1\nmax_changed_files: 글\n",
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: unmarshal errors:\n  line 2: cannot unmarshal !!str `네` into bool\n  line 3: field unknown not found in type workspace.repoConfig\n  line 4: cannot unmarshal !!str `글` into int"
+  },
+  {
+    "name": "점검 run 없음",
+    "text": "verify: [x]\nchecks:\n  - name: c\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 checks 항목에는 name과 run이 있어야 합니다"
+  },
+  {
+    "name": "점검 name 없음",
+    "text": "verify: [x]\nchecks:\n  - run: c\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 checks 항목에는 name과 run이 있어야 합니다"
+  },
+  {
+    "name": "점검 간격 365",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    every: 365\n    paths: [\"*.go\"]\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [
+        {
+          "name": "점검",
+          "run": "r",
+          "network": false,
+          "done": [],
+          "scope": [],
+          "every": 365,
+          "paths": [
+            "*.go"
+          ]
+        }
+      ],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "점검 간격 음수",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    every: -1\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 every는 0에서 365 사이여야 합니다"
+  },
+  {
+    "name": "점검 간격 366",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    every: 366\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 every는 0에서 365 사이여야 합니다"
+  },
+  {
+    "name": "점검의 잘못된 paths",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    paths: [\"a/../b\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 paths 규칙 \"a/../b\"를 읽을 수 없습니다: 빈 단계나 . .. 단계가 있습니다 (맨 앞의 / 포함)"
+  },
+  {
+    "name": "점검의 빈 paths",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    paths: []\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [
+        {
+          "name": "점검",
+          "run": "r",
+          "network": false,
+          "done": [],
+          "scope": [],
+          "every": 0,
+          "paths": []
+        }
+      ],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "점검의 null paths",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    paths:\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [
+        {
+          "name": "점검",
+          "run": "r",
+          "network": false,
+          "done": [],
+          "scope": [],
+          "every": 0,
+          "paths": null
+        }
+      ],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": ""
+    }
+  },
+  {
+    "name": "점검의 빈 done",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    done: [\"\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 done 항목은 비어 있지 않은 한 줄이어야 합니다"
+  },
+  {
+    "name": "점검의 공백 done",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    done: [\" \\u00a0\\u3000\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 done 항목은 비어 있지 않은 한 줄이어야 합니다"
+  },
+  {
+    "name": "점검의 두 줄 done",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    done: [\"한 줄\\n두 줄\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 done 항목은 비어 있지 않은 한 줄이어야 합니다"
+  },
+  {
+    "name": "점검 scope의 백틱",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    scope: [\"a`b\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 scope 규칙 \"a`b\"를 읽을 수 없습니다: <nil>"
+  },
+  {
+    "name": "점검 scope의 닫지 않은 glob",
+    "text": "verify: [x]\nchecks:\n  - name: 점검\n    run: r\n    scope: [\"internal/[\"]\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"점검\"의 scope 규칙 \"internal/[\"를 읽을 수 없습니다: syntax error in pattern"
+  },
+  {
+    "name": "점검 이름의 따옴표",
+    "text": "verify: [x]\nchecks:\n  - name: \"a\\\"b\\n\"\n    run: r\n    every: 400\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 점검 \"a\\\"b\\n\"의 every는 0에서 365 사이여야 합니다"
+  },
+  {
+    "name": "위협 모델 docs/t.md",
+    "text": "verify: [x]\nthreat_model: \"docs/t.md\"\n",
+    "error": "",
+    "config": {
+      "setup": [],
+      "verify": [
+        "x"
+      ],
+      "protected_paths": [],
+      "refresh_setup_on": [],
+      "checks": [],
+      "checks_full_every": 0,
+      "required_sections": [],
+      "verify_baseline": false,
+      "verify_rerun": false,
+      "max_changed_files": 0,
+      "require_tests_for": [],
+      "threat_model": "docs/t.md"
+    }
+  },
+  {
+    "name": "위협 모델 /etc/passwd",
+    "text": "verify: [x]\nthreat_model: \"/etc/passwd\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"/etc/passwd\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 ../x.md",
+    "text": "verify: [x]\nthreat_model: \"../x.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"../x.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 a/../t.md",
+    "text": "verify: [x]\nthreat_model: \"a/../t.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"a/../t.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 ./t.md",
+    "text": "verify: [x]\nthreat_model: \"./t.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"./t.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 [t].md",
+    "text": "verify: [x]\nthreat_model: \"[t].md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"[t].md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 t*.md",
+    "text": "verify: [x]\nthreat_model: \"t*.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"t*.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 t?.md",
+    "text": "verify: [x]\nthreat_model: \"t?.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"t?.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 t.md/",
+    "text": "verify: [x]\nthreat_model: \"t.md/\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"t.md/\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 HEAD:x.md",
+    "text": "verify: [x]\nthreat_model: \"HEAD:x.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"HEAD:x.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 a\\\\b.md",
+    "text": "verify: [x]\nthreat_model: \"a\\\\b.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"a\\\\b.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "위협 모델 a<줄바꿈>b.md",
+    "text": "verify: [x]\nthreat_model: \"a\\nb.md\"\n",
+    "error": "대상 레포 설정 오류: .factory.yaml의 threat_model \"a\\nb.md\"는 저장소 안 파일 하나의 상대 경로여야 합니다 (glob 글자, . .. 단계 없이)"
+  },
+  {
+    "name": "닫지 않은 목록",
+    "text": "verify: [x\nsetup: y\n",
+    "syntax": true,
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: line 1: did not find expected ',' or ']'"
+  },
+  {
+    "name": "탭 들여쓰기",
+    "text": "verify:\n\t- x\n",
+    "syntax": true,
+    "error": "대상 레포 설정 오류: .factory.yaml: yaml: line 2: found character that cannot start any token"
+  }
+]
