@@ -1,0 +1,72 @@
+{
+  "running": [
+    {
+      "task_id": "T-12",
+      "title": "제목에 \"따옴표\"와 <꺾쇠>, 탭\t이 든 일감",
+      "outcome": "",
+      "cause": "",
+      "url": "",
+      "since": 1766501200000
+    },
+    {
+      "task_id": "T-11",
+      "title": "올라간 뒤 재작업이 도는 일감",
+      "outcome": "",
+      "cause": "",
+      "url": "",
+      "since": 1766501300000
+    }
+  ],
+  "blocked": [
+    {
+      "task_id": "T-2",
+      "title": "리뷰를 다 쓴 일감",
+      "outcome": "escalated",
+      "cause": "review_exhausted",
+      "url": "",
+      "since": 1766500160000
+    },
+    {
+      "task_id": "T-3",
+      "title": "요구사항이 모순인 일감",
+      "outcome": "blocked",
+      "cause": "question",
+      "url": "",
+      "since": 1766500260000
+    },
+    {
+      "task_id": "T-4",
+      "title": "오류로 끝난 일감",
+      "outcome": "failed",
+      "cause": "",
+      "url": "",
+      "since": 1766500360000
+    },
+    {
+      "task_id": "T-13",
+      "title": "끝난 때가 비어 있는 일감",
+      "outcome": "failed",
+      "cause": "",
+      "url": "",
+      "since": 0
+    }
+  ],
+  "waiting": [
+    {
+      "task_id": "T-1",
+      "title": "멈췄다가 다시 올라간 일감",
+      "outcome": "published",
+      "cause": "",
+      "url": "https://example.com/pr/1?a=1&b=2",
+      "since": 1766501060123
+    },
+    {
+      "task_id": "T-14",
+      "title": "검토를 기다리는 일감",
+      "outcome": "published",
+      "cause": "",
+      "url": "https://example.com/pr/14",
+      "since": 1766501560999
+    }
+  ]
+}
