@@ -16,6 +16,7 @@ use serde::Deserialize;
 use super::{
     print, run_project, switch, value, Command, Ended, Failure, Opening, Project, Quiet, VERSION,
 };
+use crate::io::heartbeat::Heartbeats;
 use crate::io::host;
 use crate::io::replay::{self as files, Place, ResultsFile};
 use crate::io::workspace;
@@ -478,6 +479,7 @@ impl Replay<'_> {
             &mut printed,
             &how,
             masker,
+            &Heartbeats::default(),
         );
         let seconds = started.elapsed().as_secs();
         self.go_on()?;

@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use gocompat::{gofmt, json};
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Span, Timestamp, Zoned};
 use regex::{Captures, Regex};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -129,6 +130,96 @@ pub fn check_fingerprint(output: &str, work_dir: &str, resolved: Option<&str>) -
         .filter(|line| !line.is_empty())
         .collect();
     sha256(&lines.into_iter().collect::<Vec<_>>().join("\n"))
+}
+
+/// 통과한 점검 하나에서 보이는 경고 줄의 상한이다.
+const WARNINGS_MAX: usize = 20;
+const WARNING: &str = "경고";
+
+/// 가린 점검 출력에서 `경고`로 시작하는 줄이다. 상한을 넘으면 마지막에 남은 개수를 적는다.
+pub fn check_warnings(output: &str) -> Vec<String> {
+    let lines = output.split('\n').filter(|line| line.starts_with(WARNING));
+    let mut out: Vec<String> = lines
+        .map(|line| line.trim_end_matches('\r').to_string())
+        .collect();
+    let more = out.len().saturating_sub(WARNINGS_MAX);
+    if more > 0 {
+        out.truncate(WARNINGS_MAX);
+        out.push(format!("{WARNING}\t그 밖 {more}개"));
+    }
+    out
+}
+
+/// 실패한 점검의 일감 본문이다. `output`은 가린 출력의 끝이고, `done`과 `scope`는 점검이 정한 추가 완료 조건과 범위다.
+pub fn check_body(
+    base: &str,
+    run: &str,
+    output: &str,
+    done: &[String],
+    scope: &[String],
+) -> String {
+    let output = output.replace("```", "~~~");
+    let mut body = format!("{base} 브랜치에서 점검 `{run}`이 실패했습니다.\n\n```\n{output}\n```\n\n## 완료 조건\n\n- `{run}`이 0으로 끝난다\n");
+    for item in done {
+        body += &format!("- {}\n", item.trim());
+    }
+    if !scope.is_empty() {
+        let scope = scope.join("`, `");
+        body += &format!("\n## 범위\n\n- 고쳐도 되는 경로: `{scope}`\n");
+    }
+    body
+}
+
+/// 점검 일감의 끝에 붙일 최근 병합 목록이다. 병합마다 일감 ID, 제목, 주소이고 없으면 빈 글이다.
+/// 원인을 판정하지 않고 사람이 볼 후보만 늘어놓는다.
+pub fn merged_list(days: i64, merged: &[[String; 3]]) -> String {
+    if merged.is_empty() {
+        return String::new();
+    }
+    let lines: String = merged
+        .iter()
+        .map(|parts| format!("- {}\n", parts.join(" ")))
+        .collect();
+    format!("\n## 최근 병합한 팩토리 검토 요청\n\n최근 {days}일 안에 병합을 확인한 것입니다. 이 실패의 원인인지는 확인하지 않았습니다.\n\n{lines}")
+}
+
+/// `-since`의 값을 읽는다. `7d`는 `now`에서 7일 전이고 `2026-12-01`은 그날 0시다.
+/// `4w`는 28일 전이 든 주의 월요일 0시다. 그때부터 지금까지가 온 주 넷과 이번 주다. `0w`는 이번 주 월요일 0시다.
+/// 읽을 수 없으면 `None`이다.
+pub fn parse_since(value: &str, now: &Zoned) -> Option<Zoned> {
+    if let Some(days) = value.strip_suffix('d').and_then(|n| n.parse::<i64>().ok()) {
+        let span = Span::new().try_days(days).ok().filter(|_| days > 0);
+        if let Some(at) = span.and_then(|span| now.checked_sub(span).ok()) {
+            return Some(at);
+        }
+    }
+    let digits = |n: &&str| n.bytes().all(|b| b.is_ascii_digit());
+    if let Some(weeks) = value.strip_suffix('w').filter(digits) {
+        // 16비트로 읽어 날짜 계산이 넘치는 큰 수를 거른다
+        if let Ok(weeks) = weeks.parse::<u16>() {
+            let past = i64::from(now.weekday().to_monday_zero_offset());
+            let monday = Span::new().days(i64::from(weeks) * 7 + past);
+            return midnight(now.date().checked_sub(monday).ok()?, now);
+        }
+    }
+    let shaped = value.len() == 10 && value.bytes().all(|b| b.is_ascii_digit() || b == b'-');
+    midnight(value.parse().ok().filter(|_| shaped)?, now)
+}
+
+fn midnight(day: Date, now: &Zoned) -> Option<Zoned> {
+    day.to_zoned(now.time_zone().clone()).ok()
+}
+
+/// 지난 시간을 가장 큰 단위 하나로 적는다.
+pub fn age(from: Timestamp, now: Timestamp) -> String {
+    let past = now.duration_since(from);
+    if past >= SignedDuration::from_hours(24) {
+        format!("{}일", past.as_hours() / 24)
+    } else if past >= SignedDuration::from_hours(1) {
+        format!("{}시간", past.as_hours())
+    } else {
+        format!("{}분", past.as_mins().max(0))
+    }
 }
 
 /// 그림자 병합의 위험 등급.

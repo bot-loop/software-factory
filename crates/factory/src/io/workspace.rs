@@ -491,6 +491,12 @@ impl<'a> Workspace<'a> {
         self.run_all(cx, &self.tree, phase, std::slice::from_ref(&c.run))
     }
 
+    /// 링크를 따라간 `tree`의 경로가 다르면 그것이다. 그 경로로 찍는 도구가 있다(macOS의 임시 폴더).
+    pub fn resolved_tree(&self) -> Option<String> {
+        let resolved = fs::canonicalize(&self.tree).ok()?;
+        (resolved != self.tree).then(|| resolved.to_string_lossy().into_owned())
+    }
+
     /// 준비 명령(의존성 받기 등)을 돌린다. 이 단계에서만 네트워크가 열린다.
     /// 끝나면 준비 명령이 만든 것과 홈 폴더를 `tree` 쪽으로 옮긴다. 준비 폴더는 에이전트가 손대지 못한 채 남고, 검증이 이것을 쓴다.
     pub fn run_setup(&mut self, cx: &Cancel) -> Result<Ran3> {
@@ -928,6 +934,23 @@ fn unless_missing(done: io::Result<()>) -> io::Result<()> {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         done => done,
     }
+}
+
+/// `root` 바로 아래에 있는 폴더의 이름이다. 이름순이고 링크는 빠진다. `root`가 없으면 비어 있다.
+pub fn folders(root: &Path) -> Result<Vec<String>> {
+    if matches!(root.try_exists(), Ok(false)) {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in entries(root)? {
+        let kind = entry.file_type().map_err(failed("lstat", &entry.path()))?;
+        if kind.is_dir() {
+            // 일감의 폴더 이름은 ASCII라 글로 바꿀 수 없는 이름은 일감의 것이 아니다
+            out.extend(entry.file_name().into_string().ok());
+        }
+    }
+    out.sort();
+    Ok(out)
 }
 
 /// 쓰기 권한이 없는 폴더가 섞인 트리도 지운다. 준비 명령이 읽기 전용 폴더를 남기기도 한다(`go mod download`).

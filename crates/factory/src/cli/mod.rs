@@ -4,6 +4,7 @@
 //! 표준 출력과 표준 오류로 나가는 글은 모두 가림을 거친다.
 
 mod replay;
+mod status;
 
 use std::fmt;
 use std::io::{self, Write};
@@ -28,13 +29,15 @@ use crate::config::{
 };
 use crate::core::Outcome;
 use crate::io::agent::AgentCommand;
-use crate::io::host::{self, StateLock};
+use crate::io::heartbeat::Heartbeats;
+use crate::io::host::{self, LockError, StateLock};
 use crate::io::runner::{Docker, Host};
-use crate::io::state::{PromptDir, StateFile};
+use crate::io::state::{BaselineFile, PromptDir, StateFile};
 use crate::io::workspace::RepoRef;
 use crate::io::{github, jira, localmd, notify};
 use crate::judge::outgoing::{Masked, Masker, Secrets};
-use crate::pipeline::{self, Deps, Log, Recorder, RunResult, TIMEOUT_VERIFY};
+use crate::judge::plan::parse_since;
+use crate::pipeline::{self, Cycle, Deps, Log, Recorder, RunResult, TIMEOUT_VERIFY};
 use crate::roles::{Agent, Cancel, Notifier, Phase, Publisher, Runner, Stop, Tracker};
 
 /// 빌드한 커밋. `rs-<커밋>`이고 작업 트리가 더러웠으면 `-dirty`가 붙는다.
@@ -42,18 +45,27 @@ const VERSION: &str = env!("FACTORY_VERSION");
 
 const USAGE: &str =
     "사용법: factory [-c factory.yaml | -C 프로젝트들의 폴더 [-j 함께 돌릴 수]] <명령>
+  list        준비된 일감 목록 (읽기만)
   run [-json] [-exit-code] <ID>   일감 하나 처리. -json이면 결과를 JSON 한 줄로, -exit-code면 결과마다 다른 종료 코드로
+  poll        멈춘 실행을 이어 가고, 검토에서 나온 수정 요청을 반영하고, 검토를 오래 기다린 일감을 알리고, 준비된 일감을 우선순위 순으로 처리
+  scout       대상 레포가 정한 점검을 돌리고 실패한 점검을 draft 일감으로 만든다
+  clean       결말이 난(검토 요청이 병합되거나 닫힌) 일감의 작업 폴더를 지운다
+  status      지금 사람 차례인 일감(멈춘 것), 검토를 기다리는 것, 도는 중인 것. 일감마다 가장 나중 실행만 본다 (읽기만)
+  stats [-since 7d|4w|2026-12-01]   실행 집계. -since를 주면 그 뒤에 시작한 실행만 (읽기만)
   journal adopt    Go factory가 쓰던 저널을 넘겨받는다. 그 뒤로 Go는 그 프로젝트를 건너뛴다 (-c로만)
   journal release  넘겨받은 저널을 Go factory에 돌려준다 (-c로만)
   replay run -label <이름> [-cases 폴더] [-n 횟수] [-split dev|test] [-only 이름,이름] [-control] [-out CSV] [-work 폴더]   고정해 둔 일감(사례)을 -c의 설정으로 다시 돌려 결과를 CSV에 덧붙인다. 끝난 칸은 건너뛴다 (실제 일감 창구에는 닿지 않는다)
   replay compare -a <기준> -b <후보> [-split dev|test] [-alpha 유의 수준] <결과 CSV>      두 설정(이름표나 정체의 앞부분)의 성공 수, 거짓 성공, 시도 수, 비용, Fisher 정확 검정. 후보가 유의하게 나쁘면 3으로 끝난다
   version          빌드한 커밋 (-c, -C와 무관)
 
+-since의 7d는 지금에서 7일 전의 이 시각, 4w는 28일 전이 든 주의 월요일 0시(온 주 넷과 이번 주), 0w는 이번 주 월요일 0시다.
+
 -C를 주면 그 폴더 바로 아래의 폴더 중 factory.yaml이 있는 것마다 같은 명령을 돌린다.
 -j를 주면 그만큼의 프로젝트를 함께 돌린다. 결과는 모두 끝난 뒤 폴더 이름 순으로 찍고, 진행 로그에는 프로젝트 이름이 붙는다.";
 
 const GLOBAL: &[Def] = &[value("c"), value("C"), value("j")];
 const RUN: &[Def] = &[switch("json"), switch("exit-code")];
+const STATS: &[Def] = &[value("since")];
 
 /// 값을 받는 옵션이다.
 const fn value(name: &'static str) -> Def {
@@ -194,9 +206,12 @@ fn run_command() -> Result<(), Failure> {
     listen()?;
     if folder.is_empty() {
         let how = Opening::default();
-        return run_project(&cx, config, &command, &mut io::stdout(), &how, &masker);
+        return with_heartbeats(|beats| {
+            let mut out = io::stdout();
+            run_project(&cx, config, &command, &mut out, &how, &masker, beats)
+        });
     }
-    if !matches!(command, Command::Run { .. }) {
+    if matches!(command, Command::Adopt | Command::Release) {
         return Err(fail(
             "journal은 -C와 함께 쓰지 않습니다 (-c로 프로젝트 하나를 줍니다)",
         ));
@@ -206,7 +221,15 @@ fn run_command() -> Result<(), Failure> {
         let why = format!("{folder} 아래에 factory.yaml이 든 폴더가 없습니다");
         return Err(fail(&why));
     }
-    run_projects(&cx, &configs, &command, jobs, &masker)
+    with_heartbeats(|beats| run_projects(&cx, &configs, &command, jobs, &masker, beats))
+}
+
+/// `f`가 모은 살아 있음 신호를 끝난 뒤 한 번 보낸다. 패닉으로 끝나도 보낸다. 보내지 못한 것은 결과를 바꾸지 않는다.
+fn with_heartbeats(f: impl FnOnce(&Heartbeats) -> Result<(), Failure>) -> Result<(), Failure> {
+    let beats = Heartbeats::default();
+    let ended = panic::catch_unwind(AssertUnwindSafe(|| f(&beats)));
+    beats.send(say_err);
+    ended.unwrap_or_else(|_| Err(panicked()))
 }
 
 /// 설정과 상관없이 늘 비밀값인 환경변수로 만든 것이다.
@@ -252,6 +275,15 @@ enum Command {
         exit_code: bool,
         id: String,
     },
+    List,
+    Poll,
+    Scout,
+    Clean,
+    Status,
+    Stats {
+        /// 적지 않았으면 빈 글
+        since: String,
+    },
     Adopt,
     Release,
 }
@@ -282,6 +314,27 @@ impl Command {
                     false,
                 )),
             },
+            // Go처럼 뒤의 인자를 보지 않는다
+            "list" => Ok(Command::List),
+            "poll" => Ok(Command::Poll),
+            "scout" => Ok(Command::Scout),
+            "clean" => Ok(Command::Clean),
+            "status" => Ok(Command::Status),
+            "stats" => match flags::parse(rest, STATS, "", &mut Quiet) {
+                Ok(f) if f.narg() == 0 => {
+                    let since = f.string("since").to_string();
+                    if !since.is_empty() && parse_since(&since, &host::now()).is_none() {
+                        let since = quote(&since);
+                        return Err(bad(&format!("-since {since}를 읽을 수 없습니다 (7d 같은 날수, 4w 같은 주의 수, 2026-12-01 같은 날짜)"), false));
+                    }
+                    Ok(Command::Stats { since })
+                }
+                Ok(f) => {
+                    let arg = quote(f.arg(0));
+                    Err(bad(&format!("stats에 모르는 인자 {arg}가 있습니다"), false))
+                }
+                Err(e) => Err(bad(&format!("stats: {}", e.text()), false)),
+            },
             "journal" => match rest {
                 [what] if what == "adopt" => Ok(Command::Adopt),
                 [what] if what == "release" => Ok(Command::Release),
@@ -303,6 +356,7 @@ fn run_projects(
     command: &Command,
     jobs: i64,
     masker: &Masker,
+    beats: &Heartbeats,
 ) -> Result<(), Failure> {
     let one = |path: &Path, out: &mut dyn Write| {
         if cx.reason().is_some() {
@@ -314,7 +368,7 @@ fn run_projects(
             folder: Some(name),
             ..Opening::default()
         };
-        let run = || run_project(cx, path, command, out, &how, masker);
+        let run = || run_project(cx, path, command, out, &how, masker, beats);
         // 한 프로젝트의 결함이 다른 프로젝트를 멈추지 않게 한다
         panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Err(panicked()))
     };
@@ -406,6 +460,7 @@ fn run_project(
     out: &mut dyn Write,
     how: &Opening,
     base: &Masker,
+    beats: &Heartbeats,
 ) -> Result<(), Failure> {
     let project = Project::read(path, how).map_err(|e| Failure::Error(base.text(&e)))?;
     let done = match command {
@@ -414,6 +469,12 @@ fn run_project(
             exit_code,
             id,
         } => project.run(cx, id, *json, *exit_code, out),
+        Command::List => project.list(cx, out),
+        Command::Poll => project.poll(cx, out, beats),
+        Command::Scout => project.scout(cx, out),
+        Command::Clean => project.clean(cx, out),
+        Command::Status => project.status(out),
+        Command::Stats { since } => project.stats(since, out),
         Command::Adopt => project.hand_over(Recorder::adopt, "넘겨받음", out),
         Command::Release => project.hand_over(Recorder::release, "돌려줌", out),
     };
@@ -424,13 +485,15 @@ fn run_project(
 enum Ended {
     Failure(Failure),
     Error(String),
+    /// 이 상태 폴더는 다른 factory의 것이거나 다른 factory가 돌고 있다
+    Elsewhere(String),
 }
 
 impl Ended {
     fn masked(self, masker: &Masker) -> Failure {
         match self {
             Ended::Failure(failure) => failure,
-            Ended::Error(why) => Failure::Error(masker.text(&why)),
+            Ended::Error(why) | Ended::Elsewhere(why) => Failure::Error(masker.text(&why)),
         }
     }
 }
@@ -445,6 +508,13 @@ impl From<Failure> for Ended {
     fn from(why: Failure) -> Ended {
         Ended::Failure(why)
     }
+}
+
+/// 명령이 에이전트를 부르는지다. 부르는 명령만 에이전트의 환경변수와 로그인을 본다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Agents {
+    Used,
+    Unused,
 }
 
 /// 읽은 설정과 그 자리의 환경이다.
@@ -534,19 +604,10 @@ impl Project {
         exit_code: bool,
         out: &mut dyn Write,
     ) -> Result<(), Ended> {
-        let checked = self.config.checked(&self.env).map_err(|e| e.to_string())?;
-        let state = self.state_dir();
-        host::make_state_dir(&state).map_err(|e| e.to_string())?;
-        let Some((_held, recorder)) = self.open_journal(&state)? else {
-            let name = self.how.folder.as_deref().unwrap_or_default();
-            // 줄의 머리에 프로젝트 이름을 붙이지 않는다. Go가 내는 줄과 같은 모양이다
-            let line = format!("건너뜀\t{name}\tGo factory가 쓰는 저널");
-            say_err(self.masker.text(&line).as_str());
+        let checked = self.checked()?;
+        let Some((_held, deps)) = self.open(cx, checked, Agents::Used)? else {
             return Ok(());
         };
-        let runner = self.runner(cx, &state)?;
-        self.check_login(cx, runner.as_ref(), &state)?;
-        let deps = self.deps(checked, &state, runner, recorder)?;
         let result = pipeline::run(cx, &deps, id).map_err(|e| Failure::Error(e.message))?;
         self.print_result(out, id, &result, json)?;
         let (code, outcome) = outcome_code(result.outcome);
@@ -556,11 +617,156 @@ impl Project {
         Ok(())
     }
 
+    fn checked(&self) -> Result<Checked, String> {
+        self.config.checked(&self.env).map_err(|e| e.to_string())
+    }
+
+    /// 상태 폴더를 잠그고 흐름이 쓸 것을 모두 채운다. `-C`로 돌 때 Go가 쓰는 저널이면 건너뛴다고 알리고 없음을 돌려준다.
+    fn open(
+        &self,
+        cx: &Cancel,
+        checked: Checked,
+        agents: Agents,
+    ) -> Result<Option<(StateLock, Deps)>, Ended> {
+        let state = self.state_dir();
+        host::make_state_dir(&state).map_err(|e| e.to_string())?;
+        let Some((held, recorder)) = self.open_journal(&state, agents)? else {
+            let name = self.how.folder.as_deref().unwrap_or_default();
+            // 줄의 머리에 프로젝트 이름을 붙이지 않는다. Go가 내는 줄과 같은 모양이다
+            let line = format!("건너뜀\t{name}\tGo factory가 쓰는 저널");
+            say_err(self.masker.text(&line).as_str());
+            return Ok(None);
+        };
+        let runner = self.runner(cx, &state)?;
+        if agents == Agents::Used {
+            self.check_login(cx, runner.as_ref(), &state)?;
+        }
+        let deps = self.deps(checked, &state, runner, recorder)?;
+        Ok(Some((held, deps)))
+    }
+
+    /// 주기 실행 한 번이다. 끝나면 살아 있음 신호를 모은다. 보내는 일은 모든 프로젝트가 끝난 뒤에 한다.
+    /// 건너뛴 프로젝트와 다른 factory가 도는 프로젝트는 모으지 않는다. 맡은 쪽이 멈춘 것을 이 신호가 가리게 된다.
+    fn poll(&self, cx: &Cancel, out: &mut dyn Write, beats: &Heartbeats) -> Result<(), Ended> {
+        let checked = self.checked()?;
+        let beat = |failed| {
+            let name = &self.config.heartbeat.url_env;
+            if !name.is_empty() {
+                beats.add(self.var(name), failed);
+            }
+        };
+        let ended = panic::catch_unwind(AssertUnwindSafe(|| self.poll_once(cx, checked, out)));
+        match ended {
+            Err(why) => {
+                beat(true);
+                panic::resume_unwind(why)
+            }
+            Ok(Ok(false)) => Ok(()),
+            Ok(Ok(true)) => {
+                beat(false);
+                Ok(())
+            }
+            Ok(Err(why)) => {
+                if !matches!(why, Ended::Elsewhere(_)) {
+                    beat(true);
+                }
+                Err(why)
+            }
+        }
+    }
+
+    /// 건너뛰었으면 거짓이다.
+    fn poll_once(&self, cx: &Cancel, checked: Checked, out: &mut dyn Write) -> Result<bool, Ended> {
+        let Some((_held, deps)) = self.open(cx, checked, Agents::Used)? else {
+            return Ok(false);
+        };
+        let limit = self.config.limits.max_tasks_per_poll;
+        let (results, ended) = pipeline::poll(cx, &deps, limit);
+        for (id, result) in &results {
+            self.print_result(out, id, result, false)?;
+        }
+        ended.map_err(Failure::Error)?;
+        Ok(true)
+    }
+
+    fn scout(&self, cx: &Cancel, out: &mut dyn Write) -> Result<(), Ended> {
+        let checked = self.checked()?;
+        let Some((_held, deps)) = self.open(cx, checked, Agents::Unused)? else {
+            return Ok(());
+        };
+        let (results, ended) = pipeline::scout(cx, &deps);
+        let lines: Vec<String> = results.iter().flat_map(status::check_lines).collect();
+        self.print_lines(out, &lines)?;
+        ended.map_err(Failure::Error)?;
+        if results.is_empty() {
+            let none = "대상 레포의 .factory.yaml에 checks가 없습니다";
+            print(out, none, &self.masker)?;
+        }
+        Ok(())
+    }
+
+    fn clean(&self, cx: &Cancel, out: &mut dyn Write) -> Result<(), Ended> {
+        let checked = self.checked()?;
+        let Some((_held, deps)) = self.open(cx, checked, Agents::Unused)? else {
+            return Ok(());
+        };
+        let (removed, ended) = pipeline::clean(cx, &deps);
+        for name in &removed {
+            print(out, &format!("지움\t{name}"), &self.masker)?;
+        }
+        ended.map_err(Failure::Error)?;
+        if removed.is_empty() {
+            print(out, "지울 작업 폴더가 없습니다", &self.masker)?;
+        }
+        Ok(())
+    }
+
+    /// 일감 창구만 읽는다. 잠금과 저널을 열지 않아 누가 쓰는 저널이든 돈다.
+    fn list(&self, cx: &Cancel, out: &mut dyn Write) -> Result<(), Ended> {
+        self.checked()?;
+        let tasks = self.tracker()?.list_ready(cx);
+        let tasks = tasks.map_err(|e| e.to_string())?;
+        self.print_lines(out, &status::ready_lines(&tasks))
+    }
+
+    fn status(&self, out: &mut dyn Write) -> Result<(), Ended> {
+        self.config
+            .checked_to_read(&self.env)
+            .map_err(|e| e.to_string())?;
+        let board = status::read_journal(&self.journal(), |r| r.board())?;
+        let now = host::now().timestamp();
+        self.print_lines(out, &status::board_lines(&board, now))
+    }
+
+    fn stats(&self, since: &str, out: &mut dyn Write) -> Result<(), Ended> {
+        self.config
+            .checked_to_read(&self.env)
+            .map_err(|e| e.to_string())?;
+        // 읽을 수 있는 값인지는 명령을 읽을 때 봤다
+        let since = parse_since(since, &host::now());
+        let from = since.as_ref();
+        let from = from.map_or(i64::MIN, |at| at.timestamp().as_millisecond());
+        let stats = status::read_journal(&self.journal(), |r| r.stats(from))?;
+        let settles = self.config.publisher.kind == "github";
+        self.print_lines(out, &status::stats_lines(&stats, since.as_ref(), settles))
+    }
+
+    fn print_lines(&self, out: &mut dyn Write, lines: &[String]) -> Result<(), Ended> {
+        for line in lines {
+            print(out, line, &self.masker)?;
+        }
+        Ok(())
+    }
+
     /// 상태 폴더를 잠그고 저널을 연다. `-C`로 돌 때 Go가 쓰는 저널이면 없음이다.
     ///
     /// 넘기기는 같은 잠금을 쥐고 하므로 잠근 뒤에 주인을 본다. 잠그지 못했어도 Go의 저널이면 잠금 오류를 내지 않는다.
     /// Go의 긴 실행이 도는 동안 Rust 타이머가 같은 오류를 되풀이하지 않게 한다.
-    fn open_journal(&self, state: &Path) -> Result<Option<(StateLock, Recorder)>, Ended> {
+    fn open_journal(
+        &self,
+        state: &Path,
+        agents: Agents,
+    ) -> Result<Option<(StateLock, Recorder)>, Ended> {
         let journal = self.journal();
         let lock = host::lock(state);
         let opened = match &lock {
@@ -571,9 +777,10 @@ impl Project {
             return Ok(None);
         }
         if let Err(e @ JournalError::NotHandedOver(_)) = &opened {
-            return Err(e.to_string().into());
+            return Err(Ended::Elsewhere(e.to_string()));
         }
-        for name in &self.config.sandbox.agent_env {
+        let given = self.config.sandbox.agent_env.iter();
+        for name in given.filter(|_| agents == Agents::Used) {
             // `docker run -e 이름`은 값이 없어도 오류 없이 컨테이너를 띄운다
             if self.var(name).is_empty() {
                 let why = format!("sandbox.agent_env에 적은 환경변수 {name}가 비어 있습니다 (에이전트 컨테이너에 값이 들어가지 않습니다)");
@@ -583,6 +790,9 @@ impl Project {
         match (lock, opened) {
             (Ok(lock), Ok(recorder)) => Ok(Some((lock, recorder))),
             (Ok(_), Err(e)) => Err(e.to_string().into()),
+            (Err(e @ LockError::Held(_)), Ok(_) | Err(JournalError::Missing(_))) => {
+                Err(Ended::Elsewhere(e.to_string()))
+            }
             // 잠근 쪽이 저널을 막 만드는 중일 수 있어 없는 것은 덧붙이지 않는다
             (Err(e), Ok(_) | Err(JournalError::Missing(_))) => Err(e.to_string().into()),
             (Err(lock), Err(e)) => Err(format!("{lock}\n{e}").into()),
@@ -749,7 +959,28 @@ impl Project {
             control: self.how.control,
             factory_version: VERSION.into(),
             agent_program: c.agent.command.first().cloned(),
+            cycle: self.cycle(state),
         })
+    }
+
+    /// `checked`를 지난 설정이라 수는 모두 0 이상이다.
+    fn cycle(&self, state: &Path) -> Cycle {
+        let l = &self.config.limits;
+        Cycle {
+            max_in_review: l.max_in_review,
+            max_runs_per_day: l.max_runs_per_day,
+            max_ci_reworks: l.max_ci_reworks,
+            review_reminder_days: l.review_reminder_days,
+            notify_conflicts: self.config.publisher.notify_conflicts,
+            revert_watch_days: l.revert_watch_days,
+            scout_merged_days: l.scout_merged_days,
+            min_free_bytes: l.min_free_mb.unsigned_abs() << 20,
+            free_bytes: host::free_bytes,
+            state_dir: state.to_path_buf(),
+            baseline: BaselineFile {
+                path: state.join("checks-baseline.json"),
+            },
+        }
     }
 
     fn github(&self) -> Result<github::Client, String> {

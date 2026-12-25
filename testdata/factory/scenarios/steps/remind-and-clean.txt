@@ -1,0 +1,18 @@
+# 오래 기다린 검토를 날수마다 한 번 알리고, 결말이 난 일감의 작업 폴더만 지운다.
+sh sh task.sh a T-1 "기다림" high && sh task.sh a T-2 "병합됨" medium
+sh printf 'limits: {review_reminder_days: 2}\n' >> p/a/factory.yaml
+factory 0 -c p/a/factory.yaml poll
+factory 0 -c p/a/factory.yaml clean
+sees 지울 작업 폴더가 없습니다
+sql UPDATE runs SET started_at = started_at - 432000000, ended_at = ended_at - 432000000
+factory 0 -c p/a/factory.yaml poll
+sees T-1 검토 대기 5일째를 알림
+factory 0 -c p/a/factory.yaml poll
+sh test "$(grep -c '검토 대기' p/a/.factory/notify.log)" = 2
+sql UPDATE runs SET settled = 'merged', settled_at = ended_at WHERE task_id = 'T-2'
+sh mkdir p/a/.factory/work/unknown
+factory 0 -c p/a/factory.yaml clean
+sees 지움	T-2
+sh test -d p/a/.factory/work/T-1 && test -d p/a/.factory/work/unknown && test ! -e p/a/.factory/work/T-2
+factory 0 -c p/a/factory.yaml status
+sees 5일

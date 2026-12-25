@@ -1,0 +1,31 @@
+# 점검: 실패는 draft 일감이 되고, 바뀐 것이 없거나 같은 실패면 다시 만들지 않으며, 전체 주기가 지나면 다시 본다.
+factory 0 -c p/a/factory.yaml scout
+sees checks가 없습니다
+sh sed "s|@DIR@|$PWD/p/a|" checks.yaml >> p/a/source/.factory.yaml && sh commit.sh a
+factory 0 -c p/a/factory.yaml scout
+sees (draft)
+sees 경고	문서	오래된 문서
+sh grep -l '고쳐도 되는 경로: `app.txt`, `docs/`' p/a/tasks/*.md
+factory 0 -c p/a/factory.yaml scout
+sees 지난 점검과 같아 일감을 만들지 않았습니다
+sees 건너뜀	문서	주기 전
+sees 건너뜀	배포만	바뀐 파일 없음
+sh echo 더함 > p/a/source/more.txt && sh commit.sh a
+factory 0 -c p/a/factory.yaml scout
+sees 지난 점검과 같아 일감을 만들지 않았습니다
+sees 건너뜀	문서
+sees 건너뜀	배포만
+sh echo 다른실패 > p/a/source/app.txt && sh commit.sh a
+factory 0 -c p/a/factory.yaml scout
+sees 이미 열려 있습니다
+sh sed 's/_at": "20[0-9][0-9]-/_at": "2020-/' p/a/.factory/checks-baseline.json > old.json && mv old.json p/a/.factory/checks-baseline.json
+sql UPDATE checks SET created_at = created_at - 3600000
+factory 0 -c p/a/factory.yaml scout
+sees 이미 열려 있습니다
+sees 통과	배포만
+sh echo 고침 > p/a/source/app.txt && sh commit.sh a
+factory 0 -c p/a/factory.yaml scout
+sees 통과	앱
+sh echo '{"version": 9}' > p/a/.factory/checks-baseline.json
+factory 1 -c p/a/factory.yaml scout
+sees version이 9입니다

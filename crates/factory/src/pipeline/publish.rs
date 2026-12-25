@@ -10,6 +10,10 @@ use crate::io::workspace::{branch_for, Workspace};
 use crate::judge::outgoing::Masked;
 use crate::roles::{Cancel, ChangeRequest};
 
+/// 일감에 남기는 코멘트의 머리다.
+pub(super) const NOTE_OPENED: &str = "검토 요청을 올렸습니다: ";
+const NOTE_REWORKED: &str = "검토에서 나온 수정 요청을 반영해 다시 올렸습니다: ";
+
 impl Deps {
     #[allow(clippy::too_many_arguments)] // 실행 하나의 값이고 부르는 곳이 하나다
     pub(super) fn publish(
@@ -20,10 +24,16 @@ impl Deps {
         attempts: i64,
         ws: &Workspace,
         change: &Change,
+        rework: bool,
         notes: Vec<Masked>,
     ) -> Result<RunResult, RunError> {
         let started = (self.now)();
-        let message = self.mask(&format!("{}\n\nTask: {}", task.title, task.id));
+        let mark = if rework {
+            " (수정 요청 반영)"
+        } else {
+            ""
+        };
+        let message = self.mask(&format!("{}{mark}\n\nTask: {}", task.title, task.id));
         let sha = match ws.commit_and_push(cx, &message) {
             Ok(sha) => sha,
             Err(e) => {
@@ -40,13 +50,18 @@ impl Deps {
                     detail: why,
                 };
                 let result = self.halt(cx, task, Some(run), attempts, &halt, &notes);
-                return Err(RunError { result, message });
+                return Err(RunError {
+                    result,
+                    message,
+                    limited: false,
+                });
             }
         };
         // SHA를 push 단계보다 먼저 적는다. push 단계가 성공으로 남은 실행은 이어 갈 때 다시 올리지 않는다
         let journal = |e| self.error(attempts, &format!("저널: {e}"));
         self.recorder.pushed(run, &sha).map_err(journal)?;
-        if self.shadow_merge {
+        // 판정은 처음 올릴 때 한 번만 한다. 자동 병합이 있었다면 재작업 전에 이미 병합됐을 것이다
+        if self.shadow_merge && !rework {
             if let Err(e) = self.recorder.shadow_merge(run, &change.shadow) {
                 let id = &task.id;
                 self.log
@@ -63,17 +78,20 @@ impl Deps {
             spent: Spent::default(),
         };
         self.recorder.step(run, pushed).map_err(journal)?;
-        self.after_push(cx, task, run, attempts, body, notes)
+        let note = if rework { NOTE_REWORKED } else { NOTE_OPENED };
+        self.after_push(cx, task, run, attempts, body, note, notes)
     }
 
     /// 브랜치를 올린 뒤의 단계다. 여기서 오류가 나면 실행을 닫지 않는다. 이미 끝낸 단계가 저널에 있어 남은 단계부터 이어 갈 수 있다.
-    fn after_push(
+    #[allow(clippy::too_many_arguments)] // `publish`와 같은 값에 코멘트의 머리만 더 받는다
+    pub(super) fn after_push(
         &self,
         cx: &Cancel,
         task: &Task,
         run: i64,
         attempts: i64,
         body: Masked,
+        note: &'static str,
         notes: Vec<Masked>,
     ) -> Result<RunResult, RunError> {
         let id = &task.id;
@@ -90,7 +108,7 @@ impl Deps {
             (self.publisher.open(cx, &request)).map_err(|e| e.to_string())
         });
         let url = url.map_err(|e| error(format!("검토 요청 열기: {e}")))?;
-        let comment = self.mask(&format!("검토 요청을 올렸습니다: {url}"));
+        let comment = self.mask(&format!("{note}{url}"));
         self.once(run, attempts, step::COMMENT, || {
             let sent = self.tracker.comment(cx, id, &comment);
             sent.map(|()| String::new()).map_err(|e| e.to_string())
@@ -127,7 +145,7 @@ impl Deps {
     ) -> Result<String, String> {
         let journal = |e| format!("저널: {e}");
         if let Some(before) = self.recorder.done(run, name).map_err(journal)? {
-            return Ok(before);
+            return Ok(before.detail);
         }
         let started = (self.now)();
         let detail = go().inspect_err(|why| self.step(run, attempt, name, &started, false, why))?;

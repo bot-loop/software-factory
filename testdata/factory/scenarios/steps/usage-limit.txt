@@ -1,0 +1,14 @@
+# 사용량 한도에 걸리면 일감을 되돌리고 남은 일감을 부르지 않는다. 그 밖의 실패는 다음 일감으로 넘어간다.
+sh sh task.sh a T-1 "첫째" high && sh task.sh a T-2 "둘째" medium
+sh echo 'echo "You have hit your limit"; exit 1' > p/a/act.sh
+sh printf 'limits: {max_attempts: 1}\n' >> p/a/factory.yaml
+sh sed -i.bak 's|^agent: .*|agent: {command: ['"$PWD"'/p/a/agent.sh], limit_patterns: ["hit your limit"]}|' p/a/factory.yaml
+factory 0 -c p/a/factory.yaml poll
+sql SELECT count(*) = 1 FROM runs
+factory 0 -c p/a/factory.yaml list
+sees T-1
+sh echo 'echo 고장; exit 2' > p/a/act.sh
+factory 0 -c p/a/factory.yaml poll
+sees T-1 실패: 
+sees T-2 실패: 
+factory 0 -c p/a/factory.yaml status

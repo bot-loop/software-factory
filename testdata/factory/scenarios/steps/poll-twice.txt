@@ -1,0 +1,26 @@
+# 준비된 일감을 우선순위 순으로 처리하고, 다시 돌리면 할 일이 없다. 읽기 명령은 저널이 없을 때도 돈다.
+factory 0 -c p/a/factory.yaml status
+sees 사람 차례 0
+factory 0 -c p/a/factory.yaml stats
+sh sh task.sh a T-1 "나중 것" low && sh task.sh a T-2 "먼저 할 것" high
+sh printf -- '---\ntitle: 조건 없음\nstatus: ready\npriority: medium\n---\n설명\n' > p/a/tasks/T-3.md
+factory 0 -c p/a/factory.yaml list
+sees T-2	우선순위 2
+factory 0 -c p/a/factory.yaml poll
+sees T-2: published
+sees T-3: skipped
+factory 0 -c p/a/factory.yaml poll
+sees T-3: skipped
+factory 0 -c p/a/factory.yaml list
+factory 0 -c p/a/factory.yaml status
+sees 검토 대기 2
+factory 0 -c p/a/factory.yaml stats
+sees 첫 시도에 올라감: 2/2 (100%)
+factory 0 -c p/a/factory.yaml stats -since 7d
+sees 이후에 시작한 실행
+factory 0 -c p/a/factory.yaml stats -since 0w
+factory 1 -c p/a/factory.yaml stats -since 어제
+factory 1 -c p/a/factory.yaml stats 7d
+sql UPDATE runs SET ended_at = started_at + 3725400
+factory 0 -c p/a/factory.yaml stats
+sees 1h2m5s

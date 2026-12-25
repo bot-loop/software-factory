@@ -3,9 +3,14 @@
 //! 바깥 도구는 `roles`로만 부르고 파일과 프로세스를 직접 열지 않는다.
 //! 저널과 진행 로그에 글을 적는 자리는 `recorder` 하나이고, 나머지 자리는 `Masked`만 받는다.
 
+mod poll;
 mod publish;
 mod recorder;
+mod resume;
+mod rework;
 mod run;
+mod scout;
+mod settle;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -14,12 +19,15 @@ use std::time::Duration;
 
 use jiff::Zoned;
 
+pub use poll::{poll, Results};
 pub use recorder::{Log, Recorder, Sink, Spent, Step};
 pub use run::run;
+pub use scout::{scout, CheckEnd, CheckResult};
+pub use settle::clean;
 
 use crate::core::{Cause, Outcome, Task};
-use crate::io::host::Clock;
-use crate::io::state::{PromptDir, StateFile};
+use crate::io::host::{self, Clock, FreeBytes};
+use crate::io::state::{BaselineFile, PromptDir, StateFile};
 use crate::io::workspace::RepoRef;
 use crate::judge::outgoing::{Masked, Masker, Secrets};
 use crate::roles::{Agent, Cancel, Memory, Notifier, Publisher, RunRecord, Runner, Stop, Tracker};
@@ -82,6 +90,54 @@ pub struct Deps {
     pub factory_version: String,
     /// 있으면 실행마다 이 에이전트 프로그램의 버전을 저널에 적는다
     pub agent_program: Option<String>,
+    /// `poll`과 `scout`에만 쓰는 것
+    pub cycle: Cycle,
+}
+
+/// 주기 실행의 상한과 켜고 끄는 것이다. 수가 0이면 그 기능을 쓰지 않는다.
+#[derive(Clone, Debug)]
+pub struct Cycle {
+    /// 검토를 기다리는 일감이 이만큼이면 새 일감을 시작하지 않는다
+    pub max_in_review: i64,
+    /// 오늘(지금 시간대의 0시부터) 시작한 실행이 이만큼이면 새 일감과 재작업을 시작하지 않는다
+    pub max_runs_per_day: i64,
+    /// 일감 하나에서 실패한 check로 여는 재작업의 상한
+    pub max_ci_reworks: i64,
+    /// 이만큼 검토를 기다린 일감을 알린다
+    pub review_reminder_days: i64,
+    pub notify_conflicts: bool,
+    /// 병합을 확인한 뒤 이 날수 동안 되돌렸는지 본다
+    pub revert_watch_days: i64,
+    /// 이 날수 안에 병합한 것을 점검 일감에 늘어놓는다
+    pub scout_merged_days: i64,
+    /// 남은 디스크가 이보다 적으면 새 일감과 재작업을 시작하지 않는다
+    pub min_free_bytes: u64,
+    pub free_bytes: FreeBytes,
+    /// 디스크를 재는 곳
+    pub state_dir: PathBuf,
+    /// 점검마다 지난 결과를 두는 파일
+    pub baseline: BaselineFile,
+}
+
+impl Cycle {
+    /// 상한을 모두 끈 것이다.
+    pub fn off(state_dir: PathBuf) -> Cycle {
+        Cycle {
+            max_in_review: 0,
+            max_runs_per_day: 0,
+            max_ci_reworks: 0,
+            review_reminder_days: 0,
+            notify_conflicts: false,
+            revert_watch_days: 0,
+            scout_merged_days: 0,
+            min_free_bytes: 0,
+            free_bytes: host::free_bytes,
+            baseline: BaselineFile {
+                path: state_dir.join("checks-baseline.json"),
+            },
+            state_dir,
+        }
+    }
 }
 
 /// 실행 한 번의 결과다. 글은 모두 가린 것이다.
@@ -99,6 +155,8 @@ pub struct RunResult {
 pub struct RunError {
     pub result: RunResult,
     pub message: Masked,
+    /// 에이전트의 사용량 한도로 멈췄는지. 그 뒤로는 에이전트를 부르지 않는다
+    pub limited: bool,
 }
 
 impl fmt::Display for RunError {
@@ -122,6 +180,10 @@ const NOTICE_TAIL: usize = 1000;
 /// 실행 기록 메모 하나의 글자 수 상한이다.
 const NOTE_MAX: usize = 2000;
 
+fn journal(e: ::journal::JournalError) -> String {
+    format!("저널: {e}")
+}
+
 /// 흐름을 멈추는 결과다.
 struct Halt {
     outcome: Outcome,
@@ -142,7 +204,11 @@ impl Deps {
             ..RunResult::default()
         };
         let message = self.mask(message);
-        RunError { result, message }
+        RunError {
+            result,
+            message,
+            limited: false,
+        }
     }
 
     /// 신호로 멈췄다. 실행을 닫지 않아 다음에 이어 간다.

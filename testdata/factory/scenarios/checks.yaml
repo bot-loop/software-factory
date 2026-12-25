@@ -1,0 +1,14 @@
+# scout.txt가 대상 레포의 .factory.yaml 끝에 붙인다. @DIR@은 프로젝트 폴더다.
+setup:
+  - echo setup >> @DIR@/setup.log
+checks:
+  - name: 앱
+    run: echo '```'; cat app.txt; grep -q 고침 app.txt
+    done: [app.txt에 고침이 있다]
+    scope: [app.txt, docs/]
+  - name: 문서
+    run: "printf '경고: 오래된 문서\\n보통 줄\\n경고\\t둘째\\n'"
+    every: 3
+  - name: 배포만
+    run: "true"
+    paths: [deploy/]

@@ -57,11 +57,17 @@ const LAYERS: &[(&str, Layer)] = &[
     ("io/state.rs", Layer::Io),
     ("io/workspace.rs", Layer::Io),
     ("pipeline/mod.rs", Layer::Pipeline),
+    ("pipeline/poll.rs", Layer::Pipeline),
     ("pipeline/publish.rs", Layer::Pipeline),
     ("pipeline/recorder.rs", Layer::Pipeline),
+    ("pipeline/resume.rs", Layer::Pipeline),
+    ("pipeline/rework.rs", Layer::Pipeline),
     ("pipeline/run.rs", Layer::Pipeline),
+    ("pipeline/scout.rs", Layer::Pipeline),
+    ("pipeline/settle.rs", Layer::Pipeline),
     ("cli/mod.rs", Layer::Cli),
     ("cli/replay.rs", Layer::Cli),
+    ("cli/status.rs", Layer::Cli),
     ("main.rs", Layer::Cli),
 ];
 
@@ -275,6 +281,7 @@ fn upper_layers_touch_the_outside_only_through_io() {
         forbidden_names(&read("cli/replay.rs")),
         ["std::io", "Instant::now", "crate::io"]
     );
+    assert_eq!(forbidden_names(&read("cli/status.rs")), ["crate::pipeline"]);
     assert_eq!(forbidden_names(&read("main.rs")), ["std::process"]);
 }
 
@@ -311,8 +318,18 @@ fn only_the_recorder_writes_text() {
             "versions(&self,run:i64,factory:&str,agent:&Masked)->Result<()>",
             "base_sha(&self,run:i64,sha:&str)->Result<()>",
             "pushed(&self,run:i64,sha:&str)->Result<()>",
-            "done(&self,run:i64,name:&str)->Result<Option<String>>",
+            "done(&self,run:i64,name:&str)->Result<Option<DoneStep>>",
             "spec_blocks(&self,task:&str)->Result<i64>",
+            "last_handled(&self,task:&str)->Result<Timestamp>",
+            "ci_rework(&self,run:i64,sha:&str)->Result<()>",
+            "ci_reworks(&self,task:&str,sha:&str)->Result<CiReworks>",
+            // 결말의 이름은 소스에 적힌 글이고 나머지는 커밋이다
+            "settle(&self,task:&str,s:&Settled)->Result<()>",
+            "merge_sha(&self,task:&str,c:&MergeCommit)->Result<()>",
+            "pending_review(&self,task:&str)->Result<Option<Pending>>",
+            // 점검 이름은 대상 레포의 설정에서, 일감 ID는 창구에서 온다
+            "check_task(&self,check:&str)->Result<Option<CheckTask>>",
+            "record_check(&self,check:&str,task:&str)->Result<()>",
             // 진행 로그. 받은 뒤에 가린다
             "line(&self,text:&str)",
         ]

@@ -1,0 +1,19 @@
+# 사람의 수정 요청을 올려 둔 브랜치에서 이어서 고친다. 보호 경로를 바꾼 재작업은 멈춘다.
+sh sh task.sh a T-1 "고칠 것" high
+factory 0 -c p/a/factory.yaml poll
+sh sleep 0.05; echo '파일에 한 줄을 더해 주세요' > p/a/changes/T-1.review.md
+sh echo 'echo 더함 >> hello.txt; echo 고침' > p/a/act.sh
+factory 0 -c p/a/factory.yaml poll
+sees T-1 수정 요청 1건 반영
+sees T-1: published
+sh grep -q '한 줄을 더해 주세요' p/a/prompts.log
+sh test "$(git -C p/a/remote.git show factory/T-1:hello.txt | tr '\n' ' ')" = "ok 더함 "
+factory 0 -c p/a/factory.yaml poll
+sh sleep 0.05; echo '배포 스크립트도 고쳐 주세요' > p/a/changes/T-1.review.md
+sh echo 'echo 바꿈 > deploy/run.sh; echo 고침' > p/a/act.sh
+factory 0 -c p/a/factory.yaml poll
+sees T-1: escalated
+sql SELECT cause = 'protected_path' FROM runs ORDER BY id DESC LIMIT 1
+sh test "$(wc -l < p/a/pushes.log | tr -d ' ')" = 2
+factory 0 -c p/a/factory.yaml status
+sees 사람 차례 1

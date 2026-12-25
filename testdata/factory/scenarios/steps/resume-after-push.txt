@@ -1,0 +1,15 @@
+# 올린 뒤에 멈춘 실행은 남은 단계만 한다. 에이전트를 다시 부르지 않고 다시 올리지도 않는다.
+sh sh task.sh a T-1 "올린 뒤 멈춤" high && echo 막음 > p/a/changes
+sh printf 'echo ok > hello.txt\necho "문서 불일치: README는 @someone 과 #12를 말함"\n' > p/a/act.sh
+factory 0 -c p/a/factory.yaml poll
+sees T-1 실패: 검토 요청 열기
+sql SELECT ended_at IS NULL AND pushed_sha != '' FROM runs
+factory 0 -c p/a/factory.yaml poll
+sees T-1 올린 뒤 단계부터 이어 감
+sh rm p/a/changes
+factory 0 -c p/a/factory.yaml poll
+sees T-1: published
+sql SELECT count(*) = 1 FROM steps WHERE name = 'push' AND ok = 1
+sql SELECT count(*) = 1 FROM steps WHERE name = 'agent'
+sh test "$(cat p/a/pushes.log)" = push
+factory 0 -c p/a/factory.yaml poll

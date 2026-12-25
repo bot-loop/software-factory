@@ -1,0 +1,13 @@
+# 프로젝트 여럿을 함께 돌려도 이름순으로 찍는다. 하나의 오류가 나머지를 막지 않는다.
+sh sh task.sh a T-1 "느린 것" high && sh task.sh b T-1 "빠른 것" high
+sh echo 'sleep 1; echo ok > hello.txt' > p/a/act.sh
+factory 0 -C p -j 2 list
+factory 0 -C p -j 2 poll
+sees == b
+factory 0 -C p status
+sees 검토 대기 1
+factory 0 -C p stats
+factory 0 -C p -j 2 clean
+factory 0 -C p -j 2 scout
+sh mkdir p/c && echo 'nope: 1' > p/c/factory.yaml
+factory 1 -C p -j 2 poll

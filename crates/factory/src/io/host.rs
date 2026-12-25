@@ -34,6 +34,9 @@ pub fn env(name: &str) -> Result<String, String> {
     value.into_string().map_err(not_text)
 }
 
+/// 남은 디스크를 재는 것. 테스트가 정해진 값으로 바꿔 끼운다.
+pub type FreeBytes = fn(&Path) -> io::Result<u64>;
+
 /// `dir`가 있는 파일 시스템에서 일반 사용자가 쓸 수 있는 바이트다. Go `freeBytes`.
 /// macOS의 `statvfs`는 블록 수가 32비트라 Go와 같은 `statfs`를 부른다.
 pub fn free_bytes(dir: &Path) -> io::Result<u64> {

@@ -1,16 +1,22 @@
 //! 저널과 진행 로그에 글을 적는 자리. `journal`은 `Masked`를 모르므로 여기서만 풀어 적는다.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use jiff::Timestamp;
 use jiff::Zoned;
-use journal::{CoreJournal, Finding, Finish, JournalError, StepRecord, Usage};
+use journal::{
+    CheckTask, CiReworks, CoreJournal, DoneStep, Entry, Finding, Finish, JournalError, OpenRun,
+    Pending, Reader, StepRecord, Usage, Watch,
+};
 
 use crate::core::{Cause, Outcome};
 use crate::io;
 use crate::io::host::Clock;
 use crate::judge::outgoing::{Masked, Masker};
 use crate::judge::plan::ShadowVerdict;
+use crate::roles::{MergeCommit, Settled};
 
 /// 바깥으로 글이 나가는 자리다. 자리마다 비밀값을 심어 보는 사례가 `every_sink_masks_planted_secrets`에 있어야 한다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -74,6 +80,8 @@ pub struct Step<'a> {
 /// 저널에 적는 길은 이것 하나다. 상태 폴더의 `lock`을 쥔 동안만 연다.
 pub struct Recorder {
     journal: CoreJournal,
+    /// 최근 병합처럼 읽기 전용 연결로만 읽는 것에 쓴다
+    path: PathBuf,
     now: Clock,
 }
 
@@ -82,18 +90,24 @@ type Result<T> = std::result::Result<T, JournalError>;
 impl Recorder {
     /// 이미 있는 저널을 연다. Go가 쓰는 저널이면 `NotHandedOver`다.
     pub fn open(path: &Path, now: Clock) -> Result<Recorder> {
-        let journal = CoreJournal::open(path)?;
-        Ok(Recorder { journal, now })
+        CoreJournal::open(path).map(|journal| Recorder::with(journal, path, now))
     }
 
     /// 저널이 없으면 만든다. 새로 만든 저널은 처음부터 Rust의 것이다.
     pub fn open_or_create(path: &Path, now: Clock) -> Result<Recorder> {
         match Recorder::open(path, now) {
             Err(JournalError::Missing(_)) => {
-                let journal = CoreJournal::create(path)?;
-                Ok(Recorder { journal, now })
+                CoreJournal::create(path).map(|journal| Recorder::with(journal, path, now))
             }
             opened => opened,
+        }
+    }
+
+    fn with(journal: CoreJournal, path: &Path, now: Clock) -> Recorder {
+        Recorder {
+            journal,
+            path: path.to_path_buf(),
+            now,
         }
     }
 
@@ -196,9 +210,9 @@ impl Recorder {
         self.journal.pushed(run, sha)
     }
 
-    /// 이 실행에서 이미 성공한 단계가 남긴 글이다.
-    pub(super) fn done(&self, run: i64, name: &str) -> Result<Option<String>> {
-        Ok(self.journal.done(run, name)?.map(|d| d.detail))
+    /// 이 실행에서 이미 성공한 단계다.
+    pub(super) fn done(&self, run: i64, name: &str) -> Result<Option<DoneStep>> {
+        self.journal.done(run, name)
     }
 
     pub(super) fn run_cost(&self, run: i64) -> Result<i64> {
@@ -212,10 +226,98 @@ impl Recorder {
     pub(super) fn finding_keys(&self, most: usize) -> Result<Vec<String>> {
         self.journal.finding_keys(most)
     }
+
+    /// 닫히지 않은 실행이다. 오래된 것부터다.
+    pub(super) fn unfinished(&self) -> Result<Vec<OpenRun>> {
+        self.journal.unfinished()
+    }
+
+    /// 이 일감에서 끝까지 간 마지막 실행이 시작된 때다. 없으면 가장 이른 때라 모든 요청이 그 뒤다.
+    pub(super) fn last_handled(&self, task: &str) -> Result<Timestamp> {
+        let at = self.journal.last_handled(task)?;
+        Ok(at.map_or(Timestamp::MIN, timestamp))
+    }
+
+    pub(super) fn started_since(&self, since: &Zoned) -> Result<i64> {
+        self.journal.started_since(millis(since))
+    }
+
+    pub(super) fn ci_rework(&self, run: i64, sha: &str) -> Result<()> {
+        self.journal.ci_rework(run, sha)
+    }
+
+    pub(super) fn ci_reworks(&self, task: &str, sha: &str) -> Result<CiReworks> {
+        self.journal.ci_reworks(task, sha)
+    }
+
+    /// 검토 요청의 결말을 아직 모르는 일감이다.
+    pub(super) fn unsettled(&self) -> Result<Vec<String>> {
+        self.journal.unsettled()
+    }
+
+    pub(super) fn settle(&self, task: &str, s: &Settled) -> Result<()> {
+        (self.journal).settle(task, s.end.as_str(), &s.head, self.at())
+    }
+
+    pub(super) fn settled_tasks(&self) -> Result<BTreeMap<String, bool>> {
+        self.journal.settled_tasks()
+    }
+
+    /// `since` 뒤에 병합을 확인했지만 병합 커밋을 모르는 실행이다.
+    pub(super) fn merge_unknown(&self, since: Timestamp) -> Result<Vec<Watch>> {
+        self.journal.merge_unknown(since.as_millisecond())
+    }
+
+    pub(super) fn merge_sha(&self, task: &str, c: &MergeCommit) -> Result<()> {
+        (self.journal).merge_sha(task, &c.sha, Some(c.merged_at.as_millisecond()))
+    }
+
+    /// 되돌려졌는지 볼 실행이다.
+    pub(super) fn watched(&self, since: Timestamp) -> Result<Vec<Watch>> {
+        self.journal.watched(since.as_millisecond())
+    }
+
+    pub(super) fn reverted(&self, run: i64) -> Result<()> {
+        self.journal.reverted(run, self.at())
+    }
+
+    pub(super) fn pending_review(&self, task: &str) -> Result<Option<Pending>> {
+        self.journal.pending_review(task)
+    }
+
+    pub(super) fn remind(&self, run: i64, at: &Zoned) -> Result<()> {
+        self.journal.remind(run, millis(at))
+    }
+
+    pub(super) fn check_task(&self, check: &str) -> Result<Option<CheckTask>> {
+        self.journal.check_task(check)
+    }
+
+    pub(super) fn record_check(&self, check: &str, task: &str) -> Result<()> {
+        self.journal.record_check(check, task, self.at())
+    }
+
+    /// `since` 뒤에 병합을 확인한 실행이다. 확인한 차례다.
+    pub(super) fn merged_since(&self, since: Timestamp) -> Result<Vec<Entry>> {
+        let news = Reader::open(&self.path)?.digest(since.as_millisecond())?;
+        let mut merged = news.merged;
+        merged.sort_by_key(|e| e.settled_at);
+        Ok(merged)
+    }
 }
 
 fn millis(at: &Zoned) -> i64 {
     at.timestamp().as_millisecond()
+}
+
+/// 저널에 적힌 때다. 적을 수 있는 범위 밖의 수는 끝의 값으로 읽는다.
+pub(super) fn timestamp(millis: i64) -> Timestamp {
+    let end = if millis < 0 {
+        Timestamp::MIN
+    } else {
+        Timestamp::MAX
+    };
+    Timestamp::from_millisecond(millis).unwrap_or(end)
 }
 
 /// 진행 로그. 줄마다 가린 뒤에 내보낸다.
