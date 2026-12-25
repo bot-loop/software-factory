@@ -1,0 +1,333 @@
+[
+  {
+    "name": "setup, offline true",
+    "drop": [
+      "GITHUB_TOKEN",
+      "JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "agent_keep": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "offline": true,
+    "phase": "setup",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=https://proxy.example",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "PATH=/bin"
+    ]
+  },
+  {
+    "name": "agent, offline true",
+    "drop": [
+      "GITHUB_TOKEN",
+      "JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "agent_keep": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "offline": true,
+    "phase": "agent",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN",
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=https://proxy.example",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "PATH=/bin"
+    ]
+  },
+  {
+    "name": "verify, offline true",
+    "drop": [
+      "GITHUB_TOKEN",
+      "JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "agent_keep": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "offline": true,
+    "phase": "verify",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "CARGO_NET_OFFLINE=true",
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=off",
+      "GOTOOLCHAIN=local",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "PATH=/bin",
+      "PIP_NO_INDEX=1",
+      "npm_config_offline=true"
+    ]
+  },
+  {
+    "name": "setup, offline false",
+    "drop": [
+      "GITHUB_TOKEN",
+      "JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "agent_keep": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "offline": false,
+    "phase": "setup",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=https://proxy.example",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "PATH=/bin"
+    ]
+  },
+  {
+    "name": "agent, offline false",
+    "drop": [
+      "GITHUB_TOKEN",
+      "JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "agent_keep": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "offline": false,
+    "phase": "agent",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN",
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=https://proxy.example",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "PATH=/bin"
+    ]
+  },
+  {
+    "name": "verify, offline false",
+    "drop": [
+      "GITHUB_TOKEN",
+      "JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "agent_keep": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "offline": false,
+    "phase": "verify",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=https://proxy.example",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "PATH=/bin"
+    ]
+  },
+  {
+    "name": "지울 이름 없이 오프라인만",
+    "drop": [],
+    "agent_keep": [],
+    "offline": true,
+    "phase": "verify",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CARGO_NET_OFFLINE=true",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=off",
+      "GOTOOLCHAIN=local",
+      "HOME=/h",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "KEEP_ME=a=b",
+      "PATH=/bin",
+      "PIP_NO_INDEX=1",
+      "npm_config_offline=true"
+    ]
+  },
+  {
+    "name": "지울 이름에 없는 agent_keep",
+    "drop": [
+      "GITHUB_TOKEN"
+    ],
+    "agent_keep": [
+      "OTHER"
+    ],
+    "offline": false,
+    "phase": "agent",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN",
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=https://proxy.example",
+      "HOME=/h",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "KEEP_ME=a=b",
+      "PATH=/bin"
+    ]
+  },
+  {
+    "name": "오프라인 이름을 지우기로 적음",
+    "drop": [
+      "GOPROXY"
+    ],
+    "agent_keep": [],
+    "offline": true,
+    "phase": "verify",
+    "environ": [
+      "PATH=/bin",
+      "HOME=/h",
+      "KEEP_ME=a=b",
+      "GOPROXY=https://proxy.example",
+      "GITHUB_TOKEN_FILE=/f",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN"
+    ],
+    "env": [
+      "ANTHROPIC_API_KEY=dummy-ANTHROPIC_API_KEY",
+      "CARGO_NET_OFFLINE=true",
+      "CLAUDE_CODE_OAUTH_TOKEN=dummy-CLAUDE_CODE_OAUTH_TOKEN",
+      "GITHUB_TOKEN=dummy-GITHUB_TOKEN",
+      "GITHUB_TOKEN_FILE=/f",
+      "GOPROXY=off",
+      "GOTOOLCHAIN=local",
+      "HOME=/h",
+      "JIRA_API_TOKEN=dummy-JIRA_API_TOKEN",
+      "KEEP_ME=a=b",
+      "PATH=/bin",
+      "PIP_NO_INDEX=1",
+      "npm_config_offline=true"
+    ]
+  },
+  {
+    "name": "빈 값과 소문자 이름",
+    "drop": [
+      "github_token"
+    ],
+    "agent_keep": [],
+    "offline": true,
+    "phase": "verify",
+    "environ": [
+      "EMPTY=",
+      "GITHUB_TOKEN=x",
+      "npm_config_offline=false",
+      "NPM_CONFIG_OFFLINE=false"
+    ],
+    "env": [
+      "CARGO_NET_OFFLINE=true",
+      "EMPTY=",
+      "GITHUB_TOKEN=x",
+      "GOPROXY=off",
+      "GOTOOLCHAIN=local",
+      "NPM_CONFIG_OFFLINE=false",
+      "PIP_NO_INDEX=1",
+      "npm_config_offline=true"
+    ]
+  }
+]

@@ -235,12 +235,14 @@ pub enum Program { Git, Docker }
 pub struct Spawn<'a> {
     pub argv: &'a [OsString],            // argv[0]이 프로그램. 셸을 거치지 않음
     pub dir: Option<&'a Path>,
-    pub env: EnvPlan<'a>,                // Inherit | Without(이름들) + 더할 값
+    pub env: EnvPlan,                    // 뺄 이름들과 더할 값. 기본값은 그대로 물려줌
     pub stdin: &'a [u8],
     pub streams: Streams,                // Merged(한 파이프) | StdoutOnly
 }
 pub fn run(cx: &Cancel, s: Spawn) -> Result<Exit, ProcError>;
-pub fn program(p: Program, args: &[OsString]) -> Vec<OsString>;
+pub fn program(p: Program, args: &[impl AsRef<OsStr>]) -> Vec<OsString>;
+/// Git과 Docker를 부르고 앞뒤 공백을 뺀 출력을 돌려준다. 실패의 글은 Go gitx와 같다
+pub fn call(cx: &Cancel, p: Program, args, dir, env, streams) -> Result<String, CallError>;
 
 /// 순수 함수. Go Docker.Args와 같은 순서의 인자를 낸다.
 pub fn docker_args(d: &Docker, name: &str, dir: &Path, phase: Phase, argv: &[String], via: Option<&Egress>) -> Vec<String>;
@@ -251,6 +253,15 @@ pub fn docker_args(d: &Docker, name: &str, dir: &Path, phase: Phase, argv: &[Str
 - Docker는 취소 때 `docker kill` 뒤 `docker rm -f`를 부르고, 그 실패를 오류에 붙임. 종료 코드 125는 docker 자신의 실패라 오류임
 - 셸은 대상 레포의 `setup`·`verify`·`checks`와 사례의 `holdout`에 적힌 명령을 Runner에 줄 때만 씀. `["sh", "-c", <적힌 글 그대로>]`이고 팩토리가 값을 이어 붙이지 않음. `doctor`의 도구 찾기는 고정 글에 이름을 위치 인자로 넘김(Go와 같음)
 - 이슈 #8은 `gh`도 자식 프로세스로 부른다고 적지만 Go가 `gh`를 부르지 않으므로 `Program`에 넣지 않음. 필요해지면 `Program::Gh`로 더함
+
+단위 4를 구현하며 더하거나 바꾼 것은 아래임.
+
+- 취소 때 docker 명령을 먼저 끝내고 `docker kill`, `docker rm -f`를 부름. Go는 `docker kill`이 먼저임. 프로세스를 끝내는 곳을 `io::proc` 하나로 둔 결과이고, 컨테이너와 네트워크가 남지 않는 것은 같음
+- `docker rm -f`가 됐거나 컨테이너가 이미 없으면(`--rm`이 먼저 지움) `docker kill`의 실패는 붙이지 않음. 남은 것이 없음
+- `RunnerError`와 `AgentError`가 멈추기 전까지의 출력과 답을 함께 가짐. 실패한 실행에도 든 비용이 있고 Go도 오류와 출력을 함께 돌려줌
+- `docker_args`가 순수 함수로 남도록 사용자 번호를 `Docker`의 필드(`user`)로 둠. `Docker::new`가 채움
+- `RunRecord`의 제목도 `Masked`임. 일감 제목에 비밀값이 들 수 있음
+- 파이프를 만들고 띄우는 동안 잠금을 쥠. macOS에서 다른 스레드가 띄운 자식이 파이프를 물려받는 틈을 막음(Go의 `ForkLock` 자리)
 
 ### `io::workspace`
 
@@ -409,7 +420,7 @@ Rust `factory`는 `factoryd`에 부탁하지 않고 `journal` 크레이트로 �
 |---|---|---|
 | 판정 | 지시 글, 답 읽기, 경로 규칙, 가림, diff 세기, 설정 오류, 재생 비교 | `testdata/factory/judge/*.json`을 Go 테스트와 Rust 테스트가 함께 읽음 |
 | 어댑터 | GitHub, Jira, 웹훅의 요청과 결과 | `testdata/factory/http/*.json`(부르기, 주고받은 요청과 답, 결과)을 양쪽의 가짜 서버가 읽음 |
-| 실행기 | docker 인자, 환경변수 | `testdata/factory/judge/docker-args.json`, PATH 앞의 가짜 `docker` |
+| 실행기 | docker 인자, 환경변수, 에이전트 다시 부르기 | `testdata/factory/judge/`의 `docker-args.json`, `host-env.json`, `agent-run.json`, PATH 앞의 가짜 `docker` |
 | 명령 | `list`, `run`, `poll`, `scout`, `clean`, `status`, `stats`, `digest`, `init`, `doctor` | `testdata/factory/scenarios/`의 차례를 두 바이너리로 돌림 |
 | 재생 | 실행의 모든 단계 | `testdata/factory/replay/`의 사례를 두 바이너리의 `replay run`으로 돌림 |
 
@@ -469,6 +480,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | 자식 출력의 깨진 UTF-8 | 바이트 그대로 저널에 남음 | U+FFFD | Rust 글은 UTF-8만 담음 |
 | 이름이 UTF-8이 아닌 파일을 바꿈 | 그대로 올림 | `failed`(`error`) | 경로 규칙과 저널에 이름을 정확히 적을 수 없음. 드묾 |
 | 값이 UTF-8이 아닌 비밀값 | 그대로 가림 | 시작하지 않고 종료 코드 1 | 가리지 못한 채 돌지 않게 함 |
+| `git`과 짧은 `docker` 명령이 남긴 손자가 출력을 쥐고 있음 | 손자가 놓을 때까지 기다림 | 10초 뒤 멈춤. 명령이 성공했어도 출력을 다 받지 못한 오류임 | 자식을 기다리는 길이 하나임. Go도 에이전트와 검증 명령에는 같은 상한을 둠 |
 | 에이전트 답의 JSON에서 같은 열쇠가 되풀이되고 뒤 목록에 `null`이 있음 | 앞 목록의 같은 자리 값이 남음(`"criteria":[true],"criteria":[null]`이 `true`) | `null` 자리는 빈 글이나 `false` | Go가 배열 메모리를 다시 써서 생기는 값임. 남은 `true`를 충족으로 읽지 않게 함 |
 | 에이전트 출력의 비용이나 턴 수가 64비트를 넘침 | 음수로 돎 | 최댓값에 멈춤 | 비용 상한을 피해 가지 않게 함. 실제로 나올 수 없는 값임 |
 | 에이전트 답의 JSON이 만 겹 넘게 겹침 | 읽지 못함 | 읽음 | `serde_json`이 읽지 않는 값의 깊이를 세지 않음 |
@@ -476,6 +488,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | HTTP 요청 중 신호 | 바로 끊음 | 그 요청이 끝난 뒤(60초까지) | blocking 클라이언트의 한계 |
 
 - `factory_version`은 `NORMALIZED`에 있어 허용 차이 파일에 적지 않음
+- `git`의 손자는 재생 사례로 만들지 않고 `grandchildren_holding_the_output_do_not_hang_the_run`으로 봄
 - 이름이나 값이 UTF-8이 아닌 둘과 HTTP 신호는 재생 사례로 만들지 않고 Rust 테스트로만 봄: `non_utf8_file_name_stops_the_run`, `non_utf8_secret_refuses_to_start`(단위 9), `signal_waits_for_the_running_request`(단위 7)
 
 ## 안전장치와 테스트

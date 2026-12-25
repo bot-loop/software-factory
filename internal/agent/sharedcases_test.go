@@ -2,12 +2,18 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"testing"
+	"time"
+
+	"software-factory/internal/runner"
 )
 
 // Rust crates/factory가 같은 파일을 읽어 Go와 같은 판정을 내는지 본다(crates/factory/tests/shared.rs).
@@ -108,5 +114,67 @@ func TestParse_SharedCases(t *testing.T) {
 			}
 			return c
 		})
+	})
+}
+
+// scripted는 부를 때마다 정해 둔 다음 결과를 내는 Runner다.
+type scripted struct {
+	runs  []scriptedRun
+	calls int
+}
+
+type scriptedRun struct {
+	Output string `json:"output"`
+	Exit   int    `json:"exit"`
+	Fail   string `json:"fail,omitempty"` // 명령을 끝까지 돌리지 못한 까닭
+}
+
+func (s *scripted) Run(context.Context, string, runner.Phase, []string, string) (string, int, error) {
+	r := s.runs[s.calls]
+	s.calls++
+	if r.Fail != "" {
+		return r.Output, r.Exit, errors.New(r.Fail)
+	}
+	return r.Output, r.Exit, nil
+}
+
+type runCase struct {
+	Name       string        `json:"name"`
+	Retries    int           `json:"retries"`
+	Runs       []scriptedRun `json:"runs"`
+	Calls      int           `json:"calls"`
+	Kind       string        `json:"kind"` // ok, limit, budget, failed
+	Error      string        `json:"error"`
+	Logs       []string      `json:"logs"`
+	Text       string        `json:"text"`
+	CostMicros int64         `json:"cost_micros"`
+	Turns      int           `json:"turns"`
+	Model      string        `json:"model"`
+}
+
+// 에이전트 명령을 부르고 다시 부르는 흐름의 결과, 오류 글, 진행 로그, 비용이 Rust와 같은지 본다.
+func TestCommand_SharedCases(t *testing.T) {
+	sharedCases(t, "agent-run.json", 20, func(c runCase) runCase {
+		s := &scripted{runs: c.Runs}
+		c.Logs = []string{}
+		out, err := Command{Runner: s, Retries: c.Retries, RetryDelay: 2 * time.Millisecond,
+			LimitPatterns: compiled(DefaultLimitPatterns), TransientPatterns: compiled(DefaultTransientPatterns),
+			Logf: func(format string, args ...any) { c.Logs = append(c.Logs, fmt.Sprintf(format, args...)) },
+		}.Run(context.Background(), t.TempDir(), "지시")
+		r := Parse(out)
+		c.Calls, c.Text, c.CostMicros, c.Turns, c.Model = s.calls, r.Text, r.CostMicros, r.Turns, r.Model
+		switch {
+		case err == nil:
+			c.Kind, c.Error = "ok", ""
+			return c
+		case errors.Is(err, ErrUsageLimit):
+			c.Kind = "limit"
+		case errors.Is(err, ErrBudget):
+			c.Kind = "budget"
+		default:
+			c.Kind = "failed"
+		}
+		c.Error = err.Error()
+		return c
 	})
 }
