@@ -354,7 +354,13 @@ INSERT INTO shadow_merges (run_id, risk, would_merge, created_at) VALUES (1, 'lo
             assert_eq!((found[0].place.as_str(), found.len()), (table, 1));
         }
         assert!(seen > 50, "열 {seen}개만 봤음");
-        for (table, column, _) in NORMALIZED {
+        for (table, column, how) in NORMALIZED {
+            // 있고 없음만 보는 방법을 시각이 아닌 열에 쓰면 값이 달라도 지나간다
+            assert_eq!(
+                *how == How::Time,
+                column.ends_with("_at"),
+                "{table}.{column}"
+            );
             let columns = &go.tables[table].columns;
             assert!(
                 columns.iter().any(|c| c == column),

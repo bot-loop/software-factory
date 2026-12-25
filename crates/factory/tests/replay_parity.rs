@@ -619,11 +619,13 @@ impl Fixture {
 fn replay_leaves_the_production_state_alone() {
     // 운영 상태 폴더를 적지 않아 설정 파일 옆의 .factory인 때와 절대 경로로 적은 때
     for (state, extra) in [(".factory", ""), ("state", "work_dir: STATE\n")] {
-        let more = "memory: {dir: memory}\ntracker: {kind: localmd, dir: tasks}\npublisher: {kind: local, dir: changes}\nnotifier: {kind: log, path: notify.log}\nheartbeat: {url_env: NOPE}\nlimits: {max_runs_per_day: 1, max_in_review: 1}\n";
+        let more = "memory: {dir: MEMORY}\ntracker: {kind: localmd, dir: tasks}\npublisher: {kind: local, dir: changes}\nnotifier: {kind: log, path: notify.log}\nheartbeat: {url_env: NOPE}\nlimits: {max_runs_per_day: 1, max_in_review: 1}\n";
         let f = Fixture::new(DONE, more);
         let extra = extra.replace("STATE", &f.dir.at(state));
         let config = f.dir.0.join("factory.yaml");
-        write(&config, &(read(&config) + &extra));
+        // 문맥 폴더가 절대 경로여야, 바꾸지 않은 설정이 운영의 실행 기록에 닿는다
+        let filled = read(&config).replace("MEMORY", &f.dir.at("memory"));
+        write(&config, &(filled + &extra));
         f.case("a", "holdout: [test ! -f later.txt]\n", BODY);
         for name in ["journal.db", "journal.db-wal", "state.json", "lock"] {
             write(f.dir.0.join(state).join(name), "운영의 것");
