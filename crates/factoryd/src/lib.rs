@@ -195,6 +195,7 @@ fn serve(cfg: &Config, token: &str, log: &Log) -> Result<(), Failure> {
         ReadState {
             projects_dir: cfg.projects_dir.clone(),
             schema: cfg.schema.clone(),
+            wiki: cfg.wiki.clone(),
             redactor: log.0.clone(),
             daemon: DaemonView {
                 home: cfg.home.clone(),

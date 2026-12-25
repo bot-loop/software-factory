@@ -73,6 +73,12 @@ impl Cancel {
         }
     }
 
+    /// 상한까지 남은 시간이다. 상한이 없으면 `None`이다. 도중에 끊지 못하는 HTTP 요청의 상한을 줄일 때 쓴다.
+    pub fn left(&self) -> Option<Duration> {
+        let now = Instant::now();
+        self.deadline.map(|at| at.saturating_duration_since(now))
+    }
+
     /// 멈춰야 하면 그 까닭이다. 둘 다면 신호다.
     pub fn reason(&self) -> Option<Stop> {
         self.stopped(*self.signal.lock())
@@ -109,8 +115,9 @@ impl Cancel {
 /// 일감, 결과물, 알림, 기억 창구의 실패. 글에 주소와 토큰을 넣지 않는다.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RoleError {
-    /// 2xx가 아닌 답. `body`는 답의 앞부분이다
+    /// 2xx가 아닌 답. `at`은 어느 요청인지이고 `body`는 답의 앞부분이다
     Http {
+        at: String,
         status: u16,
         body: String,
     },
@@ -126,7 +133,7 @@ pub enum RoleError {
 impl fmt::Display for RoleError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            RoleError::Http { status, body } => write!(f, "HTTP {status}: {body}"),
+            RoleError::Http { at, status, body } => write!(f, "{at} HTTP {status}: {body}"),
             RoleError::MergeRefused(what) => write!(f, "병합 요청은 보내지 않습니다: {what}"),
             RoleError::Transport(why) | RoleError::Local(why) => f.write_str(why),
             RoleError::Stopped(why) => why.fmt(f),

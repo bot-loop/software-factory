@@ -20,8 +20,13 @@ gocompat = { path = "../gocompat" }
 redact = { path = "../redact" }
 # 점검 주기, 검토 대기, 요약의 시각. 지금 시각은 인자로 받는다
 jiff = "0.2"
-# 컨테이너 안에서 쓸 사용자와 그룹 번호. 작업 공간이 unsafe를 금지해 libc를 직접 부르지 않는다
-rustix = { version = "1", features = ["process"] }
+# 컨테이너 안에서 쓸 사용자와 그룹 번호, 남은 디스크. 작업 공간이 unsafe를 금지해 libc를 직접 부르지 않는다
+rustix = { version = "1", features = ["fs", "process"] }
+# HTTP는 io/http.rs에서만 부른다. 흐름이 차례대로라 비동기로 짜지 않는다
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
+signal-hook = "0.4"
+# 페이지 이름과 일감 글을 조합형(NFC)으로 맞춘다
+unicode-normalization = "0.1"
 # 의존성 폴더처럼 큰 것을 시도마다 옮기므로 되는 파일 시스템(APFS, btrfs, xfs)에서는 내용을 복사하지 않는다
 reflink-copy = "0.1"
 

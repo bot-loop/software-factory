@@ -279,6 +279,8 @@ pub struct Redactor { /* 값의 변형들, 긴 것부터 */ }
 impl Redactor {
     pub fn new<S: AsRef<str>>(values: impl IntoIterator<Item = S>) -> Redactor;
     pub fn text(&self, s: &str) -> String;
+    /// text와 같게 가리고 뒤의 줄 번호를 지킨다(단위 6)
+    pub fn text_keeping_lines(&self, s: &str) -> String;
 }
 /// Go secretNames의 고정 이름과 같은 목록. crates/redact/src/env-names.txt를 읽는다.
 pub fn base_env_names() -> impl Iterator<Item = &'static str>;
@@ -381,6 +383,16 @@ pub fn base_env_names() -> impl Iterator<Item = &'static str>;
 
 출력: `{"found": true, "lines": ["..."], "truncated": false}`. `found`는 종료 코드 1(적을 것이 있음)이고 도구 오류가 아님. 표준 오류가 있으면 `wiki_unavailable`
 
+- 아래는 단위 6에서 정함
+  - 저장소 폴더를 열지 못하면 `wiki_unavailable`. 점검은 없는 폴더를 빈 폴더로 보아 찾은 것이 없다고 답함
+  - 저장소 안의 파일만 읽음. 링크와 `..`를 모두 따라간 위치가 밖이면 읽기, 크기, 존재 확인, 목록에서 모두 없는 파일로 다룸. 밖에 그 파일이 있는지에 따라 답이 갈리지 않음
+    - 페이지가 밖으로 나가는 링크면 `wiki_unavailable`. `wiki/`, `norms/`, `raw/` 폴더가 그런 링크여도 같음
+    - `raw/`의 원본, 원본 목록, `README.md` 같은 나머지 파일이 그런 링크면 없는 것으로 점검함
+  - 모든 점검이 가린 글을 읽음. 본문을 80자나 300자에서 자르거나 줄을 `repr` 꼴로 적은 뒤에는 비밀값을 찾지 못함. 해시와 바이트 수만 `Store::original`로 원래 파일에서 구함
+  - 페이지의 제목도 가린 이름으로 견줌. 이름에 비밀값이 든 파일은 근거나 원본 목록에 적힌 경로와 맞지 않아 없는 파일로 나올 수 있음
+  - 1MiB를 넘는 파일과 이름 있는 파이프는 읽지 않고 `wiki_unavailable`. 상한은 해시와 바이트 수를 구할 때도 같음
+  - `since_days`는 쓰인 규범의 목록이 있을 때만 쓰는 값이라 이 도구의 결과를 바꾸지 않음(`lint.py`도 같음)
+
 ### `wiki_search`
 
 옛 구현이 없는 새 기능임.
@@ -393,6 +405,12 @@ pub fn base_env_names() -> impl Iterator<Item = &'static str>;
 - 저장소 밖으로 나가는 링크(`Store::escapes`)와 UTF-8이 아닌 파일은 읽지 않고 `skipped`에 경로를 적음
 
 출력: `{"total": 3, "matches": [{"path": "wiki/셸 스크립트.md", "title": "셸 스크립트", "superseded": false, "hits": 5, "lines": [{"line": 12, "text": "..."}]}], "skipped": []}`. 줄은 페이지마다 셋까지, 한 줄은 200자까지. 가린 뒤에 자름
+
+- 아래는 단위 6에서 정함
+  - 글, 제목, 경로를 모두 가린 것에서 찾고 가린 것을 돌려줌. 그대로 찾으면 비밀값의 조각을 넣어 보며 `total`로 값을 알아낼 수 있음. 여러 줄이 `***` 하나로 바뀌면 빈 줄을 채워 줄 번호를 지킴
+  - 낱말이 8개를 넘으면 `bad_input`. 같은 낱말은 한 번만 셈
+  - `skipped`에는 파일이 아닌 것, 1MiB를 넘는 파일, 읽지 못한 파일도 적음
+  - 결과가 상한을 넘으면 `truncated`가 참임. `matches`가 36,000자, `skipped`가 4,000자까지 씀
 
 ```rust
 // crates/wiki/src/search.rs. 파일을 직접 열지 않는다
@@ -567,6 +585,11 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | 읽기 도구가 쓰기 손잡이를 갖지 못함 | `read_state_has_no_writer`(`mcp.rs`와 `tools/`에 `Writer`, `Recorder`가 나오지 않음) |
 | 위키의 읽기 전용 저장소가 쓰기를 거절 | `read_only_store_refuses_writes` |
 | 쓰는 점검과 파일을 받는 점검이 도구에 없음 | `wiki_check_has_no_writing_or_file_check` |
+| 위키 도구가 저장소 밖을 읽지 않음 | `wiki_tools_stay_inside_the_repository`(페이지, 원본, 목록, 폴더의 링크와 근거의 `..`. 점검 16개와 검색) |
+| 검색으로 파일 이름의 비밀값을 알아내지 못함 | `names_do_not_reveal_secrets_to_search` |
+| 가림 시간이 글 크기에 비례함 | `keeping_lines_takes_time_in_proportion_to_size` |
+| 큰 파일과 파이프가 도구를 멈추지 못함 | `huge_wiki_files_are_reported_not_read`, `wiki_pipes_are_reported_not_read` |
+| 가려 읽어도 해시와 바이트 수가 파일과 같음 | `hashes_and_sizes_come_from_the_file` |
 | `ontology_query`로 다른 파일을 고르지 못함 | `ontology_query_refuses_path_options`(`-s`, `--s`, `-d=x`, `-C`, `-ratio` 값 뒤에 숨긴 것) |
 | 데몬이 루프백이 아닌 주소로 시작하지 않음 | `refuses_non_loopback_listen`(`0.0.0.0`, `[::]`, 사설 주소, 호스트 이름. 종료 코드 2이고 소켓을 열지 않음) |
 | 토큰 없이 부르지 못함 | `every_route_needs_the_token`(`/healthz`만 예외) |
@@ -593,7 +616,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 |---|---|---|
 | `ontology_query` | Go `ontology`가 쓴 골든 | `testdata/ontology/cases.txt`에서 도구로 적을 수 있는 사례(허용한 옵션과 명령, 기본 스키마, 저널 `alpha.db`·`beta.db`나 `projects`)를 골라 부르고 종료 코드와 표준 출력을 견줌. 단위 5의 구현이 578개를 고르고 500개보다 적게 고르면 실패 |
 | `journal_status` | Go `Journal.Board` | `testdata/journal/fixture.sql`로 만든 저널을 Go와 Rust가 읽고 같은 `board.json`과 견줌 |
-| `wiki_check` | Python `lint.py` | 도구가 부르는 `wiki::cli::cli`는 2단계 대조가 이미 봄. 도구 쪽은 enum마다 바뀐 인자와 결과가 `wiki` 실행 파일과 같은지 봄 |
+| `wiki_check` | Python `lint.py` | 도구가 부르는 `wiki::cli::cli`는 2단계 대조가 이미 봄. 도구 쪽은 enum마다 바뀐 인자와 결과가 `wiki::cli::cli`에 `lint.py`의 옵션을 준 것과 같은지 `testdata/wiki/golden.json`의 폴더에서 봄 |
 | `wiki_search` | 없음 | 새 기능. 고정 폴더의 기대 결과로 봄 |
 | 가림 | Go `Redact` | `testdata/redact/cases.json`을 두 쪽이 읽음 |
 
@@ -617,9 +640,9 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `internal/journal/testdata/writer/main.go` | 2 | 대조용으로 저널에 쓰는 작은 Go 프로그램 |
 | `testdata/journal/go-schema.sql`, `testdata/journal/fixture.sql`, `testdata/journal/board.json` | 2 | 두 구현이 함께 읽는 자료 |
 | `.github/workflows/ci.yml` | 2 | `rust` 작업에 `setup-go`와 대조용 Go 프로그램 빌드, `JOURNAL_GO_BIN` |
-| `SPEC.md` | 2, 4, 5, 7 | §3에 Rust가 소유한 표와 공존 규칙, 데몬과 훅 절. 5가 MCP 읽기 도구 절 |
+| `SPEC.md` | 2, 4, 5, 6, 7 | §3에 Rust가 소유한 표와 공존 규칙, 데몬과 훅 절. 5가 MCP 읽기 도구 절, 6이 위키 도구 둘 |
 | `docs/지도.md` | 2, 8 | 저널을 쓰는 쪽과 데몬 줄 |
-| `crates/redact/Cargo.toml`, `crates/redact/src/lib.rs`, `crates/redact/src/shapes.rs` | 3 | 새 크레이트 |
+| `crates/redact/Cargo.toml`, `crates/redact/src/lib.rs`, `crates/redact/src/shapes.rs` | 3, 6 | 새 크레이트. 6이 `text_keeping_lines`를 더함 |
 | `crates/redact/src/env-names.txt` | 3, 4 | 가릴 환경변수의 기본 이름. 4가 `FACTORYD_TOKEN`을 더함(`TestSecretNames_MatchRustList`가 Go와 같은 목록인지 봄) |
 | `crates/redact/tests/shared.rs` | 3 | Go와의 대조, `wiki` 규칙과의 대조 |
 | `testdata/redact/cases.json` | 3 | 두 구현이 함께 읽는 사례 |
@@ -627,7 +650,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `cmd/factory/secrets_test.go` | 3, 4 | `TestSecretNames_MatchRustList`, `TestSecrets_IncludesFactorydToken` |
 | `cmd/factory/main.go` | 4 | `secretNames`에 `FACTORYD_TOKEN` |
 | `crates/factoryd/Cargo.toml` | 4, 5, 6 | 새 크레이트. `rmcp`와 `ontology`는 5, `wiki`는 6에서 더함 |
-| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘김 |
+| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘기고 6이 위키 경로를 더함 |
 | `crates/factoryd/src/config.rs`, `crates/factoryd/src/projects.rs`, `crates/factoryd/src/lock.rs` | 4 | 설정, 프로젝트 찾기, 잠금 |
 | `crates/factoryd/src/http.rs` | 4, 5, 7 | 라우터와 거르기. 5가 `/mcp`, 7이 `/hooks`를 더함 |
 | `crates/factoryd/src/outgoing.rs` | 4 | 나가는 글의 입구 |
@@ -635,11 +658,11 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `crates/factoryd/tests/serve.rs` | 4 | 시작 거절, 토큰, 잠금, 끝내기, 표본. 5에서 `/mcp`의 404가 406(`Accept` 없음)이 됨 |
 | `examples/personal/factoryd/factoryd.toml`, `examples/personal/systemd/factoryd.service` | 4 | 설정 예시, 사용자 서비스 |
 | `crates/factoryd/src/mcp.rs` | 5, 6 | 서버와 도구 목록 |
-| `crates/factoryd/src/tools/mod.rs`, `crates/factoryd/src/tools/ontology.rs`, `crates/factoryd/src/tools/status.rs` | 5 | 공통(자르기, 동시 실행 수, 오류)과 도구 둘 |
+| `crates/factoryd/src/tools/mod.rs`, `crates/factoryd/src/tools/ontology.rs`, `crates/factoryd/src/tools/status.rs` | 5, 6 | 공통(자르기, 동시 실행 수, 오류)과 도구 둘. 6이 `mod.rs`에 위키 경로와 `wiki_unavailable`을 더함 |
 | `crates/factoryd/tests/mcp.rs` | 5, 6 | 도구 테스트와 대조 |
 | `examples/personal/factoryd/mcp.json` | 5 | 서버 등록 예시 |
-| `crates/wiki/src/store.rs`, `crates/wiki/src/lib.rs` | 6 | `ReadOnly`, 모듈 등록 |
-| `crates/wiki/src/search.rs`, `crates/wiki/src/lint.rs` | 6 | 검색, `glob_md`를 `pub(crate)`로 |
+| `crates/wiki/src/store.rs`, `crates/wiki/src/lib.rs` | 6 | `ReadOnly`, `Store::original`과 `Store::shown`, 모듈 등록 |
+| `crates/wiki/src/search.rs`, `crates/wiki/src/lint.rs` | 6 | 검색, `glob_md`를 `pub(crate)`로. 해시와 바이트 수는 `original`, 제목은 `shown`으로 |
 | `crates/factoryd/src/tools/wiki.rs` | 6 | 도구 둘 |
 | `crates/factoryd/src/hooks.rs`, `crates/factoryd/src/guard.rs` | 7 | 훅 표와 응답, 편집 판정 |
 | `crates/factoryd/tests/hooks.rs` | 7 | 훅 테스트 |
@@ -798,7 +821,7 @@ git -C <llm-wiki 저장소> status --porcelain              # 부르기 전과 �
 ```
 
 - `call`은 단위 5의 것임. 기대: `diff` 출력 없음, 도구 이름 넷
-- 안전장치: `read_only_store_refuses_writes`, `wiki_check_has_no_writing_or_file_check`. `tools_leave_projects_and_wiki_unchanged`와 `every_tool_masks_planted_secrets`에 새 도구의 사례를 더함
+- 안전장치: `read_only_store_refuses_writes`, `wiki_check_has_no_writing_or_file_check`. `tools_leave_projects_and_wiki_unchanged`와 `every_tool_masks_planted_secrets`에 새 도구의 사례를 더함. 저장소 밖, 파일 이름, 가림 시간, 크기 상한, 원래 바이트의 테스트는 「안전장치와 테스트」의 표에 있음
 
 ### 단위 7
 

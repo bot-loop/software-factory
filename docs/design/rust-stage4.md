@@ -121,8 +121,8 @@
 
 | 크레이트 | 버전 | 기능(feature) | 쓰는 곳과 이유 |
 |---|---|---|---|
-| `reqwest` | `0.13` | `default-features = false`, `blocking`, `json`, `rustls` | `io::http`. 흐름이 차례대로라 비동기로 짜지 않음 [1] |
-| `rustix` | `1` | `fs`, `process` | 남은 디스크(`statvfs`), 사용자 번호. 작업 공간이 `unsafe`를 금지해 libc를 직접 부르지 못함 [2] |
+| `reqwest` | `0.13` | `default-features = false`, `blocking`, `rustls` | `io::http`. 흐름이 차례대로라 비동기로 짜지 않음 [1] |
+| `rustix` | `1` | `fs`, `process` | 남은 디스크(`statfs`), 사용자 번호. 작업 공간이 `unsafe`를 금지해 libc를 직접 부르지 못함 [2] |
 | `reflink-copy` | `0.1` | 기본 | 내용을 복사하지 않는 파일 사본(APFS, btrfs, xfs) [3] |
 | `cap-std` | `4` | 기본 | holdout 파일을 폴더 안에만 씀. Go의 `os.Root` 자리 [4] |
 | `signal-hook` | `0.4` | 기본 | `SIGINT`, `SIGTERM`, `SIGHUP` [5] |
@@ -399,7 +399,7 @@ Rust `factory`는 `factoryd`에 부탁하지 않고 `journal` 크레이트로 �
 | 오류 | 뜻 | 동작 |
 |---|---|---|
 | `ConfigError` | 설정 파일이나 대상 레포의 `.factory.yaml`이 틀림 | 명령이면 종료 코드 1. 실행 중 대상 레포 설정이면 `escalated`(`config_invalid`) |
-| `RoleError::Http { status, body }` | 일감·결과물 창구가 2xx가 아닌 답을 냄. 글에는 상태와 앞부분만 있고 주소와 토큰은 없음 | 실행을 열기 전이면 명령의 오류. 접수(상태 바꾸기)와 구현 단계면 `failed`(`error`). 올린 뒤(검토 요청 열기, 상태 바꾸기)면 실행을 열어 두고 다음 `poll`이 push를 다시 하지 않고 이어 감 |
+| `RoleError::Http { at, status, body }` | 일감·결과물 창구가 2xx가 아닌 답을 냄. 글에는 상태와 앞부분만 있고 주소와 토큰은 없음 | 실행을 열기 전이면 명령의 오류. 접수(상태 바꾸기)와 구현 단계면 `failed`(`error`). 올린 뒤(검토 요청 열기, 상태 바꾸기)면 실행을 열어 두고 다음 `poll`이 push를 다시 하지 않고 이어 감 |
 | `RoleError::Transport` | 연결 실패, 시간 초과 | 위와 같음 |
 | `RoleError::MergeRefused` | 병합 경로로 가는 GET 아닌 요청 | 보내지 않음. 부르는 코드가 생기면 테스트에서 드러남 |
 | `AgentError::UsageLimit` | 사용량 한도 | 실행을 `interrupted`(`usage_limit`)로 닫고 새 일감이면 `ready`로 되돌림. 이번 `poll`의 남은 일감은 시작하지 않고 알림은 하루 한 번 |
@@ -420,8 +420,20 @@ Rust `factory`는 `factoryd`에 부탁하지 않고 `journal` 크레이트로 �
 - 클라이언트는 `io::http::Client` 하나로 만듦. 요청마다 60초 [가정], 연결 10초 [가정]. 웹훅은 30초, 살아 있음 신호는 10초로 Go와 같음
 - Go의 GitHub와 Jira 클라이언트에는 시간 상한이 없고 취소가 바로 먹음. `reqwest`의 blocking 클라이언트는 도중에 끊지 못하므로 상한을 둠. 남은 실행 시간이 더 짧으면 그 값을 씀
 - 신호를 받으면 도는 요청 하나가 끝난 뒤 멈춤. 가장 길어도 60초임. systemd의 기본 정지 상한 90초보다 짧음 [미확인: 배포판마다 바꾼 값]
-- 리다이렉트는 10번까지(Go와 같은 수). 다른 호스트로 가면 인증 헤더를 뺌
+- 리다이렉트는 Go와 같이 첫 요청을 합쳐 요청 10번까지임. 열 번째 리다이렉트에서 멈춤. 호스트나 포트가 다른 곳으로 가면 인증 헤더를 뺌
 - 다시 보내기는 웹훅의 429, 502, 503, 504 한 번뿐임. GitHub와 Jira는 다시 보내지 않음
+
+단위 7을 구현하며 더하거나 바꾼 것은 아래임.
+
+- `RoleError::Http`에 `at`(어느 요청인지)을 더함. Go의 오류 글(`웹훅 HTTP 503: …`, `GitHub GET /issues: HTTP 404: …`)이 창구마다 달라 상태와 본문만으로는 같은 글을 낼 수 없음
+- `Cancel::left`를 더함. 요청의 상한을 남은 실행 시간으로 줄일 때 씀. 그 상한에 닿으면 `RoleError::Stopped(Deadline)`임
+- `reqwest`의 오류 글은 쓰지 않고 정해진 글로 바꿈. 주소가 들어 있음
+- 2xx가 아닌 답의 본문에서 요청 주소와 인증 값을 `***`로 지운 뒤 300바이트로 자름. 주소 자체가 비밀값인 요청(웹훅, 살아 있음 신호)은 경로와 질의의 여덟 바이트 이상인 조각도 지움. Go는 지우지 않고 저널과 로그의 가림에만 기댐
+- 리다이렉트한 곳에 `Referer`를 보내지 않음. Go는 앞 주소를 보내 웹훅 주소가 다른 호스트에 알려질 수 있음
+- `User-Agent`는 `software-factory`임. `reqwest`는 기본으로 보내지 않고 GitHub API는 없는 요청을 거절함
+- JSON 본문은 `gocompat::json::marshal`로 만들어 `reqwest`의 `json` 기능을 켜지 않음
+- 웹훅이 기다리다 멈추면 `RoleError::Stopped`임. 부르는 쪽이 신호와 상한을 가를 수 있게 Go의 `웹훅을 다시 보내려고 기다리다 멈춤:` 머리말은 붙이지 않음
+- 남은 디스크는 `statvfs` 대신 Go와 같은 `statfs`로 잼. macOS의 `statvfs`는 블록 수가 32비트라 16TiB부터 넘침
 
 ## 대조
 
@@ -497,6 +509,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | 에이전트 답의 JSON이 만 겹 넘게 겹침 | 읽지 못함 | 읽음 | `serde_json`이 읽지 않는 값의 깊이를 세지 않음 |
 | 유니코드 17에 새로 든 글자가 의존성 파일의 경로에 있음 | 검토 요청 본문에 그대로 적음 | `\u088f`처럼 이스케이프해 적음 | Go 1.27은 유니코드 17, `regex` 1.13은 16의 표를 씀. 모르는 글자를 보이지 않는 글자로 침 |
 | 다시 준비할 때 에이전트의 홈 폴더에 같은 이름의 링크가 있음 | 링크를 옮기는 중이면 오류로 멈추고, 파일을 옮기는 중이면 링크 너머에 씀 | 링크를 지우고 새로 씀 | 폴더 밖의 파일을 고치지 않게 함. 준비 명령이 홈 폴더에 링크를 만들어도 다시 준비가 됨 |
+| 웹훅이 받은 오류 답에 주소의 조각이 들어 있음 | 그대로 둠 | `***` | 주소가 비밀값임. Rust가 더 가리는 차이임 |
 | HTTP 요청 중 신호 | 바로 끊음 | 그 요청이 끝난 뒤(60초까지) | blocking 클라이언트의 한계 |
 
 - `factory_version`은 `NORMALIZED`에 있어 허용 차이 파일에 적지 않음
@@ -562,6 +575,7 @@ Go 바이너리를 같은 경로에서 두 번 돌려 스스로 달라지는 값
 | `Masked`를 다른 곳에서 만들지 못함 | 비공개 필드라 컴파일이 막음. `masked_literal_takes_only_source_text`가 `Masked::literal`에 `&'static str`만 받는지 봄(`Box::leak`이 소스에 없음) |
 | 저널에 쓰는 길이 하나임 | `only_the_recorder_writes_text`(`pipeline::Recorder` 밖에서 `CoreJournal`의 글 쓰기 메서드를 부르지 않음) |
 | 웹훅 주소와 토큰이 오류 글에 없음 | `http_errors_hide_urls_and_tokens` |
+| 네트워크로 나가는 곳이 `io::http` 하나임 | `only_http_reaches_the_network` |
 
 ### 자식 프로세스
 
