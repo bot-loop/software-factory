@@ -1,0 +1,23 @@
+[
+  {
+    "kind": "transient",
+    "words": [
+      "(?i)overloaded",
+      "(?i)api error: 5\\d\\d",
+      "(?i)(econnreset|etimedout|socket hang up)"
+    ]
+  },
+  {
+    "kind": "limit",
+    "words": [
+      "(?i)hit your (session|weekly|usage) limit|usage_limit_reached"
+    ]
+  },
+  {
+    "kind": "subtype",
+    "words": [
+      "error_max_budget_usd",
+      "error_max_turns"
+    ]
+  }
+]

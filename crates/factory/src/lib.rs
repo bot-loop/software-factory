@@ -1,0 +1,7 @@
+//! 팩토리 본체. Go `factory`의 Rust 이전이고 설계는 `docs/design/rust-stage4.md`다.
+//!
+//! 의존 방향은 `cli` → `pipeline` → `io` → `roles`·`judge` → `core`다.
+//! `core`와 `judge`는 파일, 프로세스, 네트워크, 환경변수, 시계를 모른다. `tests/boundary.rs`가 소스에서 지킨다.
+
+pub mod core;
+pub mod judge;
