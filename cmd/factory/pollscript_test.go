@@ -192,6 +192,7 @@ func TestExamples_PollScriptTokenFiles(t *testing.T) {
 }
 
 // crontab, systemd 유닛, launchd plist는 factory를 직접 부르지 않고 poll.sh를 거쳐야 토큰 처리가 한 곳에 모인다.
+// factory를 부르지 않는 상시 데몬 factoryd.service만 데몬을 바로 띄우고 토큰은 EnvironmentFile로 받는다.
 func TestExamples_SchedulersCallPollScript(t *testing.T) {
 	dir := filepath.Join("..", "..", "examples", "personal")
 	files := []string{"crontab"}
@@ -215,12 +216,18 @@ func TestExamples_SchedulersCallPollScript(t *testing.T) {
 			if trim == "" || strings.HasPrefix(trim, "#") || strings.HasPrefix(trim, "<!--") {
 				continue
 			}
-			if strings.Contains(trim, "factory -C") || strings.Contains(trim, "GITHUB_TOKEN=") {
+			if strings.Contains(trim, "factory -C") || strings.Contains(trim, "GITHUB_TOKEN=") || strings.Contains(trim, "FACTORYD_TOKEN=") {
 				t.Errorf("%s: poll.sh를 거치지 않는 줄: %s", f, trim)
 			}
 		}
-		if !strings.Contains(string(raw), "poll.sh") {
-			t.Errorf("%s가 poll.sh를 부르지 않습니다", f)
+		wants := []string{"poll.sh"}
+		if f == filepath.Join("systemd", "factoryd.service") {
+			wants = []string{"/factoryd serve -c ", "\nEnvironmentFile="}
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("%s에 %q가 없습니다", f, want)
+			}
 		}
 	}
 }

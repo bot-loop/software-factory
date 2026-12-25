@@ -53,6 +53,7 @@
 | `toml` | `1` | 기본 | 설정 파일. 모르는 키를 `serde`의 `deny_unknown_fields`로 거절함 |
 | `clap` | `4` | `derive` | `docs/러스트-이전.md`가 CLI를 `clap`으로 정함 |
 | `subtle` | `2` | 기본 | 토큰을 시간 차 없이 견줌 |
+| `http-body-util` | `0.1` | 기본 | 경로마다 다른 본문 상한을 거르기 층에서 걺. `axum`이 이미 쓰는 크레이트임. 단위 4에서 더함 |
 
 - `schemars` 1, `serde` 1, `serde_json` 1, `tokio-util` 0.7도 직접 기댐
 - 위 조합으로 도구 하나와 훅 입구를 가진 서버를 만들어 `rustc` 1.100.0에서 빌드하고 `initialize`, `tools/list`, `tools/call`을 불러 봄 [실측]. 실행 파일 8.7MB, 한가할 때 RSS 5~6MB(macOS)
@@ -150,6 +151,8 @@ software-factory = ["/home/me/src/software-factory"]
 - 시작할 때, 5분마다 [가정], 끝낼 때 한 줄씩 `home` 프로젝트의 `daemon_samples`에 적음. 하루 288줄
 - 값은 `memory_stats::memory_stats()`의 `physical_mem`(바이트). `None`이면 적지 않고 `write_errors`를 올림. 0으로 적지 않음
 - 표본과 훅 기록은 30일 [가정] 지나면 지움. 시작할 때와 하루 한 번, 한 트랜잭션에 1,000줄까지
+  - 지난 줄이 없어질 때까지 트랜잭션을 되풀이함. 하루 1,000줄만 지우면 훅이 그보다 많은 날부터 쌓임(단위 4에서 정함)
+  - `home`과 `checkouts`에 적은 프로젝트만 봄. `Writer::prune`은 표가 없으면 만들므로 데몬이 적지 않는 저널은 열지 않음(단위 4에서 정함)
 - 늘어나는지는 같은 `pid` 안에서 시작 한 시간 뒤와 지금을 견줌. 시작 직후는 할당이 덜 끝나 기준으로 쓰지 않음
 
 ```sh
@@ -609,7 +612,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `SPEC.md` | 2, 4, 7 | §3에 Rust가 소유한 표와 공존 규칙, 데몬과 훅 절 |
 | `docs/지도.md` | 2, 8 | 저널을 쓰는 쪽과 데몬 줄 |
 | `crates/redact/Cargo.toml`, `crates/redact/src/lib.rs`, `crates/redact/src/shapes.rs` | 3 | 새 크레이트 |
-| `crates/redact/src/env-names.txt` | 3 | 가릴 환경변수의 기본 이름 |
+| `crates/redact/src/env-names.txt` | 3, 4 | 가릴 환경변수의 기본 이름. 4가 `FACTORYD_TOKEN`을 더함(`TestSecretNames_MatchRustList`가 Go와 같은 목록인지 봄) |
 | `crates/redact/tests/shared.rs` | 3 | Go와의 대조, `wiki` 규칙과의 대조 |
 | `testdata/redact/cases.json` | 3 | 두 구현이 함께 읽는 사례 |
 | `internal/pipeline/redactshare_test.go` | 3 | `TestRedact_SharedCases` |
@@ -639,7 +642,7 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `docs/러스트-이전.md` | 1~8 | 「진행」에 단위마다 한 줄, 8에서 3단계 끝남 |
 | `README.md` | 8 | 「상시 데몬」 절 |
 
-- 기대값이 달라지는 기존 테스트는 없음. `rusqlite`를 올린 사본에서 `ontology`의 기존 테스트가 그대로 통과함 [실측]. `secretNames`에 이름을 더해도 `cmd/factory/secrets_test.go`의 `clearSecretEnv`가 목록을 읽어 비우므로 기존 단언은 그대로임 [미확인: 단위 4에서 `go test ./...`로 확인]
+- 기대값이 달라지는 기존 테스트는 단위 4의 `cmd/factory/pollscript_test.go` 하나임. `systemd/*.service`가 모두 `poll.sh`를 부른다고 보던 것에서 `factoryd.service`를 갈라 데몬 명령과 `EnvironmentFile`을 봄. `rusqlite`를 올린 사본에서 `ontology`의 기존 테스트가 그대로 통과함 [실측]. `secretNames`에 이름을 더해도 `cmd/factory/secrets_test.go`의 `clearSecretEnv`가 목록을 읽어 비우므로 기존 단언은 그대로임 [미확인: 단위 4에서 `go test ./...`로 확인]
 - `SPEC.md`, `testdata/`는 팩토리 에이전트의 보호 경로임. 사람이 맡긴 구현이라 위 목록에 있는 것만 고침
 
 ### 다른 작업과 겹치는 파일

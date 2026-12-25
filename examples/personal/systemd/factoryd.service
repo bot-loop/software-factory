@@ -1,0 +1,24 @@
+# 리눅스 서버에서 factoryd를 늘 띄워 두는 systemd 사용자 서비스.
+# 이 파일을 ~/.config/systemd/user/에, ../factoryd/factoryd.toml을 ~/factory-projects/에 복사하고:
+#   (umask 077 && mkdir -p ~/.config/factory && echo "FACTORYD_TOKEN=$(openssl rand -hex 32)" > ~/.config/factory/factoryd.env)
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now factoryd.service
+#   loginctl enable-linger $USER     # 로그인하지 않은 동안에도 돈다
+# factoryd.env에는 가릴 값도 「이름=값」으로 적는다(GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN과 설정의 secret_env). 데몬은 받은 값만 값으로 가린다.
+[Unit]
+Description=factoryd
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/factory/factoryd.env
+ExecStart=%h/.local/bin/factoryd serve -c %h/factory-projects/factoryd.toml
+Restart=on-failure
+RestartSec=5s
+# 2는 인자나 설정이 틀린 것이라 다시 켜도 같다
+RestartPreventExitStatus=2
+# 요청을 5초 기다린 뒤 남은 기록을 적는다. 저널이 잠겨 있으면 배치마다 5초를 더 기다린다
+TimeoutStopSec=60s
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

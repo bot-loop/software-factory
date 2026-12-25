@@ -582,7 +582,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   | 표 | 만들고 쓰는 쪽 |
   |---|---|
   | `runs`, `steps`, `context_pages`, `findings`, `checks`, `shadow_merges`(실행 표) | Go `internal/journal`. 넘긴 저널이면 Rust `journal` 크레이트의 `CoreJournal`(아래 「실행 표 넘기기」) |
-  | `daemon_samples`, `hook_events` | Rust `journal` 크레이트의 `Writer`. 쓰는 프로세스는 데몬 `factoryd` 하나(아직 없음) |
+  | `daemon_samples`, `hook_events` | Rust `journal` 크레이트의 `Writer`. 쓰는 프로세스는 데몬 `factoryd` 하나(§9) |
   | `journal_parts` | Rust `journal` 크레이트. `Writer`가 `daemon` 줄, `CoreJournal`이 `core` 줄 |
 
   - `daemon_samples`: 데몬의 메모리 표본. 적은 때, 데몬이 시작한 때, pid, RSS 바이트, 버전
@@ -884,6 +884,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
   - `ANTHROPIC_API_KEY`
   - `CLAUDE_CODE_OAUTH_TOKEN`
   - `OPENAI_API_KEY`, `CODEX_API_KEY`
+  - `FACTORYD_TOKEN`(§9의 데몬 토큰)
   - `notifier.url_env`·`heartbeat.url_env`에 적은 이름
 - 올릴 내용에 이 값이 들어 있으면 멈춤(§2).
 - 저널(실행과 단계의 사유, 리뷰 지적), 코멘트, 알림, 실행 기록, 진행 로그(표준 오류), 점검이 만든 일감의 본문, `scout`의 경고 줄과 준비 명령 오류에서는 `***`로 가림.
@@ -1056,3 +1057,53 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 - 한 프로젝트 안에서 여러 일감을 동시에 처리하는 것. 프로젝트 사이에서는 `-j`로 함께 실행함.
 - GitHub의 수정 요청에서 줄 코멘트는 최근 100개까지만 봄. 리뷰는 전부 봄.
 - GitHub에서 접수 레이블(`ready`)은 일감이 `review`·`done`이 돼도 지우지 않음. 상태 레이블이 있으면 그것이 우선임.
+
+## 9. 상시 데몬(`factoryd`)
+
+- `crates/factoryd`의 실행 파일. 사람의 Claude Code가 부르는 상시 데몬이고 `factory`는 이 데몬 없이 그대로 돎
+- 지금 답하는 경로는 `GET /healthz` 하나임. `/mcp`(읽기 도구)와 `/hooks`(훅)는 아직 없어 404
+- 명령
+  - `factoryd serve -c <설정 파일>`: 데몬을 앞에서 돌림. 준비가 끝나면 표준 오류에 듣는 주소 한 줄
+  - `factoryd check -c <설정 파일>`: 설정, 토큰, 폴더를 확인하고 읽은 값을 찍음. 소켓과 잠금을 열지 않고 토큰 값을 찍지 않음
+  - `factoryd version`: 버전 한 줄
+
+| 종료 코드 | 뜻 |
+|---|---|
+| 0 | `SIGTERM`이나 `SIGINT`로 정리하고 끝남, 또는 `check` 통과 |
+| 1 | 다른 데몬이 돌고 있음, 포트를 열지 못함, 도는 중의 오류 |
+| 2 | 인자, 설정, 토큰이 틀림. 소켓을 열기 전에 끝남 |
+
+### 데몬 설정
+
+- TOML 파일. 모르는 키는 설정 오류. 예시는 `examples/personal/factoryd/factoryd.toml`
+
+| 키 | 규칙 |
+|---|---|
+| `listen` | 루프백 IP와 포트. 안 적으면 `127.0.0.1:7410`. 호스트 이름과 바깥 주소는 설정 오류 |
+| `projects_dir`, `schema`, `wiki` | 있는 폴더나 파일의 절대 경로 |
+| `home` | 데몬의 메모리 표본을 적을 프로젝트. `projects_dir` 바로 아래에 있는 폴더 이름. 저널은 아직 없어도 시작함 |
+| `secret_env` | §4의 기본 이름 말고 더 가릴 환경변수. 비었거나 8바이트보다 짧으면 설정 오류 |
+| `checkouts` | 프로젝트 이름마다 사람이 쓰는 체크아웃의 절대 경로 목록 |
+
+- 프로젝트는 `projects_dir/*/.factory/journal.db`이고 쓸 때마다 다시 찾음. `factory.yaml`은 읽지 않으므로 `work_dir`을 바꾼 프로젝트는 보이지 않음
+- 토큰은 환경변수 `FACTORYD_TOKEN`. 32자 이상이고 `A-Z`, `a-z`, `0-9`, `_`, `-`만 씀
+
+### 요청 거르기
+
+없는 경로를 포함한 모든 요청을 아래 순서로 거름. 거절하는 답에는 본문이 없음
+
+1. `Host`가 하나가 아니거나 `127.0.0.1`, `localhost`, `[::1]`(포트는 있어도 됨)이 아니면 403
+2. `Origin` 헤더가 있으면 403
+3. `Authorization: Bearer <토큰>`이 틀리면 401. `GET /healthz`만 여기부터 보지 않고 `ok`로 답함
+4. 본문이 상한을 넘으면 413. `/hooks`는 8MiB, 나머지는 1MiB
+
+### 데몬의 기록과 끝내기
+
+- `projects_dir/.factoryd.lock`을 잠그고 끝날 때까지 쥠. 잠겨 있으면 종료 코드 1. 프로세스가 죽으면 잠금이 풀리고 파일은 남음
+- 저널에 적을 것은 크기 1,024의 큐로 들어감. 쓰기 스레드 하나가 첫 기록부터 1초 뒤나 100개가 모인 때에 프로젝트별로 나눠 적음
+  - 큐가 가득 차면 새 기록을 받지 않고 버린 수를 셈
+  - 쓰기에 실패하면 그 배치를 버리고 실패 수와 마지막 오류를 남김. 표준 오류에는 같은 까닭이 이어지면 한 번만 적음
+- `home` 프로젝트의 `daemon_samples`에 시작할 때, 5분마다, 끝낼 때 한 줄씩 적음. 메모리를 읽지 못하면 줄을 남기지 않고 쓰기 실패로 셈
+- 30일이 지난 표본과 훅 기록은 시작할 때와 하루 한 번 지움. `home`과 `checkouts`에 적은 프로젝트만 봄
+- `SIGTERM`이나 `SIGINT`를 받으면 새 연결을 받지 않고, 도는 요청을 5초까지 기다리고, 큐를 비우고, 마지막 표본을 적음
+- 데몬이 밖으로 내는 JSON과 표준 오류의 글은 비밀값을 `***`로 가림. 값(§4의 이름과 `secret_env`)과 모양(GitHub 토큰, 개인 키 등) 둘 다로 찾음. 값이 없거나 짧은 기본 이름은 시작할 때 이름만 표준 오류에 적음

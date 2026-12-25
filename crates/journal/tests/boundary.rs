@@ -38,7 +38,6 @@ fn dependents(packages: &[Value], on: &str) -> Vec<String> {
         .collect()
 }
 
-/// 지금은 기대는 크레이트가 없다. `factoryd`가 생기는 단위에서 기대값을 `["factoryd"]`로 바꾼다.
 #[test]
 fn only_factoryd_depends_on_journal() {
     let packages = workspace_packages();
@@ -52,8 +51,7 @@ fn only_factoryd_depends_on_journal() {
     let sqlite = dependents(&packages, "rusqlite");
     assert!(sqlite.contains(&"ontology".to_string()), "{sqlite:?}");
 
-    let none: Vec<String> = Vec::new();
-    assert_eq!(dependents(&packages, "journal"), none);
+    assert_eq!(dependents(&packages, "journal"), ["factoryd"]);
 }
 
 /// 쓰기 연결을 여는 글. `OpenFlags`의 기본값은 읽기·쓰기·만들기다.
