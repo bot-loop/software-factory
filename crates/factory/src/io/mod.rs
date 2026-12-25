@@ -4,6 +4,7 @@ pub mod agent;
 pub mod git;
 pub mod proc;
 pub mod runner;
+pub mod workspace;
 
 use std::sync::Arc;
 

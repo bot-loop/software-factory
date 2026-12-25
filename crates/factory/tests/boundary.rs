@@ -13,6 +13,8 @@ enum Layer {
     Core,
     /// 판정. `core`에만 기댄다
     Judge,
+    /// 설정 글을 풀고 검사한다. 글은 받기만 한다
+    Config,
     /// 바깥 도구의 역할과 멈춤. 바깥 가운데 시계만 안다
     Roles,
     /// 어댑터. 파일, 프로세스, 네트워크를 만진다
@@ -23,6 +25,7 @@ enum Layer {
 const LAYERS: &[(&str, Layer)] = &[
     ("lib.rs", Layer::Root),
     ("core.rs", Layer::Core),
+    ("config.rs", Layer::Config),
     ("judge/mod.rs", Layer::Judge),
     ("judge/answer.rs", Layer::Judge),
     ("judge/diff.rs", Layer::Judge),
@@ -37,6 +40,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("io/git.rs", Layer::Io),
     ("io/proc.rs", Layer::Io),
     ("io/runner.rs", Layer::Io),
+    ("io/workspace.rs", Layer::Io),
 ];
 
 /// 순수한 층의 소스에 나오면 안 되는 이름이다. 주석과 공백을 지운 소스에서 찾는다.
@@ -94,6 +98,22 @@ const SPAWNS: &[&str] = &[
     "usestd::process;",
     "usestd::processas",
 ];
+
+/// 셸의 이름이다. 따옴표까지 찾는다.
+const SHELLS: &[&str] = &[
+    r#""sh""#,
+    r#""bash""#,
+    r#""zsh""#,
+    r#""dash""#,
+    r#"/sh""#,
+    r#"/bash""#,
+    r#"/zsh""#,
+    r#""env""#,
+];
+
+/// 셸을 부르는 자리. 설계가 정한 곳은 둘이다: 레포가 적은 명령(여기)과 `doctor`의 도구 찾기(단위 12가 더한다).
+/// 사례의 `holdout` 명령도 레포가 적은 명령과 같은 자리로 돈다.
+const SHELL_SITES: &[&str] = &["io/workspace.rs"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
@@ -159,7 +179,7 @@ fn unicode_classes(source: &str) -> Vec<String> {
 }
 
 fn pure_files() -> impl Iterator<Item = &'static str> {
-    let pure = |l: &Layer| matches!(l, Layer::Core | Layer::Judge);
+    let pure = |l: &Layer| matches!(l, Layer::Core | Layer::Judge | Layer::Config);
     LAYERS.iter().filter(move |(_, l)| pure(l)).map(|(n, _)| *n)
 }
 
@@ -169,7 +189,7 @@ fn judge_modules_have_no_io() {
         let found = forbidden_names(&read(file));
         assert!(found.is_empty(), "{file}가 입출력을 앎: {found:?}");
     }
-    // 자료형은 판정에 기대지 않고, 판정은 역할을 모른다
+    // 자료형은 판정에 기대지 않고, 판정과 설정은 역할을 모른다
     assert!(!code(&read("core.rs")).contains("judge"));
     for file in pure_files() {
         let source = code(&read(file));
@@ -208,6 +228,22 @@ fn only_proc_spawns() {
         let planted = format!("fn f() {{\n    {name} x\n}}\n");
         assert!(found_names(&planted, SPAWNS).contains(name), "{name}");
     }
+}
+
+/// 팩토리가 만든 글이나 일감의 글이 셸에 닿지 않게, 셸을 부르는 자리를 정해 둔 곳으로 묶는다.
+#[test]
+fn shell_is_used_only_for_repository_commands() {
+    let mut sites = Vec::new();
+    for file in sources(&root()) {
+        let packed: String = code(&read(&file)).split_whitespace().collect();
+        let found = SHELLS.iter().map(|name| packed.matches(name).count());
+        sites.extend(std::iter::repeat_n(file, found.sum()));
+    }
+    sites.sort();
+    assert_eq!(sites, SHELL_SITES);
+    // 그 자리의 인자는 레포가 적은 명령 하나뿐이고 이어 붙이지 않는다
+    let packed: String = code(&read("io/workspace.rs")).split_whitespace().collect();
+    assert!(packed.contains(r#"["sh","-c",command].map(String::from)"#));
 }
 
 /// 찾기가 헛돌지 않는지 심은 글로 본다.

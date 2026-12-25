@@ -22,6 +22,8 @@ redact = { path = "../redact" }
 jiff = "0.2"
 # 컨테이너 안에서 쓸 사용자와 그룹 번호. 작업 공간이 unsafe를 금지해 libc를 직접 부르지 않는다
 rustix = { version = "1", features = ["process"] }
+# 의존성 폴더처럼 큰 것을 시도마다 옮기므로 되는 파일 시스템(APFS, btrfs, xfs)에서는 내용을 복사하지 않는다
+reflink-copy = "0.1"
 
 [lints]
 workspace = true
