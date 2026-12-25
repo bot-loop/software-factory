@@ -1,0 +1,17 @@
+[package]
+name = "journal"
+version = "0.1.0"
+description = "저널에서 Rust가 소유한 표의 정의와 쓰기, 저널 상태 읽기. Go가 만든 저널 파일을 함께 쓴다"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

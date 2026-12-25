@@ -574,6 +574,29 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `stats`와 `digest`는 병합 수 옆에 `same`인 수를 `(손대지 않음 M)`으로 보임. `merged_head`가 빈 병합만 있으면 그 말을 붙이지 않음.
   - ontology 레포가 두 열 이름을 읽음.
 
+### Rust가 소유한 표
+
+- Go `factory`와 Rust 쪽(`crates/journal`)이 같은 저널 파일을 함께 씀. Rust 이전이 끝날 때까지의 규칙임
+- 표마다 만들고 쓰는 쪽이 하나임
+
+  | 표 | 만들고 쓰는 쪽 |
+  |---|---|
+  | `runs`, `steps`, `context_pages`, `findings`, `checks`, `shadow_merges` | Go `internal/journal` |
+  | `journal_parts`, `daemon_samples`, `hook_events` | Rust `journal` 크레이트. 쓰는 프로세스는 데몬 `factoryd` 하나(아직 없음) |
+
+  - `daemon_samples`: 데몬의 메모리 표본. 적은 때, 데몬이 시작한 때, pid, RSS 바이트, 버전
+  - `hook_events`: 훅 한 번에 한 줄. 받은 때, 세션, 이벤트, 도구 이름, 판정, 걸린 밀리초. 도구 인자, 결과, 오류 글, 작업 폴더는 적지 않음
+  - 시각은 Go 표와 같은 유닉스 밀리초
+- 저널 파일은 Go만 만듦. Rust는 파일이 없거나, `runs` 표가 없거나, WAL이 아니면 쓰지 않고 오류를 냄. `journal_mode`를 바꾸지 않음
+- 잠금
+  - 두 쪽 모두 `busy_timeout`이 5초임
+  - Rust의 쓰기는 `BEGIN IMMEDIATE` 하나에 1,000줄까지이고, 배치마다 연결을 열고 닫음
+- 버전
+  - `PRAGMA user_version`은 두 쪽 모두 쓰지 않음
+  - Rust 표의 버전은 `journal_parts`의 `daemon` 줄에 있음. 저널의 버전이 바이너리보다 새것이면 쓰지 않고 읽기만 함
+  - Go가 은퇴할 때까지 Rust 표는 새 표와 기본값 있는 새 열만 더함
+- Go의 표를 바꾸면 `testdata/journal/go-schema.sql`과 `board.json`을 `UPDATE_JOURNAL_GOLDEN=1 go test ./internal/journal`로 다시 씀. Rust 테스트가 이 두 파일을 읽음
+
 ### 멈춘 원인
 
 - 실행을 닫을 때 멈춘 원인을 `runs.cause`(TEXT)에 적음.

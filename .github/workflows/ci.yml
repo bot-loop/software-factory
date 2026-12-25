@@ -38,7 +38,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: 저널을 함께 쓰는 대조용 Go 프로그램
+        run: go build -o "$RUNNER_TEMP/journalwriter" ./internal/journal/testdata/writer
       - run: cargo test --locked
+        env:
+          JOURNAL_GO_BIN: ${{ runner.temp }}/journalwriter
   retirement-issues:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
