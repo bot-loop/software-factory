@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use super::outgoing::Masker;
 use super::paths::DEFAULT_PROTECTED;
-use super::prompt::{self, InstructionOptions};
+use super::prompt::{self, InstructionOptions, RejectedKey};
 use super::{re, spec};
 use crate::core::{Feedback, Status, Task};
 
@@ -698,17 +698,23 @@ const DROP_KEYS: [&str; 17] = [
 /// 재생 한 벌의 정체(SHA-256)다. 설정과 에이전트가 보는 지시가 같으면 같다. 정체의 원문은 어디에도 쓰지 않는다.
 /// `text`는 설정 파일의 글이고 `options`는 그 설정이 켠 지시다.
 /// `memory`는 문맥 페이지다. 대조 지시는 문맥을 읽지 않으므로 그때는 빈 목록을 준다.
+/// `rejected`는 리뷰 지시에 넣는 기각한 지문이다. 비었으면 정체가 Go와 같다.
 pub fn identity(
     text: &str,
     options: InstructionOptions,
     memory: &[FileSha],
+    rejected: &[RejectedKey],
 ) -> Result<String, String> {
     let protected: Vec<String> = DEFAULT_PROTECTED.iter().map(|p| p.to_string()).collect();
     let instructions = prompt::instructions(options, &protected);
-    let instructions: Vec<_> = instructions
+    let mut instructions: Vec<_> = instructions
         .iter()
         .map(|i| (i.name.to_string(), i.text.clone()))
         .collect();
+    if !rejected.is_empty() {
+        let note = prompt::rejected_note(rejected);
+        instructions.push(("rejected_keys".into(), note));
+    }
     identity_of(config_map(text)?, &instructions, memory)
 }
 

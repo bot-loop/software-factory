@@ -337,6 +337,23 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 - 일감 창구에 묻지 않음. 사람이 이슈를 닫았어도 저널이 모르면 그대로 나옴.
 - `status`와 `stats`는 저널만 읽으므로 일감 창구가 GitHub여도 `GITHUB_TOKEN` 없이 실행됨.
 
+### 지적 판정
+
+Rust `factory`에만 있는 명령임. 리뷰 지적의 지문(§3 표 `findings`)에 사람이 판정을 적고 봄. `GITHUB_TOKEN` 없이 실행됨.
+
+- `findings`는 지문마다 `<지문> <실행 수> <일감 수> <마지막으로 나온 때> <판정> <사유>`를 탭으로 나눠 냄.
+  - 서로 다른 실행과 일감으로 셈. 실행이 둘 이상이면 실행 수 뒤에 `(되풀이)`를 붙임.
+  - 실행 수가 많은 것부터이고, 같으면 나중에 나온 것, 이름 순서임.
+  - 지문이 빈 지적은 내지 않음. 판정만 있고 지적이 없는 지문은 실행 수 0으로 냄.
+  - 판정은 `확인`, `검증 필요`, `기각`임. 판정한 적이 없으면 `검증 필요`임.
+- `findings -key <지문>`은 그 지문의 지적과 판정을 적은 순서로 모두 냄.
+- `findings judge -verdict confirmed|needs_check|rejected [-reason 글] <지문>`은 판정을 한 줄 더함. 마지막 줄이 지금의 판정임.
+  - `rejected`는 사유가 있어야 함. 비었거나 공백뿐이면 아무것도 적지 않고 1로 끝남.
+  - 사유의 비밀값(§4)은 `***`로 가려 적음. 지문에 비밀값이 들어 있으면 적지 않고 1로 끝남.
+  - 지문은 저널에 적히는 꼴(영어 소문자·숫자·하이픈, 60자까지)만 받음. 저널의 지적에 없는 지문이면 적은 뒤 `알림:` 줄을 냄.
+  - 저널이 없으면 만들지 않고 1로 끝남. 상태 폴더의 `lock`을 쥐지 않아 `poll`이 도는 중에도 적음.
+- `findings`는 `-C`로도 됨. `findings judge`와 `findings rate`(§2-5)는 `-c`로만 받음.
+
 ## 2-4. 스크립트에서 부르기
 
 - `run`은 결과를 사람용 한 줄(`T-1: published (시도 1회) <주소>`)로 표준 출력에 씀.
@@ -414,6 +431,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - `config`: 설정 파일을 맵으로 읽고 재생에 닿지 않는 키를 지운 것. 지우는 키는 `repo`, `tracker`, `publisher`, `notifier`, `heartbeat`, `work_dir`, `record`, `shadow_merge`, `memory.dir`, `limits`의 `max_runs_per_day`·`max_in_review`·`review_reminder_days`·`max_tasks_per_poll`·`max_ci_reworks`·`revert_watch_days`·`scout_merged_days`·`min_free_mb`임.
   - `instructions`: 에이전트가 볼 수 있는 지시의 틀을 고정된 견본 일감으로 채운 것. 명세 검사 지시(켰을 때), 구현 지시, 다음 시도의 사유 글, 리뷰 지시, 지문 지시임. 지우지 않은 삭제 표시를 알리는 글은 들어가지 않음.
   - `memory`: `memory.dir` 바로 아래 `.md`의 이름과 SHA-256. 대조 지시면 비움.
+  - Rust에서 `reviewer.rejected_keys`를 켰고 기각한 지문이 있으면 `instructions` 끝에 `rejected_keys`라는 이름으로 그 절(지문과 사유)이 들어감. 껐으면 Go와 같은 정체임.
 - 에이전트 명령이 가리키는 스크립트의 내용, 사용자 홈의 에이전트 설정, 에이전트 CLI의 판은 정체에 들어가지 않음.
 - 사례 해시는 `repo`, `base_sha`, `expect`, `holdout`, `status: ready`로 맞춘 `task.md`, `holdout/` 파일의 (상대 경로, SHA-256) 목록의 SHA-256임. `split`은 넣지 않음.
 - 칸은 (정체, 사례, 사례 해시, 회차)임. CSV에 그 칸의 줄이 있으면 돌리지 않고 `건너뜀` 줄을 냄.
@@ -501,6 +519,21 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - 시도 분포와 경계 사례는 보이기만 하고 종료 코드에 쓰지 않음.
 - 반복 수가 적으면 차이가 커도 유의하지 않음. 3대 3에서 3/3 대 0/3의 p는 0.1임.
 
+기각한 지문을 리뷰에 넣는 실험(Rust에만 있음)
+- 설정 `reviewer.rejected_keys: true`를 적으면 두 리뷰 지시의 끝에 지금 `기각`인 지문과 사유를 태그 안 자료로 붙임. 기본은 꺼짐이고, 꺼진 때의 지시는 Go와 글자 그대로 같음.
+  - 최근에 판정한 30개까지이고 이름 순서로 적음. 사유는 한 줄로 이어 적고 비밀값(§4)을 다시 가림.
+  - `reviewer.command`가 없으면 설정 오류임.
+  - 기각한 지문이 없으면 지시가 끈 때와 같음.
+- Go는 이 키를 몰라 설정 오류를 냄. 넘긴 프로젝트(§3)에서만 씀. Go의 `poll -C`가 함께 도는 동안에는 그 프로젝트에서 `건너뜀` 대신 설정 오류가 나옴.
+- `replay run`은 `-c`로 준 프로젝트의 저널에서 목록을 시작할 때 한 번 읽어 모든 칸에 같은 것을 줌. 켰는데 기각한 지문이 없으면 `알림:` 줄을 냄.
+- `findings rate [-base <작업>/<기준 이름표>] <작업>/<이름표>`는 그 이름표의 재생 저널에서 두 비율을 냄. 판정은 `-c`로 준 프로젝트의 저널에서 읽음.
+  - `기각 재등장`: 리뷰한 실행 가운데 기각한 지문이 하나라도 나온 실행의 비율. 켠 쪽에서 낮아져야 함.
+  - `확인 유지`: 확인한 지문이 기준 이름표에서 한 번이라도 나온 사례마다, 그 사례의 리뷰한 실행 가운데 그 지문이 나온 실행의 비율. 지문이 여럿이면 지문마다 세어 더함. 켠 쪽에서 떨어지면 켜지 않음.
+  - `-base`를 적지 않으면 그 이름표 자신이 기준임.
+  - 리뷰가 판정을 내지 않고 끝난 실행과 끝나지 않은 칸은 비율에서 빼고 첫 줄에 수를 냄. 지문을 짓지 못한 지적의 수도 첫 줄에 냄.
+  - 비율 뒤에 지문마다(확인한 지문은 사례마다)의 수를 냄. 기준에는 있고 이 이름표에는 리뷰한 실행이 없는 사례는 `기록 없음`임.
+  - `test` 사례는 작업 폴더를 지우므로 `dev` 사례만 셈.
+
 ## 3. 저널과 이어 가기
 
 실행(run)과 단계(step)를 SQLite 파일에 남김.
@@ -583,18 +616,20 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   |---|---|
   | `runs`, `steps`, `context_pages`, `findings`, `checks`, `shadow_merges`(실행 표) | Go `internal/journal`. 넘긴 저널이면 Rust `journal` 크레이트의 `CoreJournal`(아래 「실행 표 넘기기」) |
   | `daemon_samples`, `hook_events` | Rust `journal` 크레이트의 `Writer`. 쓰는 프로세스는 데몬 `factoryd` 하나(§9) |
-  | `journal_parts` | Rust `journal` 크레이트. `Writer`가 `daemon` 줄, `CoreJournal`이 `core` 줄 |
+  | `finding_verdicts` | Rust `journal` 크레이트의 `record_verdict`. 부르는 명령은 `findings judge` 하나(§2-3). 넘기기 전의 저널에도 적음 |
+  | `journal_parts` | Rust `journal` 크레이트. `Writer`가 `daemon` 줄, `CoreJournal`이 `core` 줄, `record_verdict`가 `verdicts` 줄 |
 
   - `daemon_samples`: 데몬의 메모리 표본. 적은 때, 데몬이 시작한 때, pid, RSS 바이트, 버전
   - `hook_events`: 훅 한 번에 한 줄. 받은 때, 세션, 이벤트, 도구 이름, 판정, 걸린 밀리초. 도구 인자, 결과, 오류 글, 작업 폴더는 적지 않음
+  - `finding_verdicts`(`id`, `key`, `verdict`, `reason`, `created_at`): 사람이 지문에 내린 판정 한 번에 한 줄. `verdict`는 `confirmed`, `needs_check`, `rejected`. 같은 `key`의 마지막 줄이 지금의 판정이고 줄이 없으면 `needs_check`로 봄. `findings`와 `key`로 이음
   - 시각은 Go 표와 같은 유닉스 밀리초
 - 저널 파일은 Go `Open`과 `CoreJournal::create`만 만듦. Rust `run`은 저널이 없을 때만, 상태 폴더의 `lock`을 쥔 채 만듦. 이미 있는 파일을 여는 Rust 쪽은 파일이 없거나, `runs` 표가 없거나, WAL이 아니면 쓰지 않고 오류를 냄. 있는 저널의 `journal_mode`를 바꾸지 않음
 - 잠금
   - 두 쪽 모두 `busy_timeout`이 5초임
-  - Rust의 쓰기는 모두 `BEGIN IMMEDIATE`임. `Writer`는 하나에 1,000줄까지이고 배치마다 연결을 열고 닫음. `CoreJournal`은 상태 폴더의 `lock`을 쥔 동안 연결 하나를 씀
+  - Rust의 쓰기는 모두 `BEGIN IMMEDIATE`임. `Writer`는 하나에 1,000줄까지이고 배치마다 연결을 열고 닫음. `record_verdict`는 한 줄마다 열고 닫음. `CoreJournal`은 상태 폴더의 `lock`을 쥔 동안 연결 하나를 씀
 - 버전
   - `PRAGMA user_version`은 두 쪽 모두 쓰지 않음
-  - 버전은 `journal_parts`의 `daemon` 줄과 `core` 줄에 있음. 저널의 버전이 바이너리보다 새것이면 쓰지 않고 읽기만 함
+  - 버전은 `journal_parts`의 `daemon`, `core`, `verdicts` 줄에 있음. 저널의 버전이 바이너리보다 새것이면 쓰지 않고 읽기만 함
   - Go가 은퇴할 때까지 Rust 표는 새 표와 기본값 있는 새 열만 더함
 - Go의 표를 바꾸면 `testdata/journal/go-schema.sql`과 `board.json`을 `UPDATE_JOURNAL_GOLDEN=1 go test ./internal/journal`로 다시 씀. Rust 테스트가 이 두 파일을 읽음. `crates/journal/src/core.sql`도 같게 고침
 

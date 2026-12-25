@@ -1325,7 +1325,7 @@ fn replay_identity_matches_go() {
                         FileSha::of(name.into_os_string().into_encoded_bytes(), body.as_bytes())
                     })
                     .collect();
-                replay::identity(raw, options, &memory)
+                replay::identity(raw, options, &memory, &[])
             });
         match sha {
             Ok(sha) => json!({"sha": sha, "error": ""}),

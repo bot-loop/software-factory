@@ -138,7 +138,7 @@ fn settled_lines(s: &Stats) -> Vec<String> {
     out
 }
 
-fn rate(part: i64, total: i64) -> String {
+pub(super) fn rate(part: i64, total: i64) -> String {
     if total == 0 {
         return "기록 없음".into();
     }

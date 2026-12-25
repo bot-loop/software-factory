@@ -30,6 +30,7 @@ use crate::io::host::{self, Clock, FreeBytes};
 use crate::io::state::{BaselineFile, PromptDir, StateFile};
 use crate::io::workspace::RepoRef;
 use crate::judge::outgoing::{Masked, Masker, Secrets};
+use crate::judge::prompt::RejectedKey;
 use crate::roles::{Agent, Cancel, Memory, Notifier, Publisher, RunRecord, Runner, Stop, Tracker};
 
 /// 시간 상한을 넘긴 실행을 닫기 전에 도는 검증의 상한이다.
@@ -84,6 +85,8 @@ pub struct Deps {
     pub ask_questions: bool,
     /// 리뷰어에게 완료 조건 항목마다 충족 여부를 받는다
     pub review_criteria: bool,
+    /// 두 리뷰 지시에 자료로 넣을, 사람이 기각한 지문. 비었으면 지시가 그대로다
+    pub rejected: Vec<RejectedKey>,
     /// 재생의 대조군. 구현 지시를 줄이고 문맥을 읽지 않는다
     pub control: bool,
     /// 이 바이너리의 버전. 실행마다 저널에 적는다

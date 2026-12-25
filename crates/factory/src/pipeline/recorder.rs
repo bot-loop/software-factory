@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use jiff::Zoned;
 use journal::{
     CheckTask, CiReworks, CoreJournal, DoneStep, Entry, Finding, Finish, JournalError, OpenRun,
-    Pending, Reader, StepRecord, Usage, Watch,
+    Pending, Reader, StepRecord, Usage, Verdict, VerdictRow, Watch,
 };
 
 use crate::core::{Cause, Outcome};
@@ -119,6 +119,23 @@ impl Recorder {
     /// 넘겨받은 저널을 Go에 돌려준다.
     pub fn release(path: &Path) -> Result<()> {
         CoreJournal::release(path)
+    }
+
+    /// 사람이 지문에 내린 판정을 적는다. 누가 쓰는 저널이든 적고, 도는 실행이 있어도 적는다.
+    pub fn judge(
+        path: &Path,
+        key: &Masked,
+        verdict: Verdict,
+        reason: &Masked,
+        at: &Zoned,
+    ) -> Result<()> {
+        let row = VerdictRow {
+            key: key.as_str().into(),
+            verdict,
+            reason: reason.as_str().into(),
+            created_at: millis(at),
+        };
+        journal::record_verdict(path, &row)
     }
 
     fn at(&self) -> i64 {

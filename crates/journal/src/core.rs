@@ -191,7 +191,7 @@ impl CoreJournal {
         }
         let tx = immediate(&mut conn).map_err(sqlite)?;
         tx.execute_batch(DDL).map_err(sqlite)?;
-        take_over(&tx).map_err(sqlite)?;
+        write_part(&tx, PART, VERSION).map_err(sqlite)?;
         tx.commit().map_err(sqlite)?;
         Ok(CoreJournal::with(path, conn))
     }
@@ -209,13 +209,13 @@ impl CoreJournal {
         let sqlite = |e| JournalError::at(path, e);
         let mut conn = connect_existing(path)?;
         let tx = immediate(&mut conn).map_err(sqlite)?;
-        if let Some(found) = core_version(&tx).map_err(sqlite)? {
-            check_version(found)?;
+        if let Some(found) = part_version(&tx, PART).map_err(sqlite)? {
+            check_version(PART, found, VERSION)?;
         }
         refuse_unfinished(&tx, path)?;
         tx.execute_batch(DDL).map_err(sqlite)?;
         add_columns(&tx).map_err(sqlite)?;
-        take_over(&tx).map_err(sqlite)?;
+        write_part(&tx, PART, VERSION).map_err(sqlite)?;
         tx.commit().map_err(sqlite)?;
         Ok(CoreJournal::with(path, conn))
     }
@@ -710,7 +710,7 @@ fn connect(path: &Path, extra: OpenFlags) -> Result<Connection, JournalError> {
 }
 
 /// 없는 파일을 만들지 않고, WAL이 아니면 바꾸지 않고 거절한다.
-fn connect_existing(path: &Path) -> Result<Connection, JournalError> {
+pub(crate) fn connect_existing(path: &Path) -> Result<Connection, JournalError> {
     let conn = connect(path, OpenFlags::empty())?;
     require_journal(&conn, path)?;
     let mode: String = conn
@@ -723,47 +723,47 @@ fn connect_existing(path: &Path) -> Result<Connection, JournalError> {
 }
 
 /// 읽고 나서 쓰기 잠금을 얻으면 그 사이 데몬이 썼을 때 기다리지 않고 실패하므로 처음부터 쓰기로 연다.
-fn immediate(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
+pub(crate) fn immediate(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
     conn.transaction_with_behavior(TransactionBehavior::Immediate)
 }
 
-/// `core` 줄의 버전. 없으면 Go가 쓰는 저널이다.
-fn core_version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
+/// `journal_parts`에 적힌 `part`의 버전. `core` 줄이 없으면 Go가 쓰는 저널이다.
+pub(crate) fn part_version(conn: &Connection, part: &str) -> rusqlite::Result<Option<i64>> {
     if !has_table(conn, "journal_parts")? {
         return Ok(None);
     }
     conn.query_row(
         "SELECT version FROM journal_parts WHERE name = ?1",
-        [PART],
+        [part],
         |r| r.get(0),
     )
     .optional()
 }
 
-fn check_version(found: i64) -> Result<(), JournalError> {
-    if found > VERSION {
+pub(crate) fn check_version(part: &str, found: i64, known: i64) -> Result<(), JournalError> {
+    if found > known {
         return Err(JournalError::TooNew {
-            part: PART.to_string(),
+            part: part.to_string(),
             found,
-            known: VERSION,
+            known,
         });
     }
     Ok(())
 }
 
 fn require_core(conn: &Connection, path: &Path) -> Result<(), JournalError> {
-    match core_version(conn).map_err(|e| JournalError::at(path, e))? {
-        Some(found) => check_version(found),
+    match part_version(conn, PART).map_err(|e| JournalError::at(path, e))? {
+        Some(found) => check_version(PART, found, VERSION),
         None => Err(JournalError::NotHandedOver(path.to_path_buf())),
     }
 }
 
-fn take_over(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+pub(crate) fn write_part(tx: &Transaction<'_>, part: &str, version: i64) -> rusqlite::Result<()> {
     tx.execute_batch(PARTS_DDL)?;
     tx.execute(
         "INSERT INTO journal_parts (name, version) VALUES (?1, ?2)
          ON CONFLICT(name) DO UPDATE SET version = excluded.version",
-        params![PART, VERSION],
+        params![part, version],
     )?;
     Ok(())
 }

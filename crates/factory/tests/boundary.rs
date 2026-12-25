@@ -70,6 +70,7 @@ const LAYERS: &[(&str, Layer)] = &[
     ("cli/digest.rs", Layer::Cli),
     ("cli/doctor.rs", Layer::Cli),
     ("cli/extract.rs", Layer::Cli),
+    ("cli/findings.rs", Layer::Cli),
     ("cli/init.rs", Layer::Cli),
     ("cli/replay.rs", Layer::Cli),
     ("cli/status.rs", Layer::Cli),
@@ -287,6 +288,10 @@ fn upper_layers_touch_the_outside_only_through_io() {
         ["std::io", "Instant::now", "crate::io"]
     );
     assert_eq!(forbidden_names(&read("cli/status.rs")), ["crate::pipeline"]);
+    assert_eq!(
+        forbidden_names(&read("cli/findings.rs")),
+        ["std::io", "crate::io", "crate::pipeline"]
+    );
     for file in ["digest", "doctor", "extract", "init"] {
         let found = forbidden_names(&read(&format!("cli/{file}.rs")));
         assert_eq!(found, ["std::io", "crate::io"], "cli/{file}.rs");
@@ -299,7 +304,7 @@ fn upper_layers_touch_the_outside_only_through_io() {
 fn only_the_recorder_writes_text() {
     found_only_in(
         "pipeline/recorder.rs",
-        &["CoreJournal", "StepRecord", "Finish{"],
+        &["CoreJournal", "StepRecord", "Finish{", "record_verdict"],
     );
     // 이름을 숨기는 꼴로도 가져오지 않는다
     for file in sources(&root()) {

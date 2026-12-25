@@ -623,6 +623,7 @@ fn github_deps(at: &Path, base: &str, log: Arc<Mutex<Vec<String>>>) -> Deps {
         shadow_merge: false,
         ask_questions: false,
         review_criteria: false,
+        rejected: Vec::new(),
         control: false,
         factory_version: "rs-scenario".into(),
         agent_program: None,

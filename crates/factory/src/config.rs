@@ -291,6 +291,7 @@ plain_setting! {
 
 /// 설정의 한 묶음이다. 필드 이름이 YAML의 열쇠이고, 옆의 글은 Go 구조체의 필드 이름이다.
 /// Go가 이름을 준 형이면 묶음 이름 뒤에 적는다. 이름 없는 형은 `yaml.v3`가 필드를 모두 늘어놓는다.
+/// Go에 없는 필드는 빈 글을 적는다. 오류 글의 형에서 빠져 Go와 같은 글이 된다.
 macro_rules! section {
     ($(#[$doc:meta])* $name:ident $(($go_name:literal))? {
         $($(#[$field_doc:meta])* $field:ident: $ty:ty = $go:literal,)+
@@ -306,10 +307,11 @@ macro_rules! section {
                     return name.into();
                 }
                 let fields = [$((stringify!($field), $go, <$ty>::go_type()),)+];
+                let fields = fields.iter().filter(|(_, name, _)| !name.is_empty());
                 let fields = fields.map(|(key, name, ty)| {
                     format!("{name} {ty} {}", quote(&format!("yaml:{}", quote(key))))
                 });
-                format!("struct {{ {} }}", fields.join("; "))
+                format!("struct {{ {} }}", fields.collect::<Vec<_>>().join("; "))
             }
 
             fn read(d: &mut Decoder, n: &Node) -> Option<$name> {
@@ -470,6 +472,8 @@ section! {
         command: Vec<String> = "Command",
         /// 참이면 리뷰어가 완료 조건 항목마다 충족 여부를 답한다
         criteria: bool = "Criteria",
+        /// 참이면 사람이 기각한 지문과 사유를 리뷰 지시에 자료로 넣는다
+        rejected_keys: bool = "",
     }
 }
 
@@ -941,6 +945,9 @@ impl ProjectConfig {
         codex_trust_check("reviewer.command", &first.command)?;
         if first.command.is_empty() && first.criteria {
             return wrong("reviewer.criteria를 쓰려면 reviewer.command가 필요합니다");
+        }
+        if first.command.is_empty() && first.rejected_keys {
+            return wrong("reviewer.rejected_keys를 쓰려면 reviewer.command가 필요합니다");
         }
         if !second.command.is_empty() && first.command.is_empty() {
             return wrong("second_reviewer를 쓰려면 reviewer.command가 필요합니다 (첫 리뷰어가 승인한 뒤에 돕니다)");

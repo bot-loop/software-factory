@@ -348,6 +348,20 @@ impl Place {
     }
 }
 
+/// 이름표 폴더(`<작업>/<이름표>`)에 남은 칸마다 사례 이름과 저널의 자리다. 저널이 있는지는 보지 않는다.
+/// test 사례의 폴더는 칸이 끝나면 지워지므로 dev 사례만 있다.
+pub fn cells(label: &Path) -> Result<Vec<(String, PathBuf)>> {
+    let mut cells = Vec::new();
+    for case in case_dirs(label)? {
+        let folder = label.join(&case);
+        for repeat in case_dirs(&folder)? {
+            let journal = Place(folder.join(repeat)).journal();
+            cells.push((case.to_string_lossy().into_owned(), journal));
+        }
+    }
+    Ok(cells)
+}
+
 pub fn remove(dir: &Path) -> Result<()> {
     remove_all(dir).map_err(|e| local(e.to_string()))
 }

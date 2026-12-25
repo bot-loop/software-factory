@@ -2,13 +2,16 @@
 //!
 //! - `runs`, `steps` 같은 실행 표(`core.sql`)는 Go `internal/journal`과 [`CoreJournal`] 가운데 하나만 쓴다.
 //!   `journal_parts`에 `core` 줄이 있는 저널이 [`CoreJournal`]의 것이다.
-//! - 데몬의 표는 `daemon.sql`의 셋이고 [`Writer`]만 쓴다. `journal_parts`에는 둘이 자기 줄을 적는다.
+//! - 데몬의 표는 `daemon.sql`의 셋이고 [`Writer`]만 쓴다.
+//! - 사람의 지적 판정(`verdicts.sql`)은 [`record_verdict`]만 쓴다. Go가 쓰는 저널에도 적는다.
+//! - `journal_parts`에는 셋이 자기 줄을 적는다.
 //! - 읽기는 [`Reader`]가 하고 어느 쪽이 쓰는 저널이든 읽는다.
 //! - 잠금과 버전, 넘기기 규칙은 `SPEC.md` §3 「Rust가 소유한 표」와 「실행 표 넘기기」에 있다.
 
 mod core;
 mod error;
 mod reader;
+mod verdicts;
 mod writer;
 
 use std::path::Path;
@@ -25,6 +28,7 @@ pub use reader::{
     Board, BoardRow, CauseStat, Cell, Digest, Entry, ExtractRow, KindStat, LastRun, OutcomeStat,
     Reader, ShadowStat, Stats, Table,
 };
+pub use verdicts::{record_verdict, FindingAt, KeyStat, ReplayedRun, Verdict, VerdictRow};
 pub use writer::Writer;
 
 /// Go `Open`의 `busy_timeout`과 같다.
