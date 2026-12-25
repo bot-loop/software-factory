@@ -295,6 +295,11 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
 
 `JournalError`에 `Exists(PathBuf)`, `NotHandedOver(PathBuf)`, `UnfinishedRuns(Vec<String>)`를 더함.
 
+단위 6을 구현하며 더하거나 바꾼 것은 아래임.
+
+- `JournalError::NoRun(i64)`: 없는 실행 번호에 적으려 하면 냄. Go는 `context_pages`에서만 오류이고 나머지는 소리 없이 지나감. 결과나 `pushed_sha`를 잃은 채 이어 가지 않게 모든 쓰기에서 같게 함
+- Go의 `Step`·`StepUsage`·`StepWith`는 `step` 하나, `Finish`·`FinishCause`는 `finish` 하나로 합치고 인자를 구조체로 받음. `findings`는 지문과 글을 쌍으로 받아 길이가 다를 수 없음
+
 ### CLI
 
 - 명령과 옵션은 Go와 같음: `init`, `list`, `run [-json] [-exit-code]`, `poll`, `scout`, `clean`, `status`, `stats [-since]`, `digest [-since]`, `doctor`, `replay run|compare|extract`, 전역 `-c`, `-C`, `-j`
@@ -339,6 +344,8 @@ Rust `factory`는 `factoryd`에 부탁하지 않고 `journal` 크레이트로 �
 | 두 쪽의 `status`, `stats`, `digest`, `list`, `doctor` | 읽음 | 읽음 |
 
 - Go에 더하는 것은 이 검사 하나임(`Journal.HandedOver`). `core` 줄이 없는 저널에서는 출력도 동작도 전과 같음
+  - `lock`을 쥐려고 해 본 뒤에 봄. 먼저 보면 보고 나서 잠그기까지 사이에 `adopt`가 끼어들 수 있음. 잠그지 못했어도 `core` 줄이 있으면 건너뜀. Rust가 오래 도는 동안 Go 타이머가 잠금 오류를 되풀이하지 않게 함
+  - 건너뛴 `poll`은 살아 있음 신호를 보내지 않음. Go가 보낸 성공이 Rust가 멈춘 것을 가리게 됨
 - 저널 파일이 없는 새 프로젝트에서는 먼저 돈 쪽이 만듦. Rust가 만들면 `core` 줄이 있음
 - 넘기는 차례: `factory-rs -c <설정> journal adopt` → Rust 타이머가 그 프로젝트를 다음 `poll`부터 맡음. Go 타이머를 멈출 필요가 없음. 3단계 문서의 「타이머를 멈춤」보다 약한 조건이고, 두 타이머가 함께 도는 동안 한 저널을 하나만 씀
 - 되돌리는 차례: `factory-rs -c <설정> journal release` → 다음 Go `poll`이 맡음

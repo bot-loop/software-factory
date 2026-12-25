@@ -1,4 +1,4 @@
-//! 크레이트 경계. Rust에서 저널에 쓰는 길이 `journal`의 `writer.rs` 하나인지 소스와 의존성으로 본다.
+//! 크레이트 경계. Rust에서 저널에 쓰는 길이 `journal`의 `writer.rs`와 `core.rs`뿐인지 소스와 의존성으로 본다.
 #![allow(clippy::unwrap_used)]
 
 use std::fs;
@@ -104,7 +104,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn only_journal_opens_writable_connections() {
-    let mut writer_hits = 0;
+    let mut writers = Vec::new();
     let mut offenders = Vec::new();
     for krate in fs::read_dir(crates_dir()).unwrap() {
         let src = krate.unwrap().path().join("src");
@@ -116,19 +116,22 @@ fn only_journal_opens_writable_connections() {
         assert!(!files.is_empty(), "{}", src.display());
         for file in files {
             let hits = writable_opens(&fs::read_to_string(&file).unwrap());
-            if file.ends_with("journal/src/writer.rs") {
-                writer_hits = hits.len();
-            } else if !hits.is_empty() {
-                offenders.push((file, hits));
+            if hits.is_empty() {
+                continue;
+            }
+            let allowed = ["core.rs", "writer.rs"]
+                .into_iter()
+                .find(|name| file.ends_with(Path::new("journal/src").join(name)));
+            match allowed {
+                Some(name) => writers.push(name),
+                None => offenders.push((file, hits)),
             }
         }
     }
     assert!(offenders.is_empty(), "{offenders:#?}");
     // 찾는 글이 낡아 아무것도 못 잡게 되면 여기서 드러난다
-    assert!(
-        writer_hits >= 1,
-        "writer.rs에서 쓰기 연결을 여는 줄을 못 찾음"
-    );
+    writers.sort_unstable();
+    assert_eq!(writers, ["core.rs", "writer.rs"]);
 }
 
 #[test]
