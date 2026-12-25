@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 # 저널은 읽기 전용으로만 연다. SQLite는 소스를 함께 빌드한다
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 이 기계의 시간대로 날짜를 가르고 시각을 찍는 데 쓴다
