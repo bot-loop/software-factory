@@ -95,6 +95,12 @@ fn read(path: impl AsRef<Path>) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+fn executable(path: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    write(path, &format!("#!/bin/sh\n{script}\n"));
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 /// `dir/remote.git`에 `files`가 든 원격을 만든다.
 fn make_remote(dir: &Path, files: &[(&str, &str)]) -> String {
     let source = dir.join("source");
@@ -138,6 +144,12 @@ struct World {
     log: Mutex<Vec<String>>,
     /// 있으면 검토 요청 열기가 이 글로 실패한다
     open_error: Mutex<Option<String>>,
+    /// 지시에 넣은 것으로 더 알릴 문맥 페이지
+    pages: Mutex<Vec<String>>,
+    /// 검토 요청 주소의 끝에 붙인다
+    url_tail: Mutex<String>,
+    /// 있으면 상태 바꾸기가 이 글로 실패한다
+    status_error: Mutex<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -158,6 +170,9 @@ impl Tracker for Fake {
         unreachable!("run은 일감을 만들지 않는다")
     }
     fn set_status(&self, _: &Cancel, id: &str, s: Status) -> Result<(), RoleError> {
+        if let Some(why) = self.0.status_error.lock().unwrap().clone() {
+            return Err(RoleError::Transport(why));
+        }
         self.0.tasks.lock().unwrap().get_mut(id).unwrap().status = s;
         Ok(())
     }
@@ -173,7 +188,8 @@ impl Publisher for Fake {
             return Err(RoleError::Transport(why));
         }
         self.0.opened.lock().unwrap().push(cr.clone());
-        Ok(format!("cr://{}", cr.branch))
+        let tail = self.0.url_tail.lock().unwrap();
+        Ok(format!("cr://{}{tail}", cr.branch))
     }
     fn changes_requested(
         &self,
@@ -195,9 +211,11 @@ impl Notifier for Fake {
 
 impl Memory for Fake {
     fn context(&self, _: &Task) -> Result<Context, RoleError> {
+        let mut used = vec!["헬로".to_string()];
+        used.extend(self.0.pages.lock().unwrap().clone());
         Ok(Context {
             memo: "기억: 줄 끝은 LF".into(),
-            used: vec!["헬로".into()],
+            used,
             dropped: vec!["큰 글".into()],
         })
     }
@@ -650,6 +668,53 @@ fn secret_in_diff_stops_like_go() {
         says("완료")
     });
     ended(&lab.deps(&agent, &secrets), Outcome::Published);
+
+    // 준비 명령이 다시 쓴 잠금 파일도 본다. Go `TestRun_SecretInRewrittenLockFileStops`
+    let (lab, agent) = locked(&format!("{}\n", secrets[0].1));
+    let d = lab.deps(&agent, &secrets);
+    let want = "에이전트가 바꾼 내용에 비밀값이 들어 있어 멈췄습니다: PLAIN";
+    assert_eq!(ended(&d, Outcome::Escalated), want);
+    assert_eq!(lab.end(), ["escalated|secret_leak|1"]);
+    let setups = lab.steps().iter().filter(|s| *s == "setup 1").count();
+    assert_eq!((setups, lab.pushed()), (2, false));
+    assert!(lab.world.opened.lock().unwrap().is_empty());
+}
+
+/// 준비 명령이 `deps.txt`로 잠금 파일 `deps.lock`을 다시 쓰고 끝에 `extra`를 붙이는 레포와, 의존성을 더하는 에이전트다.
+/// `extra`는 레포 밖의 파일에서 읽는다.
+fn locked(extra: &str) -> (Lab, Arc<Bot>) {
+    let config = "setup:\n  - sh prepare.sh\nrefresh_setup_on:\n  - deps.txt\n  - deps.lock\n\
+        verify:\n  - grep -q locked-b deps.lock\n  - grep -q ok hello.txt\n";
+    let outside = Dir::new();
+    let at = outside.0.display();
+    let script = format!("sed s/^/locked-/ deps.txt > deps.lock\ncat '{at}/extra' >> deps.lock\n");
+    let lab = Lab::new(&[
+        (".factory.yaml", config),
+        ("prepare.sh", &script),
+        ("deps.txt", "a\n"),
+        ("deps.lock", "locked-a\n"),
+    ]);
+    write(outside.0.join("extra"), extra);
+    let agent = Bot::new(move |_, dir, _, n| {
+        let _ = &outside; // 에이전트와 함께 지운다
+        write(dir.join("deps.txt"), "a\nb\n");
+        write(dir.join("hello.txt"), if n > 1 { "ok\n" } else { "no\n" });
+        says("완료")
+    });
+    (lab, agent)
+}
+
+/// 준비 명령이 다시 쓴 잠금 파일을 올린다. 다음 시도에서 선언이 그대로면 다시 받지 않는다. Go `TestRun_LockFileRewrittenBySetupIsPublished`.
+#[test]
+fn a_rewritten_lock_file_is_published() {
+    let (lab, agent) = locked("");
+    let d = lab.deps(&agent, &[]);
+    ended(&d, Outcome::Published);
+    assert_eq!(lab.end(), ["published||2"]);
+    let lock = git(Path::new(&lab.remote), &["show", "factory/T-1:deps.lock"]);
+    assert_eq!(lock, "locked-a\nlocked-b");
+    let setups = lab.steps().iter().filter(|s| *s == "setup 1").count();
+    assert_eq!(setups, 2);
 }
 
 #[test]
@@ -917,6 +982,10 @@ fn a_failure_after_push_leaves_the_run_open() {
 // --- 가림 ---
 
 const SECRET: &str = "planted+secret/값";
+/// 줄로 나누면 찾을 수 없는 값
+const LINES: &str = "planted-first-line\nplanted-second-line";
+/// 리뷰 지문의 꼴인 값
+const KEYLIKE: &str = "planted-key-value";
 
 /// 비밀값을 일감 제목, 에이전트 답, 검증 출력, 리뷰 지적, 오류 글에 심고 바깥으로 나간 글을 모두 찾는다.
 /// 새 `Sink`를 더하면 아래 `match`가 컴파일되지 않는다.
@@ -927,23 +996,38 @@ fn every_sink_masks_planted_secrets() {
         "verify:\n  - \"echo planted+secret/값; test -f second.txt\"\n",
     )]);
     lab.edit(|t| t.title = format!("제목 {SECRET}"));
+    // 본문에 들어가기 전에 가려지지 않는 글이다. 의존성 파일의 경로도 같다
+    let page = format!("페이지 {SECRET}");
+    lab.world.pages.lock().unwrap().push(page);
+    *lab.world.url_tail.lock().unwrap() = format!("/{SECRET}");
     let agent = Bot::new(|_, dir, _, n| {
         write(dir.join("hello.txt"), "ok\n");
+        write(dir.join(SECRET).join("package.json"), "{}\n");
         if n > 1 {
             write(dir.join("second.txt"), &format!("{n}\n"));
         }
-        says(&format!("문서 불일치: 답 {SECRET}"))
+        let mut said = answer(&format!("문서 불일치: 답 {SECRET}\n문서 불일치: {LINES}"));
+        said.model = format!("모델 {SECRET}");
+        Ok(said)
     });
-    let secrets = [("KEY", SECRET)];
+    let secrets = [("KEY", SECRET), ("LINES", LINES), ("KEYLIKE", KEYLIKE)];
     let mut d = lab.deps(&agent, &secrets);
+    let program = lab.dir.0.join("agent");
+    executable(&program, &format!("echo '버전 {SECRET}'"));
+    d.agent_program = Some(program.to_str().unwrap().into());
+    d.max_attempts = 4;
     let issue = |text: &str| json!({"verdict": "request_changes", "issues": [text]}).to_string();
-    let review = [issue(&format!("지적 {SECRET}")), APPROVE.into()];
-    d.reviewer = Some(Bot::saying(&[&review[0], &review[1]]));
-    d.keyer = Some(Bot::new(|_, _, _, _| {
+    let rejected = issue(&format!("지적 {SECRET} {LINES}"));
+    d.reviewer = Some(Bot::saying(&[&rejected, &rejected, APPROVE]));
+    let keyer = Bot::new(|_, _, _, n| {
+        if n > 1 {
+            return says(&json!({ "keys": [KEYLIKE] }).to_string());
+        }
         let message = format!("오류 {SECRET}");
         let answer = AgentAnswer::default();
         Err(AgentError::Failed { message, answer })
-    }));
+    });
+    d.keyer = Some(Arc::clone(&keyer) as Arc<dyn Agent>);
     d.prompts = Some(PromptDir {
         dir: lab.state().join("prompts"),
         max_bytes: 100_000,
@@ -961,6 +1045,32 @@ fn every_sink_masks_planted_secrets() {
     *lab.world.open_error.lock().unwrap() = Some(format!("연결 실패 {SECRET}"));
     let failed = go(&d).unwrap_err().to_string();
     assert!(failed.contains("연결 실패 ***"), "{failed}");
+    // 다른 자리의 오류도 저널, 알림, 명령의 오류 글로 나간다
+    let fails = |d: &Deps, want: &str| {
+        lab.edit(|t| t.status = Status::Ready);
+        let e = go(d).unwrap_err();
+        for text in [e.message.as_str(), e.result.detail.as_str()] {
+            assert!(!text.contains(SECRET), "{text}");
+        }
+        assert!(e.message.as_str().contains(want), "{e}");
+    };
+    let hook = Path::new(&lab.remote).join("hooks/pre-receive");
+    executable(&hook, &format!("echo '훅 {SECRET}'; exit 1"));
+    fails(&d, "훅 ***");
+    d.agent = Bot::new(|_, _, _, _| {
+        let message = format!("구현 실패 {SECRET}");
+        let answer = AgentAnswer::default();
+        Err(AgentError::Failed { message, answer })
+    });
+    fails(&d, "구현 실패 ***");
+    d.agent = Bot::new(|_, _, _, _| {
+        let line = format!("한도 {SECRET}");
+        let answer = AgentAnswer::default();
+        Err(AgentError::UsageLimit { line, answer })
+    });
+    fails(&d, "한도 ***");
+    *lab.world.status_error.lock().unwrap() = Some(format!("상태 실패 {SECRET}"));
+    fails(&d, "상태 실패 ***");
 
     let project = Project::new("agent.sh", &format!("echo '{SECRET}'; exit 3"));
     let mut command = project.command(&["run", "-json", &format!("T-1 {SECRET}")]);
@@ -984,6 +1094,21 @@ fn every_sink_masks_planted_secrets() {
         let entries = fs::read_dir(dir).unwrap();
         entries.map(|e| read(e.unwrap().path())).collect()
     };
+    let body = requests[0].body.as_str();
+    let planted = [
+        &other,
+        SECRET,
+        KEYLIKE,
+        "planted-first-line",
+        "planted-second-line",
+    ];
+    for part in [
+        "- `***/package.json`",
+        "`페이지 ***`",
+        "문서 불일치: 답 ***",
+    ] {
+        assert!(body.contains(part), "본문에 {part}이 없음: {body}");
+    }
     for sink in Sink::ALL {
         let text = match sink {
             Sink::Journal => [
@@ -996,7 +1121,7 @@ fn every_sink_masks_planted_secrets() {
             .join("\n"),
             Sink::Comment => world.comments.lock().unwrap().join("\n"),
             Sink::ChangeTitle => requests[0].title.as_str().into(),
-            Sink::ChangeBody => requests[0].body.as_str().into(),
+            Sink::ChangeBody => body.into(),
             Sink::Commit => git(
                 Path::new(&lab.remote),
                 &["log", "--format=%B", "factory/T-1"],
@@ -1013,10 +1138,14 @@ fn every_sink_masks_planted_secrets() {
             text.contains("***"),
             "{sink:?}에 심은 값이 닿지 않음: {text}"
         );
-        for value in [SECRET, &other] {
+        for value in planted {
             assert!(!text.contains(value), "{sink:?}에 비밀값이 남음: {text}");
         }
     }
+    // 지문은 저널에 그대로 남으므로 짓는 세션에도 가린 지적을 준다
+    let asked = keyer.prompts().join("\n");
+    assert!(asked.contains("지적 *** ***"), "{asked}");
+    commands_mask_what_they_print(&other);
     // 저널은 표가 아니라 파일로도 본다. WAL에 남은 것까지 찾는다
     drop(requests);
     drop(d);
@@ -1024,9 +1153,63 @@ fn every_sink_masks_planted_secrets() {
         let path = entry.unwrap().path();
         if path.is_file() {
             let raw = fs::read(&path).unwrap();
-            let found = raw.windows(SECRET.len()).any(|w| w == SECRET.as_bytes());
-            assert!(!found, "{}에 비밀값이 남음", path.display());
+            for value in planted {
+                let found = raw.windows(value.len()).any(|w| w == value.as_bytes());
+                assert!(!found, "{}에 비밀값이 남음", path.display());
+            }
         }
+    }
+}
+
+/// `secret`을 옵션, 설정 경로, 상태 폴더, 프로젝트 폴더의 이름에 심고 명령이 찍은 글을 본다.
+fn commands_mask_what_they_print(secret: &str) {
+    let masked = |mut command: Command, value: &str| {
+        let said = Said::of(command.env("GITHUB_TOKEN", value).output().unwrap());
+        let all = format!("{}{}", said.out, said.err);
+        assert!(all.contains("***") && !all.contains(value), "{said:?}");
+        said
+    };
+    let project = Project::new("agent.sh", WRITE_OK);
+    let ours = |args: &[&str]| {
+        let mut command = factory(&project.dir.0);
+        command.args(args);
+        command
+    };
+    // 옵션 해석기가 낸 줄과 `오류:` 줄
+    let said = masked(ours(&[&format!("-{secret}")]), secret);
+    assert_eq!(said.err.matches("***").count(), 2, "{said:?}");
+    masked(ours(&["-c", secret, "run", "T-1"]), secret);
+    project.add_config(&format!("work_dir: {secret}\n"));
+    masked(ours(&["journal", "adopt"]), secret);
+
+    // JSON 글로 바꾸면 `&`가 이스케이프되어 값을 찾을 수 없다
+    let id = "T-a&planted";
+    write(
+        project.dir.0.join(format!("tasks/{id}.md")),
+        &format!("---\ntitle: 헬로\nstatus: ready\nblocked_by: [T-1]\n---\n{BODY}"),
+    );
+    let said = masked(ours(&["run", "-json", id]), "a&planted");
+    assert!(said.out.starts_with(r#"{"task":"T-***","#), "{said:?}");
+
+    let dir = Dir::new();
+    let home = dir.0.join(secret);
+    let all = || {
+        let mut command = factory(&dir.0);
+        command.args(["-C", ".", "run", "T-1"]);
+        command
+    };
+    lay_out(&home, "agent.sh", WRITE_OK);
+    let said = masked(all(), secret);
+    assert!(said.err.contains("***: T-1 구현 1/3"), "{said:?}");
+    let mut release = factory(&home);
+    release.args(["journal", "release"]);
+    masked(release, secret);
+    let said = masked(all(), secret);
+    assert_eq!(said.err, "건너뜀\t***\tGo factory가 쓰는 저널\n");
+    write(home.join("factory.yaml"), "nope: 1\n");
+    let said = masked(all(), secret);
+    for line in ["*** 오류: ", "\n오류: ***: "] {
+        assert!(said.err.contains(line), "{said:?}");
     }
 }
 
@@ -1159,14 +1342,8 @@ impl Project {
 fn lay_out(dir: &Path, program: &str, script: &str) {
     let remote = make_remote(dir, &[(".factory.yaml", VERIFY)]);
     let agent = dir.join("bin").join(program);
-    write(
-        &agent,
-        &format!(
-            "#!/bin/sh\n[ \"$1\" = --version ] && echo v1 && exit\ncat >/dev/null\n{script}\n"
-        ),
-    );
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+    let body = format!("[ \"$1\" = --version ] && echo v1 && exit\ncat >/dev/null\n{script}");
+    executable(&agent, &body);
     write(
         dir.join("tasks/T-1.md"),
         &format!("---\ntitle: 헬로 추가\nstatus: ready\n---\n{BODY}"),

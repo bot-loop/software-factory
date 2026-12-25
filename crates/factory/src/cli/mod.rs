@@ -441,10 +441,11 @@ impl Project {
         }
         let secrets: Secrets = config.secrets(&env).collect();
         let masker = Arc::new(Masker::new(&secrets));
-        let head = folder.map_or_else(String::new, |name| format!("{name}: "));
+        // 머리는 `Log`가 가린 줄에 붙으므로 따로 가린다
+        let head = folder.map_or_else(Masked::default, |name| masker.text(&format!("{name}: ")));
         let log = Log::new(
             Arc::clone(&masker),
-            Arc::new(move |line| say_err(&format!("{head}{line}"))),
+            Arc::new(move |line| say_err(&format!("{}{line}", head.as_str()))),
         );
         Ok(Project {
             config,

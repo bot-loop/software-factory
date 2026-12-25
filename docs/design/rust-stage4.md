@@ -338,6 +338,7 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
 - `Sink`에 `Reported`(`state.json`의 사유), `Printed`(표준 출력의 결과), `Commit`을 더함. 바깥으로 글이 나가는 자리인데 표에 없었음
 - `pipeline::Recorder`만 `CoreJournal`을 앎. 글은 `Masked`로 받아 여기서 풀어 적음. 진행 로그는 `pipeline::Log`가 줄마다 가린 뒤 내보내고, 실행기와 에이전트도 같은 것을 받음
 - 실행의 제목, 커밋 메시지, 검토 요청의 제목과 본문 전체를 가림. Go는 가리지 않음. 역할이 `Masked`만 받으므로 가리지 않는 길이 없음
+- `-C`로 돌 때 진행 로그의 머리인 프로젝트 이름도 가림. 머리는 `pipeline::Log`가 가린 줄 앞에 붙어 그 가림을 거치지 않음
 - 저널은 설정 검사와 `lock` 뒤에 엶. Go의 차례로 열면 넘기지 않은 저널인지 보기 전에 빈 저널을 만들 수 있음
 - `journal adopt`와 `release`는 `-C`를 받지 않음. 프로젝트를 하나씩 확인하며 넘기게 함
 - 명령과 인자를 프로젝트를 열기 전에 봄. 틀린 명령으로 상태 폴더가 생기지 않음
