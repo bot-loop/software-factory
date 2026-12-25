@@ -505,6 +505,11 @@ pub fn decide(target: &Path, state_dirs: &[PathBuf]) -> Verdict;
 
 - 이유 글은 고정임. 요청의 경로나 내용을 되돌려 주지 않음
 - `Bash`로 저널을 고치는 것, 상태 폴더 밖에서 저널에 건 하드 링크는 막지 못함
+- 아래는 단위 7에서 정함
+  - 경로를 푸는 일은 `hooks.rs`가 하고 `guard.rs`는 푼 경로만 견줌. `guard`를 순수 함수로 두기 위해서임
+  - 풀 수 없는 경로는 이유 글을 따로 둠. 상대 경로와 나머지의 `..` 말고도 끊어진 링크, 읽지 못하는 폴더, 목록을 읽지 못하는 `projects_dir`이 여기에 듦. 끊어진 링크에 쓰면 링크가 가리키는 자리에 파일이 생김
+  - 아직 없는 `.factory`도 지킴. `file_path`와 `notebook_path`가 모두 있으면 둘 다 봄
+  - 판정할 도구는 `HOOKS` 표의 matcher에서 읽음. matcher를 넓힌 설정에서 온 다른 도구는 의견 없이 기록함. `tool_name`이 없으면 400
 
 ### 기록
 
@@ -523,6 +528,8 @@ pub fn decide(target: &Path, state_dirs: &[PathBuf]) -> Verdict;
 | 503 | 큐가 가득 참, 끝내는 중(`PreToolUse`는 끝내는 중일 때만) |
 
 - `Content-Type`은 보지 않고 본문을 JSON으로 읽음
+- 400과 503의 본문은 MCP 도구 오류와 같은 `{"error": {"code", "message", "truncated"}}`임. `unknown_event`만 받은 이벤트 이름을 가려서 옮겨 적음(단위 7에서 정함)
+- `closing`은 큐를 닫은 뒤에만 나옴. 신호를 받고 도는 요청을 기다리는 5초 동안은 평소대로 판정하고 기록함(단위 7에서 정함)
 
 ### 설정 예시와 두는 곳
 
@@ -650,12 +657,12 @@ claude mcp add-json factoryd "$(cat examples/personal/factoryd/mcp.json)" --scop
 | `cmd/factory/secrets_test.go` | 3, 4 | `TestSecretNames_MatchRustList`, `TestSecrets_IncludesFactorydToken` |
 | `cmd/factory/main.go` | 4 | `secretNames`에 `FACTORYD_TOKEN` |
 | `crates/factoryd/Cargo.toml` | 4, 5, 6 | 새 크레이트. `rmcp`와 `ontology`는 5, `wiki`는 6에서 더함 |
-| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘기고 6이 위키 경로를 더함 |
+| `crates/factoryd/src/main.rs`, `crates/factoryd/src/lib.rs` | 4, 5, 6, 7 | 명령, 종료 코드. 5가 `lib.rs`에서 도구가 읽을 것을 라우터에 넘기고 6이 위키 경로, 7이 훅이 쓸 것을 더함 |
 | `crates/factoryd/src/config.rs`, `crates/factoryd/src/projects.rs`, `crates/factoryd/src/lock.rs` | 4 | 설정, 프로젝트 찾기, 잠금 |
 | `crates/factoryd/src/http.rs` | 4, 5, 7 | 라우터와 거르기. 5가 `/mcp`, 7이 `/hooks`를 더함 |
 | `crates/factoryd/src/outgoing.rs` | 4 | 나가는 글의 입구 |
 | `crates/factoryd/src/recorder.rs`, `crates/factoryd/src/rss.rs` | 4 | 쓰기 큐, 표본, 지우기. 5가 `recorder.rs`에 기다리는 수를 더함 |
-| `crates/factoryd/tests/serve.rs` | 4 | 시작 거절, 토큰, 잠금, 끝내기, 표본. 5에서 `/mcp`의 404가 406(`Accept` 없음)이 됨 |
+| `crates/factoryd/tests/serve.rs` | 4, 5, 7 | 시작 거절, 토큰, 잠금, 끝내기, 표본. 5에서 `/mcp`의 404가 406(`Accept` 없음), 7에서 `/hooks`의 404가 400(JSON이 아님)이 됨 |
 | `examples/personal/factoryd/factoryd.toml`, `examples/personal/systemd/factoryd.service` | 4 | 설정 예시, 사용자 서비스 |
 | `crates/factoryd/src/mcp.rs` | 5, 6 | 서버와 도구 목록 |
 | `crates/factoryd/src/tools/mod.rs`, `crates/factoryd/src/tools/ontology.rs`, `crates/factoryd/src/tools/status.rs` | 5, 6 | 공통(자르기, 동시 실행 수, 오류)과 도구 둘. 6이 `mod.rs`에 위키 경로와 `wiki_unavailable`을 더함 |

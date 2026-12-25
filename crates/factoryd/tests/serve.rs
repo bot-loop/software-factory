@@ -319,6 +319,8 @@ fn every_route_needs_the_token() {
         let want = match route {
             // 거르기를 지나 MCP 서버가 Accept 헤더가 없다고 답한다
             "POST /mcp" => 406,
+            // 훅 처리까지 가서 빈 본문이 JSON이 아니라고 답한다
+            "POST /hooks" => 400,
             "POST /healthz" => 405,
             _ => 404,
         };
@@ -372,7 +374,7 @@ fn oversized_bodies_are_refused_after_the_token() {
     };
     for (path, limit, want) in [
         ("/mcp", MIB, 406),
-        ("/hooks", 8 * MIB, 404),
+        ("/hooks", 8 * MIB, 400),
         ("/nope", MIB, 404),
     ] {
         assert_eq!(post(path, &auth(), limit), want, "{path}");
