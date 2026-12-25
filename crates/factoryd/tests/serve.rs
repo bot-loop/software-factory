@@ -2,8 +2,10 @@
 #![allow(clippy::unwrap_used)]
 
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpStream;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
@@ -82,13 +84,7 @@ impl Daemon {
     /// 듣는 주소를 적을 때까지 기다린다.
     fn start(mut cmd: Command) -> Daemon {
         let mut child = cmd.stderr(Stdio::piped()).spawn().unwrap();
-        let (tx, stderr) = channel();
-        let pipe = BufReader::new(child.stderr.take().unwrap());
-        thread::spawn(move || {
-            for line in pipe.lines().map_while(Result::ok) {
-                let _ = tx.send(line);
-            }
-        });
+        let stderr = lines(child.stderr.take().unwrap());
         let mut daemon = Daemon {
             child,
             addr: String::new(),
@@ -149,6 +145,32 @@ impl Drop for Daemon {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// 줄을 읽는 대로 보낸다.
+fn lines(from: impl Read + Send + 'static) -> Receiver<String> {
+    let (tx, rx) = channel();
+    thread::spawn(move || {
+        for line in BufReader::new(from).lines().map_while(Result::ok) {
+            let _ = tx.send(line);
+        }
+    });
+    rx
+}
+
+/// 가득 차서 읽는 쪽이 비울 때까지 쓰기가 멈추는 소켓과 그 읽는 쪽.
+fn full_socket() -> (OwnedFd, UnixStream) {
+    let (mut write, read) = UnixStream::pair().unwrap();
+    write.set_nonblocking(true).unwrap();
+    // 한 바이트씩 넣어야 남는 자리가 없다
+    let full = loop {
+        if let Err(e) = write.write_all(b"\n") {
+            break e;
+        }
+    };
+    assert_eq!(full.kind(), ErrorKind::WouldBlock, "{full}");
+    write.set_nonblocking(false).unwrap();
+    (write.into(), read)
 }
 
 fn wait(child: &mut Child) -> ExitStatus {
@@ -397,16 +419,11 @@ fn oversized_bodies_are_refused_after_the_token() {
     assert_eq!(daemon.call("POST /mcp", &headers).0, 401);
 }
 
-#[test]
-fn samples_at_start_and_end() {
-    let site = Site::new("samples");
-    let journal = site.journal();
-    let mut daemon = site.start();
-    let pid = daemon.child.id();
+fn wait_first_sample(journal: &Path) {
     let deadline = Instant::now() + PATIENCE;
     // 표가 생기기 전에는 읽을 것이 없다
     let has_table = || {
-        let conn = Connection::open(&journal).unwrap();
+        let conn = Connection::open(journal).unwrap();
         conn.busy_timeout(PATIENCE).unwrap();
         conn.query_row(
             "SELECT count(*) FROM sqlite_master WHERE name = 'daemon_samples'",
@@ -420,6 +437,15 @@ fn samples_at_start_and_end() {
         assert!(Instant::now() < deadline, "시작 표본이 없음");
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[test]
+fn samples_at_start_and_end() {
+    let site = Site::new("samples");
+    let journal = site.journal();
+    let mut daemon = site.start();
+    let pid = daemon.child.id();
+    wait_first_sample(&journal);
     let first = samples(&journal);
     assert_eq!(first.len(), 1);
 
@@ -430,6 +456,31 @@ fn samples_at_start_and_end() {
         assert_eq!(p, pid);
         assert!((1 << 20..1 << 28).contains(&rss), "{rss}바이트");
     }
+}
+
+/// `들음` 로그에서 멈춘 동안 신호가 와도 시작 표본은 이미 있고 끝낼 때 하나만 는다.
+#[test]
+fn signal_before_the_first_tick_keeps_the_start_sample() {
+    let site = Site::new("early");
+    let journal = site.journal();
+    let mut cmd = site.command("serve", &site.config("127.0.0.1:0", ""));
+    // 값이 모자란다는 로그가 나오면 거기서 먼저 멈춘다
+    for name in redact::base_env_names().filter(|name| *name != "FACTORYD_TOKEN") {
+        cmd.env(name, "fake-value-for-test");
+    }
+    let (stderr, unread) = full_socket();
+    let mut daemon = Daemon {
+        child: cmd.stderr(stderr).spawn().unwrap(),
+        addr: String::new(),
+        stderr: channel().1,
+    };
+    wait_first_sample(&journal);
+    daemon.signal("-TERM");
+    daemon.stderr = lines(unread);
+    daemon.wait_line("에서 들음");
+    assert_eq!(daemon.wait().code(), Some(0));
+    let all = samples(&journal);
+    assert_eq!(all.len(), 2, "{all:?}");
 }
 
 /// 지난 기록은 데몬이 적는 프로젝트에서만 지우고 다른 저널에는 표도 만들지 않는다.
