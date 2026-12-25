@@ -1,116 +1,12 @@
-//! `-json` 출력의 모양. Go `encoding/json`(HTML 이스케이프 끔, 들여쓰기 두 칸)과 바이트 단위로 같게 쓴다.
-//!
-//! `serde_json`의 기본 출력과 다른 점은 둘이다. U+2028과 U+2029를 ` `, ` `로 쓰고,
-//! 실수를 Go처럼(지수가 -6 미만이거나 21 이상일 때만 `e` 꼴로) 쓴다.
+//! `-json`으로 내는 객체의 모양이다. 글로 쓰는 규칙은 `gocompat::json`에 있다.
 
 use std::collections::BTreeMap;
-use std::io;
 
 use serde::Serialize;
-use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
 
-use crate::gofmt::json_float;
+pub use gocompat::json::{compact, pretty};
+
 use crate::store::Related;
-
-/// 안쪽 포맷터에 맡기되 글자와 실수 쓰는 방법만 바꾼다.
-struct GoFormatter<F> {
-    inner: F,
-}
-
-impl<F: Formatter> Formatter for GoFormatter<F> {
-    fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
-        w.write_all(json_float(value).as_bytes())
-    }
-
-    fn write_string_fragment<W: ?Sized + io::Write>(
-        &mut self,
-        w: &mut W,
-        fragment: &str,
-    ) -> io::Result<()> {
-        if !fragment.contains(['\u{2028}', '\u{2029}']) {
-            return w.write_all(fragment.as_bytes());
-        }
-        let mut out = String::with_capacity(fragment.len() + 8);
-        for c in fragment.chars() {
-            match c {
-                '\u{2028}' => out.push_str("\\u2028"),
-                '\u{2029}' => out.push_str("\\u2029"),
-                c => out.push(c),
-            }
-        }
-        w.write_all(out.as_bytes())
-    }
-
-    fn begin_array<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.begin_array(w)
-    }
-
-    fn end_array<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.end_array(w)
-    }
-
-    fn begin_array_value<W: ?Sized + io::Write>(
-        &mut self,
-        w: &mut W,
-        first: bool,
-    ) -> io::Result<()> {
-        self.inner.begin_array_value(w, first)
-    }
-
-    fn end_array_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.end_array_value(w)
-    }
-
-    fn begin_object<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.begin_object(w)
-    }
-
-    fn end_object<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.end_object(w)
-    }
-
-    fn begin_object_key<W: ?Sized + io::Write>(
-        &mut self,
-        w: &mut W,
-        first: bool,
-    ) -> io::Result<()> {
-        self.inner.begin_object_key(w, first)
-    }
-
-    fn end_object_key<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.end_object_key(w)
-    }
-
-    fn begin_object_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.begin_object_value(w)
-    }
-
-    fn end_object_value<W: ?Sized + io::Write>(&mut self, w: &mut W) -> io::Result<()> {
-        self.inner.end_object_value(w)
-    }
-}
-
-fn encode<T: Serialize, F: Formatter>(value: &T, formatter: F) -> String {
-    let mut buf = Vec::new();
-    let mut ser =
-        serde_json::Serializer::with_formatter(&mut buf, GoFormatter { inner: formatter });
-    if value.serialize(&mut ser).is_err() {
-        return "null\n".to_string();
-    }
-    let mut text = String::from_utf8_lossy(&buf).into_owned();
-    text.push('\n');
-    text
-}
-
-/// 들여쓰기 두 칸의 JSON과 줄바꿈 하나. Go의 `enc.SetIndent("", "  ")`.
-pub fn pretty<T: Serialize>(value: &T) -> String {
-    encode(value, PrettyFormatter::with_indent(b"  "))
-}
-
-/// 한 줄 JSON과 줄바꿈 하나. 오류와 `version`이 쓴다.
-pub fn compact<T: Serialize>(value: &T) -> String {
-    encode(value, CompactFormatter)
-}
 
 fn is_empty(s: &str) -> bool {
     s.is_empty()

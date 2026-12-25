@@ -229,7 +229,7 @@ impl Sheet<'_> {
 pub fn run(args: &[String], io: &mut Io, env: &Env) -> Res {
     // Go의 BoolVar가 정의할 때 값을 기본값으로 되돌린다
     io.json = false;
-    let flags = match flags::parse(args, USAGE, io) {
+    let flags = match flags::parse(args, flags::DEFS, USAGE, io) {
         Ok(f) => f,
         Err(e @ (ParseError::Help | ParseError::Msg(_))) => return Err(Fail::Msg(e.text())),
     };
