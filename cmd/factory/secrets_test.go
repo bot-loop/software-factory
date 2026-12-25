@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -50,5 +51,17 @@ func TestBuild_Secrets(t *testing.T) {
 	want := map[string]string{tokenEnv: "ghp-fake-0123456789", "OTHER_KEY": "other-fake-value", "HOOK_URL": "https://hooks.example.com/fake"}
 	if !reflect.DeepEqual(deps.Secrets, want) {
 		t.Errorf("비밀값이 다릅니다: %s", secretMismatch(deps.Secrets, want))
+	}
+}
+
+// Rust의 redact 크레이트가 같은 이름을 가린다. secretNames의 고정 이름을 바꾸면 env-names.txt도 같이 바꾼다.
+func TestSecretNames_MatchRustList(t *testing.T) {
+	raw, err := os.ReadFile("../../crates/redact/src/env-names.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rust := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	if names := secretNames(config{}); !slices.Equal(rust, names) {
+		t.Errorf("env-names.txt = %q, secretNames = %q", rust, names)
 	}
 }

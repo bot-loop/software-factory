@@ -1,0 +1,596 @@
+[
+  {
+    "title": "첫 일감",
+    "status": "ready",
+    "yaml": "title: 첫 일감\nstatus: ready\n"
+  },
+  {
+    "title": "",
+    "status": "ready",
+    "yaml": "title: \"\"\nstatus: ready\n"
+  },
+  {
+    "title": "a: b",
+    "status": "ready",
+    "yaml": "title: 'a: b'\nstatus: ready\n"
+  },
+  {
+    "title": "끝이 콜론:",
+    "status": "ready",
+    "yaml": "title: '끝이 콜론:'\nstatus: ready\n"
+  },
+  {
+    "title": "시각 12:30 확인",
+    "status": "ready",
+    "yaml": "title: 시각 12:30 확인\nstatus: ready\n"
+  },
+  {
+    "title": "콜론:붙임",
+    "status": "ready",
+    "yaml": "title: 콜론:붙임\nstatus: ready\n"
+  },
+  {
+    "title": "a # b",
+    "status": "ready",
+    "yaml": "title: 'a # b'\nstatus: ready\n"
+  },
+  {
+    "title": "a#b",
+    "status": "ready",
+    "yaml": "title: a#b\nstatus: ready\n"
+  },
+  {
+    "title": "#12 고침",
+    "status": "ready",
+    "yaml": "title: '#12 고침'\nstatus: ready\n"
+  },
+  {
+    "title": "\"큰따옴표\"로 시작",
+    "status": "ready",
+    "yaml": "title: '\"큰따옴표\"로 시작'\nstatus: ready\n"
+  },
+  {
+    "title": "가운데 \"큰따옴표\"",
+    "status": "ready",
+    "yaml": "title: 가운데 \"큰따옴표\"\nstatus: ready\n"
+  },
+  {
+    "title": "'작은따옴표'로 시작",
+    "status": "ready",
+    "yaml": "title: '''작은따옴표''로 시작'\nstatus: ready\n"
+  },
+  {
+    "title": "it's",
+    "status": "ready",
+    "yaml": "title: it's\nstatus: ready\n"
+  },
+  {
+    "title": "#1 it's",
+    "status": "ready",
+    "yaml": "title: '#1 it''s'\nstatus: ready\n"
+  },
+  {
+    "title": "역슬래시 \\ 하나",
+    "status": "ready",
+    "yaml": "title: 역슬래시 \\ 하나\nstatus: ready\n"
+  },
+  {
+    "title": "`코드`로 시작",
+    "status": "ready",
+    "yaml": "title: '`코드`로 시작'\nstatus: ready\n"
+  },
+  {
+    "title": "- 목록처럼",
+    "status": "ready",
+    "yaml": "title: '- 목록처럼'\nstatus: ready\n"
+  },
+  {
+    "title": "-붙임",
+    "status": "ready",
+    "yaml": "title: -붙임\nstatus: ready\n"
+  },
+  {
+    "title": "--- 세 줄",
+    "status": "ready",
+    "yaml": "title: '--- 세 줄'\nstatus: ready\n"
+  },
+  {
+    "title": "...",
+    "status": "ready",
+    "yaml": "title: '...'\nstatus: ready\n"
+  },
+  {
+    "title": "? 물음",
+    "status": "ready",
+    "yaml": "title: '? 물음'\nstatus: ready\n"
+  },
+  {
+    "title": "?붙임",
+    "status": "ready",
+    "yaml": "title: ?붙임\nstatus: ready\n"
+  },
+  {
+    "title": ": 콜론",
+    "status": "ready",
+    "yaml": "title: ': 콜론'\nstatus: ready\n"
+  },
+  {
+    "title": "[대괄호] 제목",
+    "status": "ready",
+    "yaml": "title: '[대괄호] 제목'\nstatus: ready\n"
+  },
+  {
+    "title": "{중괄호}",
+    "status": "ready",
+    "yaml": "title: '{중괄호}'\nstatus: ready\n"
+  },
+  {
+    "title": "*별표*",
+    "status": "ready",
+    "yaml": "title: '*별표*'\nstatus: ready\n"
+  },
+  {
+    "title": "&앵커",
+    "status": "ready",
+    "yaml": "title: '&앵커'\nstatus: ready\n"
+  },
+  {
+    "title": "!느낌표",
+    "status": "ready",
+    "yaml": "title: '!느낌표'\nstatus: ready\n"
+  },
+  {
+    "title": "| 막대",
+    "status": "ready",
+    "yaml": "title: '| 막대'\nstatus: ready\n"
+  },
+  {
+    "title": "> 꺾쇠",
+    "status": "ready",
+    "yaml": "title: '> 꺾쇠'\nstatus: ready\n"
+  },
+  {
+    "title": "%퍼센트",
+    "status": "ready",
+    "yaml": "title: '%퍼센트'\nstatus: ready\n"
+  },
+  {
+    "title": "@이름 확인",
+    "status": "ready",
+    "yaml": "title: '@이름 확인'\nstatus: ready\n"
+  },
+  {
+    "title": ", 쉼표",
+    "status": "ready",
+    "yaml": "title: ', 쉼표'\nstatus: ready\n"
+  },
+  {
+    "title": "yes",
+    "status": "ready",
+    "yaml": "title: \"yes\"\nstatus: ready\n"
+  },
+  {
+    "title": "No",
+    "status": "ready",
+    "yaml": "title: \"No\"\nstatus: ready\n"
+  },
+  {
+    "title": "on",
+    "status": "ready",
+    "yaml": "title: \"on\"\nstatus: ready\n"
+  },
+  {
+    "title": "y",
+    "status": "ready",
+    "yaml": "title: \"y\"\nstatus: ready\n"
+  },
+  {
+    "title": "n",
+    "status": "ready",
+    "yaml": "title: \"n\"\nstatus: ready\n"
+  },
+  {
+    "title": "true",
+    "status": "ready",
+    "yaml": "title: \"true\"\nstatus: ready\n"
+  },
+  {
+    "title": "False",
+    "status": "ready",
+    "yaml": "title: \"False\"\nstatus: ready\n"
+  },
+  {
+    "title": "null",
+    "status": "ready",
+    "yaml": "title: \"null\"\nstatus: ready\n"
+  },
+  {
+    "title": "~",
+    "status": "ready",
+    "yaml": "title: \"~\"\nstatus: ready\n"
+  },
+  {
+    "title": "Null",
+    "status": "ready",
+    "yaml": "title: \"Null\"\nstatus: ready\n"
+  },
+  {
+    "title": "<<",
+    "status": "ready",
+    "yaml": "title: <<\nstatus: ready\n"
+  },
+  {
+    "title": "12",
+    "status": "ready",
+    "yaml": "title: \"12\"\nstatus: ready\n"
+  },
+  {
+    "title": "-3",
+    "status": "ready",
+    "yaml": "title: \"-3\"\nstatus: ready\n"
+  },
+  {
+    "title": "+7",
+    "status": "ready",
+    "yaml": "title: \"+7\"\nstatus: ready\n"
+  },
+  {
+    "title": "0x1F",
+    "status": "ready",
+    "yaml": "title: \"0x1F\"\nstatus: ready\n"
+  },
+  {
+    "title": "0b101",
+    "status": "ready",
+    "yaml": "title: \"0b101\"\nstatus: ready\n"
+  },
+  {
+    "title": "0b-1",
+    "status": "ready",
+    "yaml": "title: \"0b-1\"\nstatus: ready\n"
+  },
+  {
+    "title": "0o17",
+    "status": "ready",
+    "yaml": "title: \"0o17\"\nstatus: ready\n"
+  },
+  {
+    "title": "0777",
+    "status": "ready",
+    "yaml": "title: \"0777\"\nstatus: ready\n"
+  },
+  {
+    "title": "08",
+    "status": "ready",
+    "yaml": "title: \"08\"\nstatus: ready\n"
+  },
+  {
+    "title": "1_000",
+    "status": "ready",
+    "yaml": "title: \"1_000\"\nstatus: ready\n"
+  },
+  {
+    "title": "1.5",
+    "status": "ready",
+    "yaml": "title: \"1.5\"\nstatus: ready\n"
+  },
+  {
+    "title": ".5",
+    "status": "ready",
+    "yaml": "title: \".5\"\nstatus: ready\n"
+  },
+  {
+    "title": ".5_5",
+    "status": "ready",
+    "yaml": "title: \".5_5\"\nstatus: ready\n"
+  },
+  {
+    "title": "._5",
+    "status": "ready",
+    "yaml": "title: ._5\nstatus: ready\n"
+  },
+  {
+    "title": ".5__5",
+    "status": "ready",
+    "yaml": "title: .5__5\nstatus: ready\n"
+  },
+  {
+    "title": "5.",
+    "status": "ready",
+    "yaml": "title: \"5.\"\nstatus: ready\n"
+  },
+  {
+    "title": "1e3",
+    "status": "ready",
+    "yaml": "title: \"1e3\"\nstatus: ready\n"
+  },
+  {
+    "title": "1e999",
+    "status": "ready",
+    "yaml": "title: 1e999\nstatus: ready\n"
+  },
+  {
+    "title": "99999999999999999999",
+    "status": "ready",
+    "yaml": "title: \"99999999999999999999\"\nstatus: ready\n"
+  },
+  {
+    "title": "0xFFFFFFFFFFFFFFFFFF",
+    "status": "ready",
+    "yaml": "title: 0xFFFFFFFFFFFFFFFFFF\nstatus: ready\n"
+  },
+  {
+    "title": ".inf",
+    "status": "ready",
+    "yaml": "title: \".inf\"\nstatus: ready\n"
+  },
+  {
+    "title": "-.Inf",
+    "status": "ready",
+    "yaml": "title: \"-.Inf\"\nstatus: ready\n"
+  },
+  {
+    "title": ".nan",
+    "status": "ready",
+    "yaml": "title: \".nan\"\nstatus: ready\n"
+  },
+  {
+    "title": "NaN",
+    "status": "ready",
+    "yaml": "title: NaN\nstatus: ready\n"
+  },
+  {
+    "title": "1.2.3",
+    "status": "ready",
+    "yaml": "title: 1.2.3\nstatus: ready\n"
+  },
+  {
+    "title": "v1.2",
+    "status": "ready",
+    "yaml": "title: v1.2\nstatus: ready\n"
+  },
+  {
+    "title": "12:30",
+    "status": "ready",
+    "yaml": "title: \"12:30\"\nstatus: ready\n"
+  },
+  {
+    "title": "1:99",
+    "status": "ready",
+    "yaml": "title: 1:99\nstatus: ready\n"
+  },
+  {
+    "title": "-1:20:30.5",
+    "status": "ready",
+    "yaml": "title: \"-1:20:30.5\"\nstatus: ready\n"
+  },
+  {
+    "title": "2026-12-25",
+    "status": "ready",
+    "yaml": "title: \"2026-12-25\"\nstatus: ready\n"
+  },
+  {
+    "title": "2026-13-45",
+    "status": "ready",
+    "yaml": "title: 2026-13-45\nstatus: ready\n"
+  },
+  {
+    "title": "2026-2-29",
+    "status": "ready",
+    "yaml": "title: 2026-2-29\nstatus: ready\n"
+  },
+  {
+    "title": "2024-2-29",
+    "status": "ready",
+    "yaml": "title: \"2024-2-29\"\nstatus: ready\n"
+  },
+  {
+    "title": "2026-12-25T09:30:00+09:00",
+    "status": "ready",
+    "yaml": "title: \"2026-12-25T09:30:00+09:00\"\nstatus: ready\n"
+  },
+  {
+    "title": "2026-12-25 09:30",
+    "status": "ready",
+    "yaml": "title: 2026-12-25 09:30\nstatus: ready\n"
+  },
+  {
+    "title": "2026-12-25 09:30:00",
+    "status": "ready",
+    "yaml": "title: \"2026-12-25 09:30:00\"\nstatus: ready\n"
+  },
+  {
+    "title": "2026-12-25 회의",
+    "status": "ready",
+    "yaml": "title: 2026-12-25 회의\nstatus: ready\n"
+  },
+  {
+    "title": " 앞 공백",
+    "status": "ready",
+    "yaml": "title: ' 앞 공백'\nstatus: ready\n"
+  },
+  {
+    "title": "뒤 공백 ",
+    "status": "ready",
+    "yaml": "title: '뒤 공백 '\nstatus: ready\n"
+  },
+  {
+    "title": "가운데  공백 둘",
+    "status": "ready",
+    "yaml": "title: 가운데  공백 둘\nstatus: ready\n"
+  },
+  {
+    "title": "탭\t있음",
+    "status": "ready",
+    "yaml": "title: \"탭\\t있음\"\nstatus: ready\n"
+  },
+  {
+    "title": "첫 줄\n둘째 줄",
+    "status": "ready",
+    "yaml": "title: |-\n    첫 줄\n    둘째 줄\nstatus: ready\n"
+  },
+  {
+    "title": "끝 줄바꿈\n",
+    "status": "ready",
+    "yaml": "title: |\n    끝 줄바꿈\nstatus: ready\n"
+  },
+  {
+    "title": "끝 줄바꿈 둘\n\n",
+    "status": "ready",
+    "yaml": "title: |+\n    끝 줄바꿈 둘\n\nstatus: ready\n"
+  },
+  {
+    "title": "\n",
+    "status": "ready",
+    "yaml": "title: |4+\nstatus: ready\n"
+  },
+  {
+    "title": "\n앞 줄바꿈",
+    "status": "ready",
+    "yaml": "title: |4-\n    앞 줄바꿈\nstatus: ready\n"
+  },
+  {
+    "title": "  들여 쓴 줄\n둘째 줄",
+    "status": "ready",
+    "yaml": "title: |4-\n      들여 쓴 줄\n    둘째 줄\nstatus: ready\n"
+  },
+  {
+    "title": "줄 끝 공백 \n둘째 줄",
+    "status": "ready",
+    "yaml": "title: \"줄 끝 공백 \\n둘째 줄\"\nstatus: ready\n"
+  },
+  {
+    "title": "첫 줄\n  들여 쓴 줄",
+    "status": "ready",
+    "yaml": "title: |-\n    첫 줄\n      들여 쓴 줄\nstatus: ready\n"
+  },
+  {
+    "title": "첫 줄\n\n셋째 줄",
+    "status": "ready",
+    "yaml": "title: |-\n    첫 줄\n\n    셋째 줄\nstatus: ready\n"
+  },
+  {
+    "title": "끝 공백\n둘째 ",
+    "status": "ready",
+    "yaml": "title: \"끝 공백\\n둘째 \"\nstatus: ready\n"
+  },
+  {
+    "title": "탭\t첫 줄\n둘째 줄",
+    "status": "ready",
+    "yaml": "title: |-\n    탭\t첫 줄\n    둘째 줄\nstatus: ready\n"
+  },
+  {
+    "title": "CR\r있음",
+    "status": "ready",
+    "yaml": "title: \"CR\\r있음\"\nstatus: ready\n"
+  },
+  {
+    "title": "CRLF\r\n있음",
+    "status": "ready",
+    "yaml": "title: \"CRLF\\r\\n있음\"\nstatus: ready\n"
+  },
+  {
+    "title": "이모지 🎉",
+    "status": "ready",
+    "yaml": "title: \"이모지 \\U0001F389\"\nstatus: ready\n"
+  },
+  {
+    "title": "이모지 🎉\n둘째 줄",
+    "status": "ready",
+    "yaml": "title: \"이모지 \\U0001F389\\n둘째 줄\"\nstatus: ready\n"
+  },
+  {
+    "title": "﻿BOM a",
+    "status": "ready",
+    "yaml": "title: \"\\uFEFF\\x42\\x4F\\x4D\\x20\\x61\"\nstatus: ready\n"
+  },
+  {
+    "title": "중간 ﻿BOM",
+    "status": "ready",
+    "yaml": "title: \"중간 \\uFEFFBOM\"\nstatus: ready\n"
+  },
+  {
+    "title": "널\u0000문자",
+    "status": "ready",
+    "yaml": "title: \"널\\0문자\"\nstatus: ready\n"
+  },
+  {
+    "title": "\u001b[31m색",
+    "status": "ready",
+    "yaml": "title: \"\\e[31m색\"\nstatus: ready\n"
+  },
+  {
+    "title": "",
+    "status": "ready",
+    "yaml": "title: \"\\x7F\"\nstatus: ready\n"
+  },
+  {
+    "title": "NEL있음",
+    "status": "ready",
+    "yaml": "title: \"NEL\\N있음\"\nstatus: ready\n"
+  },
+  {
+    "title": "줄 분리\u2028있음",
+    "status": "ready",
+    "yaml": "title: '줄 분리\u2028    있음'\nstatus: ready\n"
+  },
+  {
+    "title": "줄 분리 \u2028있음",
+    "status": "ready",
+    "yaml": "title: \"줄 분리 \\L있음\"\nstatus: ready\n"
+  },
+  {
+    "title": "문단 분리\u2029 있음",
+    "status": "ready",
+    "yaml": "title: \"문단 분리\\P 있음\"\nstatus: ready\n"
+  },
+  {
+    "title": "nbsp 있음",
+    "status": "ready",
+    "yaml": "title: nbsp 있음\nstatus: ready\n"
+  },
+  {
+    "title": " ",
+    "status": "ready",
+    "yaml": "title:  \nstatus: ready\n"
+  },
+  {
+    "title": "�",
+    "status": "ready",
+    "yaml": "title: �\nstatus: ready\n"
+  },
+  {
+    "title": "아주 긴 제목은 접지 않음 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 ",
+    "status": "ready",
+    "yaml": "title: '아주 긴 제목은 접지 않음 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 가나다라 마바사 '\nstatus: ready\n"
+  },
+  {
+    "title": "다 채움",
+    "status": "in_progress",
+    "priority": "high",
+    "milestone": "v1",
+    "blocked_by": [
+      "T-1",
+      "12",
+      "yes",
+      "a: b",
+      "두 줄\n글"
+    ],
+    "kind": "bug",
+    "yaml": "title: 다 채움\nstatus: in_progress\npriority: high\nmilestone: v1\nblocked_by:\n    - T-1\n    - \"12\"\n    - \"yes\"\n    - 'a: b'\n    - |-\n      두 줄\n      글\nkind: bug\n"
+  },
+  {
+    "title": "마일스톤이 수로 보임",
+    "status": "",
+    "milestone": "1.0",
+    "yaml": "title: 마일스톤이 수로 보임\nstatus: \"\"\nmilestone: \"1.0\"\n"
+  },
+  {
+    "title": "막는 일감 하나",
+    "status": "draft",
+    "blocked_by": [
+      ""
+    ],
+    "yaml": "title: 막는 일감 하나\nstatus: draft\nblocked_by:\n    - \"\"\n"
+  }
+]

@@ -6,9 +6,10 @@ pub mod cli;
 pub mod cond;
 pub mod count;
 pub mod flags;
-pub mod gofmt;
 pub mod json;
 pub mod schema;
 pub mod store;
 pub mod timeutil;
-pub mod yaml;
+
+// Go 출력을 그대로 내는 함수는 `factory`와 함께 쓰려고 `gocompat`으로 옮겼다
+pub use gocompat::{gofmt, yaml};

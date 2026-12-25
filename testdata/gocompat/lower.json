@@ -1,0 +1,102 @@
+[
+  {
+    "text": "",
+    "lower": ""
+  },
+  {
+    "text": "ABC",
+    "lower": "abc"
+  },
+  {
+    "text": "README.md",
+    "lower": "readme.md"
+  },
+  {
+    "text": "한글 ABC",
+    "lower": "한글 abc"
+  },
+  {
+    "text": "İ",
+    "lower": "i"
+  },
+  {
+    "text": "İSTANBUL",
+    "lower": "istanbul"
+  },
+  {
+    "text": "ΣΟΦΟΣ",
+    "lower": "σοφοσ"
+  },
+  {
+    "text": "ΑΣ",
+    "lower": "ασ"
+  },
+  {
+    "text": "Σ",
+    "lower": "σ"
+  },
+  {
+    "text": "ǅ",
+    "lower": "ǆ"
+  },
+  {
+    "text": "ẞ",
+    "lower": "ß"
+  },
+  {
+    "text": "ÄÖÜ",
+    "lower": "äöü"
+  },
+  {
+    "text": "Ω",
+    "lower": "ω"
+  },
+  {
+    "text": "K",
+    "lower": "k"
+  },
+  {
+    "text": "Å",
+    "lower": "å"
+  },
+  {
+    "text": "Ⅷ",
+    "lower": "ⅷ"
+  },
+  {
+    "text": "Ⓐ",
+    "lower": "ⓐ"
+  },
+  {
+    "text": "Ａ",
+    "lower": "ａ"
+  },
+  {
+    "text": "Ა",
+    "lower": "ა"
+  },
+  {
+    "text": "ᲐᲑ",
+    "lower": "აბ"
+  },
+  {
+    "text": "Ꭰ",
+    "lower": "ꭰ"
+  },
+  {
+    "text": "Ω̣",
+    "lower": "ω̣"
+  },
+  {
+    "text": "𐐀",
+    "lower": "𐐨"
+  },
+  {
+    "text": "🎉 A",
+    "lower": "🎉 a"
+  },
+  {
+    "text": "I",
+    "lower": "i"
+  }
+]

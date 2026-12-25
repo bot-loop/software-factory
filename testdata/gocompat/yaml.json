@@ -1,0 +1,288 @@
+[
+  {
+    "name": "맨 바깥 글",
+    "value": "글",
+    "yaml": "글\n"
+  },
+  {
+    "name": "맨 바깥 빈 글",
+    "value": "",
+    "yaml": "\"\"\n"
+  },
+  {
+    "name": "맨 바깥 여러 줄",
+    "value": "a\nb\n",
+    "yaml": "|\n    a\n    b\n"
+  },
+  {
+    "name": "맨 바깥 수",
+    "value": 3,
+    "yaml": "3\n"
+  },
+  {
+    "name": "null",
+    "value": null,
+    "yaml": "null\n"
+  },
+  {
+    "name": "논리값",
+    "value": [
+      true,
+      false
+    ],
+    "yaml": "- true\n- false\n"
+  },
+  {
+    "name": "빈 목록과 맵",
+    "value": {
+      "a": [],
+      "b": {},
+      "c": [
+        [],
+        {}
+      ]
+    },
+    "yaml": "a: []\nb: {}\nc:\n    - []\n    - {}\n"
+  },
+  {
+    "name": "정수",
+    "value": [
+      0,
+      -1,
+      9223372036854775807,
+      -9223372036854775808
+    ],
+    "yaml": "- 0\n- -1\n- 9223372036854775807\n- -9223372036854775808\n"
+  },
+  {
+    "name": "실수",
+    "value": [
+      0.0,
+      1.0,
+      -0.5,
+      1.5,
+      100000.0,
+      1000000.0,
+      123456789.5,
+      1e-05,
+      0.0001,
+      1e+21,
+      1e+300
+    ],
+    "yaml": "- 0\n- 1\n- -0.5\n- 1.5\n- 100000\n- 1e+06\n- 1.234567895e+08\n- 1e-05\n- 0.0001\n- 1e+21\n- 1e+300\n"
+  },
+  {
+    "name": "목록 안의 목록",
+    "value": [
+      [
+        1,
+        2
+      ],
+      [
+        [
+          "a"
+        ],
+        "b"
+      ]
+    ],
+    "yaml": "- - 1\n  - 2\n- - - a\n  - b\n"
+  },
+  {
+    "name": "목록 안의 맵",
+    "value": [
+      {
+        "b": 1,
+        "a": [
+          1,
+          {
+            "c": 2
+          }
+        ]
+      },
+      {
+        "d": {
+          "e": "f"
+        }
+      }
+    ],
+    "yaml": "- a:\n    - 1\n    - c: 2\n  b: 1\n- d:\n    e: f\n"
+  },
+  {
+    "name": "맵 안의 맵 안의 목록",
+    "value": {
+      "a": {
+        "b": {
+          "c": [
+            "x",
+            {
+              "y": "z"
+            }
+          ]
+        }
+      }
+    },
+    "yaml": "a:\n    b:\n        c:\n            - x\n            - \"y\": z\n"
+  },
+  {
+    "name": "목록 안의 여러 줄",
+    "value": [
+      "a\nb",
+      "  a\nb\n",
+      {
+        "k": "a\n\n"
+      },
+      [
+        "\n"
+      ]
+    ],
+    "yaml": "- |-\n  a\n  b\n- |4\n    a\n  b\n- k: |+\n    a\n\n- - |4+\n"
+  },
+  {
+    "name": "맵 안의 여러 줄",
+    "value": {
+      "a": {
+        "b": "x\ny\n",
+        "c": "  x\ny"
+      }
+    },
+    "yaml": "a:\n    b: |\n        x\n        y\n    c: |4-\n          x\n        y\n"
+  },
+  {
+    "name": "열쇠 순서",
+    "value": {
+      "a10": 1,
+      "a2": 2,
+      "A": 3,
+      "b": 4,
+      "_": 5,
+      "a_b": 6,
+      "a-b": 7,
+      "ab": 8,
+      "1": 9,
+      "10": 10,
+      "2": 11,
+      "a01": 12,
+      "a1": 13,
+      "a1b": 14,
+      "a1_": 15,
+      "a100": 16,
+      "a1000": 17,
+      "": 18,
+      "가": 19,
+      "é": 20,
+      "a٣": 21,
+      "a٢": 22
+    },
+    "yaml": "\"\": 18\n_: 5\n\"1\": 9\n\"2\": 11\n\"10\": 10\nA: 3\na-b: 7\na_b: 6\na1: 13\na1b: 14\na1_: 15\na01: 12\na2: 2\na10: 1\na100: 16\na1000: 17\na٢: 22\na٣: 21\nab: 8\nb: 4\né: 20\n가: 19\n"
+  },
+  {
+    "name": "따옴표가 붙는 열쇠",
+    "value": {
+      "yes": 1,
+      "12": 2,
+      "a: b": 3,
+      "": 4,
+      "null": 5,
+      "#x": 6,
+      "it's": 7,
+      "a b": 8,
+      "🎉": 9,
+      "- a": 10
+    },
+    "yaml": "\"\": 4\n'#x': 6\n'- a': 10\n\"\\U0001F389\": 9\n\"12\": 2\na b: 8\n'a: b': 3\nit's: 7\n\"null\": 5\n\"yes\": 1\n"
+  },
+  {
+    "name": "여러 줄 열쇠",
+    "value": {
+      "a\nb": 1,
+      "c\u2028d": 2,
+      "\n": [
+        1
+      ]
+    },
+    "yaml": "? |4+\n:   - 1\n? |-\n    a\n    b\n: 1\n? 'c\u2028    d'\n: 2\n"
+  },
+  {
+    "name": "긴 열쇠",
+    "value": {
+      "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": 1,
+      "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": [
+        1,
+        {
+          "a": 2
+        }
+      ],
+      "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가": {
+        "b": 1
+      }
+    },
+    "yaml": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk: 1\n? kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\n:   - 1\n    - a: 2\n? 가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가\n:   b: 1\n"
+  },
+  {
+    "name": "목록 안의 긴 열쇠",
+    "value": [
+      {
+        "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": {
+          "a": 1
+        },
+        "b": 2
+      }
+    ],
+    "yaml": "- b: 2\n  ? kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\n  : a: 1\n"
+  },
+  {
+    "name": "줄 분리 글자",
+    "value": [
+      "a\u2028b",
+      " a\u2028b",
+      "a\u2028 b",
+      "a\u2028'b'\u2029",
+      "a\nb\u2028c",
+      {
+        "k": [
+          "a\u2028b"
+        ]
+      }
+    ],
+    "yaml": "- 'a\u2028  b'\n- ' a\u2028  b'\n- \"a\\L b\"\n- 'a\u2028  ''b''\u2029'\n- |-\n  a\n  b\u2028  c\n- k:\n    - 'a\u2028      b'\n"
+  },
+  {
+    "name": "factory.yaml",
+    "value": {
+      "repo": {
+        "url": "/tmp/x/origin.git",
+        "base": "main"
+      },
+      "tracker": {
+        "kind": "localmd",
+        "dir": "tasks"
+      },
+      "agent": {
+        "command": [
+          "claude",
+          "-p",
+          "--output-format",
+          "json"
+        ],
+        "timeout": "30m"
+      },
+      "limits": {
+        "max_attempts": 3,
+        "max_cost_usd": 2.5
+      },
+      "verify": [
+        "go test ./...",
+        "sh -c 'echo \"a: b\"'"
+      ],
+      "notifier": {
+        "kind": "log"
+      },
+      "docker": {
+        "image": "x:1",
+        "memory": "4g",
+        "enabled": true
+      }
+    },
+    "yaml": "agent:\n    command:\n        - claude\n        - -p\n        - --output-format\n        - json\n    timeout: 30m\ndocker:\n    enabled: true\n    image: x:1\n    memory: 4g\nlimits:\n    max_attempts: 3\n    max_cost_usd: 2.5\nnotifier:\n    kind: log\nrepo:\n    base: main\n    url: /tmp/x/origin.git\ntracker:\n    dir: tasks\n    kind: localmd\nverify:\n    - go test ./...\n    - 'sh -c ''echo \"a: b\"'''\n"
+  }
+]
