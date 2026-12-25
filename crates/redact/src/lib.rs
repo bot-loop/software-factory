@@ -7,6 +7,7 @@ mod shapes;
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -65,6 +66,80 @@ impl Redactor {
         } else {
             out
         }
+    }
+
+    /// [`Redactor::text`]와 같게 가리고, 여러 줄이 `***` 하나로 바뀐 줄 뒤에 빈 줄을 넣어 뒤의 줄 번호를 지킨다.
+    /// 꼴마다 글을 한 번씩만 훑어 글 크기에 비례하는 시간이 든다.
+    pub fn text_keeping_lines(&self, s: &str) -> String {
+        let mut out = Counted::new(s);
+        for form in &self.forms {
+            let found = out.text.match_indices(form.as_str());
+            let found = found.map(|(at, form)| at..at + form.len()).collect();
+            out.hide(found);
+        }
+        if self.shapes {
+            let found = shapes::private_keys(&out.text).collect();
+            out.hide(found);
+            out.text = shapes::mask_lines(&out.text);
+        }
+        out.filled()
+    }
+}
+
+/// 가리는 중인 글과 줄마다 사라진 줄바꿈의 수.
+struct Counted {
+    text: String,
+    gone: Vec<usize>,
+}
+
+impl Counted {
+    fn new(s: &str) -> Counted {
+        Counted {
+            text: s.to_string(),
+            gone: vec![0; s.matches('\n').count() + 1],
+        }
+    }
+
+    /// 앞에서부터 겹치지 않는 자리들을 `***`로 바꾼다.
+    fn hide(&mut self, found: Vec<Range<usize>>) {
+        if found.is_empty() {
+            return;
+        }
+        let mut text = String::with_capacity(self.text.len());
+        let mut gone = Vec::with_capacity(self.gone.len());
+        let mut old = std::mem::take(&mut self.gone).into_iter();
+        let mut here = old.next().unwrap_or(0);
+        let mut at = 0;
+        let end = self.text.len();
+        for hidden in found.into_iter().map(Some).chain([None]) {
+            let kept = &self.text[at..hidden.as_ref().map_or(end, |h| h.start)];
+            text.push_str(kept);
+            for _ in kept.matches('\n') {
+                gone.push(here);
+                here = old.next().unwrap_or(0);
+            }
+            if let Some(hidden) = hidden {
+                text.push_str(REDACTED);
+                at = hidden.end;
+                for _ in self.text[hidden].matches('\n') {
+                    here += 1 + old.next().unwrap_or(0);
+                }
+            }
+        }
+        gone.push(here);
+        *self = Counted { text, gone };
+    }
+
+    fn filled(&self) -> String {
+        let mut out = String::with_capacity(self.text.len());
+        for (i, (line, gone)) in self.text.split('\n').zip(&self.gone).enumerate() {
+            if i > 0 {
+                out.push('\n');
+            }
+            out.push_str(line);
+            out.push_str(&"\n".repeat(*gone));
+        }
+        out
     }
 }
 

@@ -2,6 +2,7 @@
 //! 토큰 꼴의 글은 저장소에 그대로 적지 않고 이어 붙여 만든다.
 
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 use redact::Redactor;
 use serde_json::Value;
@@ -225,6 +226,62 @@ fn masks_forms_only_rust_knows() {
 fn values_shorter_than_eight_bytes_are_ignored() {
     assert_eq!(Redactor::new(["abcdefg", ""]).text("abcdefg"), "abcdefg");
     assert_eq!(Redactor::new(["abcdefgh"]).text("abcdefgh"), "***");
+}
+
+/// 줄을 지키는 가림은 채운 빈 줄 말고는 `text`와 같다.
+#[test]
+fn keeping_lines_masks_the_same_text() {
+    let key = "-----BEGIN PRIVATE KEY-----\nbody-one\n\nbody-two\n-----END PRIVATE KEY-----";
+    let known = "first-line-1\n  second-line-2\nend";
+    let r = Redactor::new([known, "one-line-value"]);
+    let pieces = [
+        "글",
+        "\n",
+        "\r\n",
+        key,
+        known,
+        "password=one-line-value",
+        "https://",
+        ":abcdefgh1@db.internal/x",
+        "-----BEGIN PRIVATE KEY-----",
+        " first-line-1 ",
+    ];
+    let mut docs = vec![String::new()];
+    for _ in 0..4 {
+        let longer = docs
+            .iter()
+            .flat_map(|d| pieces.iter().map(move |p| format!("{d}{p}")));
+        docs = longer.collect();
+    }
+    assert_eq!(docs.len(), 10_000);
+    let written = |s: &str| -> Vec<String> {
+        let lines = s.split('\n').filter(|l| !l.is_empty());
+        lines.map(str::to_string).collect()
+    };
+    for doc in docs {
+        let got = r.text_keeping_lines(&doc);
+        assert_eq!(got.matches('\n').count(), doc.matches('\n').count());
+        assert_eq!(written(&got), written(&r.text(&doc)), "{doc:?}");
+    }
+}
+
+/// 글이 네 배가 되면 시간도 네 배쯤이다. 줄마다 남은 글을 다시 가리면 열여섯 배가 된다.
+#[test]
+fn keeping_lines_takes_time_in_proportion_to_size() {
+    let r = Redactor::new(["first-secret-line\nsecond-secret-line"]);
+    let time = |lines: usize| -> Duration {
+        let doc = "first-secret-line\nsecond-secret-line\n".repeat(lines);
+        let once = || {
+            let start = Instant::now();
+            let got = r.text_keeping_lines(&doc);
+            assert_eq!(got, "***\n\n".repeat(lines));
+            start.elapsed()
+        };
+        // 다른 일에 밀린 회차를 거른다
+        (0..7).map(|_| once()).min().unwrap_or_default()
+    };
+    let (small, large) = (time(150), time(600));
+    assert!(large < small * 8, "{small:?}에서 {large:?}로 늘어남");
 }
 
 /// 아는 PEM 값의 머리 줄만 가리면 글에 든 다른 키의 머리가 사라져 본문이 남는다.

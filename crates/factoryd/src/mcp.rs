@@ -8,7 +8,7 @@ use rmcp::{tool, tool_handler, tool_router, ErrorData, ServerHandler};
 
 use std::sync::Arc;
 
-use crate::tools::{ontology, status, ReadState, Slots};
+use crate::tools::{ontology, status, wiki, ReadState, Slots};
 
 /// 읽기 도구. 저널을 고치는 손잡이를 넣을 필드가 없다.
 #[derive(Clone)]
@@ -57,6 +57,34 @@ impl ReadTools {
         let state = self.state.clone();
         self.slots
             .answer(&self.state.redactor, move || status::run(&state, &input))
+            .await
+    }
+
+    #[tool(
+        description = "llm-wiki 저장소를 점검한다. 고치지 않고 적을 것만 줄로 낸다. found가 참이면 점검이 찾은 문제나 사람이 볼 것이 있다.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn wiki_check(
+        &self,
+        Parameters(input): Parameters<wiki::CheckInput>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let state = self.state.clone();
+        self.slots
+            .answer(&self.state.redactor, move || wiki::check(&state, &input))
+            .await
+    }
+
+    #[tool(
+        description = "llm-wiki 저장소의 관찰 페이지(wiki/)와 규범(norms/)에서 낱말이 모두 든 페이지를 찾는다. 글자 그대로 찾으므로 조사를 뗀 짧은 낱말이 잘 맞는다.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn wiki_search(
+        &self,
+        Parameters(input): Parameters<wiki::SearchInput>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let state = self.state.clone();
+        self.slots
+            .answer(&self.state.redactor, move || wiki::search(&state, &input))
             .await
     }
 }

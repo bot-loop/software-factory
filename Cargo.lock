@@ -500,6 +500,7 @@ dependencies = [
  "subtle",
  "tokio",
  "toml",
+ "wiki",
 ]
 
 [[package]]

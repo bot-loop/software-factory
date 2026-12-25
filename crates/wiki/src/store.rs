@@ -21,6 +21,14 @@ pub enum Kind {
 /// 읽기와 쓰기 입구.
 pub trait Store {
     fn read(&self, path: &Path) -> Result<Vec<u8>, String>;
+    /// 파일에 적힌 그대로의 바이트. 해시와 바이트 수를 구할 때만 쓴다. `read`가 글을 바꾸는 저장소에서 둘이 갈린다.
+    fn original(&self, path: &Path) -> Result<Vec<u8>, String> {
+        self.read(path)
+    }
+    /// 파일 이름처럼 `read`를 거치지 않은 글을 읽은 글과 견주거나 내보낼 때의 꼴.
+    fn shown(&self, text: &str) -> String {
+        text.to_string()
+    }
     fn is_file(&self, path: &Path) -> bool;
     fn is_dir(&self, path: &Path) -> bool;
     fn exists(&self, path: &Path) -> bool;
@@ -35,6 +43,56 @@ pub trait Store {
     fn write(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
     /// 파일 뒤에 덧붙인다. 없으면 만들고, 링크면 오류다.
     fn append(&mut self, path: &Path, data: &[u8]) -> Result<(), String>;
+}
+
+/// 읽기만 넘기는 저장소. 데몬처럼 위키를 고치면 안 되는 쪽이 감싸서 쓴다.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ReadOnly<S>(pub S);
+
+impl<S: Store> Store for ReadOnly<S> {
+    fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
+        self.0.read(path)
+    }
+    fn original(&self, path: &Path) -> Result<Vec<u8>, String> {
+        self.0.original(path)
+    }
+    fn shown(&self, text: &str) -> String {
+        self.0.shown(text)
+    }
+    fn is_file(&self, path: &Path) -> bool {
+        self.0.is_file(path)
+    }
+    fn is_dir(&self, path: &Path) -> bool {
+        self.0.is_dir(path)
+    }
+    fn exists(&self, path: &Path) -> bool {
+        self.0.exists(path)
+    }
+    fn is_link(&self, path: &Path) -> bool {
+        self.0.is_link(path)
+    }
+    fn escapes(&self, root: &Path, path: &Path) -> bool {
+        self.0.escapes(root, path)
+    }
+    fn size(&self, path: &Path) -> Result<u64, String> {
+        self.0.size(path)
+    }
+    fn list(&self, dir: &Path) -> Vec<Entry> {
+        self.0.list(dir)
+    }
+    fn write(&mut self, path: &Path, _: &[u8]) -> Result<(), String> {
+        refuse(path)
+    }
+    fn append(&mut self, path: &Path, _: &[u8]) -> Result<(), String> {
+        refuse(path)
+    }
+}
+
+fn refuse(path: &Path) -> Result<(), String> {
+    Err(format!(
+        "{}: 읽기 전용 저장소라 쓰지 않습니다",
+        path.display()
+    ))
 }
 
 /// 시험용 메모리 저장소. 경로는 `/`로 이은 글이다.
@@ -155,5 +213,38 @@ impl Store for MemStore {
         let k = key(path);
         self.files.entry(k).or_default().extend_from_slice(data);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::{cli, Env};
+    use crate::date::Date;
+
+    #[test]
+    fn read_only_store_refuses_writes() {
+        let mut mem = MemStore::new();
+        mem.put("raw/2026-12-01-a.md", "원본");
+        let mut st = ReadOnly(mem);
+        for path in ["raw/새 글.md", "raw/2026-12-01-a.md"] {
+            for result in [
+                st.write(Path::new(path), b"x"),
+                st.append(Path::new(path), b"x"),
+            ] {
+                assert!(result.is_err_and(|e| e.contains("읽기 전용")), "{path}");
+            }
+        }
+        // 쓰는 점검도 실패로 끝난다
+        let mut env = Env {
+            today: Date::from_iso("2026-12-20").unwrap(),
+            stdin: &mut || Ok(Vec::new()),
+        };
+        let args = ["--root", "", "--add-raw"].map(String::from);
+        let (out, err, code) = cli(&args, &mut st, &mut env);
+        assert_eq!((out.as_str(), code), ("", 1));
+        assert!(err.contains("읽기 전용"), "{err}");
+        assert_eq!(st.list(Path::new("raw")).len(), 1);
+        assert_eq!(st.0.text("raw/2026-12-01-a.md").as_deref(), Some("원본"));
     }
 }
