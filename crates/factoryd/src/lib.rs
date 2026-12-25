@@ -3,10 +3,12 @@
 pub mod config;
 pub mod http;
 pub mod lock;
+pub mod mcp;
 pub mod outgoing;
 pub mod projects;
 pub mod recorder;
 pub mod rss;
+pub mod tools;
 
 use std::fmt;
 use std::future::IntoFuture;
@@ -16,6 +18,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
 use clap::{Parser, Subcommand};
 use journal::Record;
 use redact::Redactor;
@@ -26,6 +29,7 @@ use tokio::time::{interval, timeout, MissedTickBehavior};
 
 use config::{Config, ConfigError};
 use recorder::{Recorder, Worker};
+use tools::{DaemonView, ReadState};
 
 /// 신호를 받은 뒤 도는 요청을 기다리는 시간.
 const GRACE: Duration = Duration::from_secs(5);
@@ -186,7 +190,20 @@ fn serve(cfg: &Config, token: &str, log: &Log) -> Result<(), Failure> {
         started_at,
         recorder,
     };
-    let served = runtime.block_on(daemon.serve(listener, token, log));
+    let router = http::router(
+        token,
+        ReadState {
+            projects_dir: cfg.projects_dir.clone(),
+            schema: cfg.schema.clone(),
+            redactor: log.0.clone(),
+            daemon: DaemonView {
+                home: cfg.home.clone(),
+                started_at,
+                status: daemon.recorder.status(),
+            },
+        },
+    );
+    let served = runtime.block_on(daemon.serve(listener, router, log));
     // 시간을 넘긴 요청은 기다리지 않고 끊는다
     runtime.shutdown_background();
     daemon.finish(worker);
@@ -208,7 +225,7 @@ struct Daemon {
 
 impl Daemon {
     /// `SIGTERM`이나 `SIGINT`를 받을 때까지 돈다. 새 연결을 받지 않고 도는 요청을 5초까지 기다린 뒤 돌아온다.
-    async fn serve(&self, listener: TcpListener, token: &str, log: &Log) -> Result<(), Failure> {
+    async fn serve(&self, listener: TcpListener, router: Router, log: &Log) -> Result<(), Failure> {
         let caught = |e| Failure::run("신호 받기", e);
         let mut term = signal(SignalKind::terminate()).map_err(caught)?;
         let mut int = signal(SignalKind::interrupt()).map_err(caught)?;
@@ -217,7 +234,7 @@ impl Daemon {
             .map_err(|e| Failure::run("듣는 주소", e))?;
 
         let (stop, stopped) = oneshot::channel::<()>();
-        let server = axum::serve(listener, http::router(token)).with_graceful_shutdown(async {
+        let server = axum::serve(listener, router).with_graceful_shutdown(async {
             // 보내는 쪽이 사라져도 끝낸다
             let _ = stopped.await;
         });
