@@ -81,9 +81,11 @@ fn errstr(code: i32) -> &'static str {
 /// SQLite 오류를 Go의 `modernc.org/sqlite`가 찍는 글자로 바꾼다: `<코드 설명>: <메시지> (<코드>)`.
 pub fn db_err(e: &rusqlite::Error) -> String {
     match e {
-        rusqlite::Error::SqliteFailure(f, msg) => coded(f.extended_code, msg.as_deref()),
+        rusqlite::Error::SqliteFailure(f, msg) => coded(f.extended_code.get(), msg.as_deref()),
         // 문장을 읽다 난 오류는 문장과 자리가 따로 실려 온다. 메시지만 쓴다
-        rusqlite::Error::SqlInputError { error, msg, .. } => coded(error.extended_code, Some(msg)),
+        rusqlite::Error::SqlInputError { error, msg, .. } => {
+            coded(error.extended_code.get(), Some(msg))
+        }
         rusqlite::Error::QueryReturnedNoRows => "sql: no rows in result set".to_string(),
         other => other.to_string(),
     }
@@ -102,7 +104,7 @@ fn coded(code: i32, msg: Option<&str>) -> String {
 fn open_err(e: &rusqlite::Error) -> String {
     match e {
         // 열 때의 오류는 확장 코드 없이 기본 코드로 나온다
-        rusqlite::Error::SqliteFailure(f, _) => coded(f.extended_code & 0xff, None),
+        rusqlite::Error::SqliteFailure(f, _) => coded(f.extended_code.get() & 0xff, None),
         other => db_err(other),
     }
 }
@@ -734,6 +736,17 @@ INSERT INTO steps VALUES (1,2,'agent',1,3000),(2,2,'verify',1,3100),(3,3,'agent'
 
     fn c(s: &[&str]) -> Vec<String> {
         s.iter().map(|x| x.to_string()).collect()
+    }
+
+    /// SQLite 3.51.2까지는 WAL 파일에 두 연결이 같은 때에 쓰면 파일이 드물게 깨진다(3.51.3에서 고침).
+    /// 함께 빌드되는 판이 그 아래로 내려가면 막는다.
+    #[test]
+    fn bundled_sqlite_has_the_wal_reset_fix() {
+        assert!(
+            rusqlite::version_number() >= 3_051_003,
+            "SQLite {}에는 WAL 결함이 있다",
+            rusqlite::version()
+        );
     }
 
     #[test]
