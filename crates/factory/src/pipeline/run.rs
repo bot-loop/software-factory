@@ -36,7 +36,7 @@ use crate::roles::{Agent, AgentError, Cancel, Context, Phase, Stop};
 /// 사람과 지시에 보이는 명령 출력의 끝. 바이트
 const OUTPUT_TAIL: usize = 4000;
 /// 점검이 만든 일감의 제목 머리.
-const CHECK_TITLE: &str = "[점검] ";
+pub(super) const CHECK_TITLE: &str = "[점검] ";
 /// 같은 일감을 명세 검사의 질문으로 멈추는 횟수의 상한이다. 닿으면 세션을 부르지 않는다.
 const SPEC_CHECK_MAX_BLOCKS: i64 = 2;
 /// 질문으로 멈출 때의 안내다. 앞에 묻는 쪽, 뒤에 질문 목록이 붙는다.
@@ -47,7 +47,9 @@ const KNOWN_KEYS_MAX: usize = 30;
 /// 사용량 한도 알림을 하루 한 번만 보내려고 일감 ID 자리에 두는 열쇠다.
 const USAGE_LIMIT_KEY: &str = "사용량 한도";
 /// 문서 불일치 메모의 머리. 문맥이 이 머리로 시작하는 메모를 뺀다(`io::localmd`).
-const NOTE_MISMATCH: &str = "문서 불일치 보고:";
+pub(super) const NOTE_MISMATCH: &str = "문서 불일치 보고:";
+/// 재작업이 반영한 요청 메모의 머리. 문맥에서 뺀다.
+const NOTE_HUMAN: &str = "사람의 수정 요청:";
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(30);
 /// 저널에 적는 에이전트 버전 글의 상한. 바이트
@@ -86,7 +88,32 @@ pub fn run(cx: &Cancel, d: &Deps, id: &str) -> Result<RunResult, RunError> {
         let detail = format!("선행 일감이 끝나지 않았습니다: {}", waiting.join(", "));
         return refuse(Outcome::Waiting, HEAD_WAITING, detail);
     }
-    d.start(cx, &task)
+    d.start(cx, &task, Begin::New)
+}
+
+/// 실행을 여는 까닭이다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Begin<'a> {
+    /// 준비된 일감. `in_progress`로 바꾼다
+    New,
+    /// 올리기 전에 멈춘 실행을 처음부터 다시 한다. 일감은 이미 `in_progress`다
+    Again,
+    /// 이미 올린 브랜치에서 이어 고친다. 일감은 `review` 그대로다
+    Rework {
+        /// `format_feedback`이 만든 글
+        human: &'a str,
+        /// 실패한 check를 고치는 것이면 그 check가 돈 커밋. 사람의 요청이면 빈 값
+        ci_sha: &'a str,
+    },
+}
+
+impl<'a> Begin<'a> {
+    fn human(self) -> Option<&'a str> {
+        match self {
+            Begin::Rework { human, .. } => Some(human),
+            Begin::New | Begin::Again => None,
+        }
+    }
 }
 
 /// 구현이 끝까지 가지 못한 까닭이다.
@@ -210,11 +237,28 @@ impl Deps {
 
     /// 일감의 실행을 열고 끝까지 간다. 저널을 먼저 열어서, 그 사이에 죽어도 일감이 기록 없이 `in_progress`에 남지 않는다.
     /// 신호를 받으면 실행을 닫지 않고 둔다.
-    fn start(&self, cx: &Cancel, task: &Task) -> Result<RunResult, RunError> {
+    pub(super) fn start(
+        &self,
+        cx: &Cancel,
+        task: &Task,
+        begin: Begin,
+    ) -> Result<RunResult, RunError> {
         let id = &task.id;
         let run = (self.recorder).start(id, &self.mask(&task.title), task.bug);
         let run = run.map_err(|e| self.error(0, &format!("저널: {e}")))?;
-        if let Err(e) = self.tracker.set_status(cx, id, Status::InProgress) {
+        if let Begin::Rework { ci_sha, .. } = begin {
+            if !ci_sha.is_empty() {
+                if let Err(e) = self.recorder.ci_rework(run, ci_sha) {
+                    self.log
+                        .line(&format!("{id} 저널에 CI 재작업을 적지 못함: {e}"));
+                }
+            }
+        }
+        let accepted = match begin {
+            Begin::New => self.tracker.set_status(cx, id, Status::InProgress),
+            Begin::Again | Begin::Rework { .. } => Ok(()),
+        };
+        if let Err(e) = accepted {
             let why = self.mask(&e.to_string());
             let (failed, cause) = (Outcome::Failed, Some(Cause::Error));
             let ended = (self.recorder).finish(run, failed, cause, 0, &Masked::default(), &why);
@@ -226,7 +270,7 @@ impl Deps {
         self.step(run, 0, step::ACCEPT, &(self.now)(), true, "");
 
         let limited = cx.within(self.max_duration);
-        let mut making = Making::new(self, &limited, task, run);
+        let mut making = Making::new(self, &limited, task, run, begin.human());
         let ended = making.implement();
         let (attempts, notes) = (making.attempts, making.notes());
         // 멈춘 뒤에 나온 결과는 멈춤 때문일 수 있다(설정 읽기가 끊긴 것 등). 닫지 않고 다음 실행이 이어 가게 둔다
@@ -241,7 +285,8 @@ impl Deps {
         let broken = match ended {
             Ok(change) => {
                 let ws = making.ready_workspace();
-                return self.publish(cx, task, run, attempts, ws, &change, notes);
+                let rework = begin.human().is_some();
+                return self.publish(cx, task, run, attempts, ws, &change, rework, notes);
             }
             Err(Exit::Halt(halt)) => return Ok(halted(&halt)),
             Err(Exit::Broken(broken)) => broken,
@@ -254,7 +299,8 @@ impl Deps {
         };
         match broken.kind {
             BrokenKind::UsageLimit(line) => {
-                Err(self.usage_limited(cx, task, run, &line, &broken.message))
+                let requeue = begin.human().is_none();
+                Err(self.usage_limited(cx, task, run, requeue, &line, &broken.message))
             }
             BrokenKind::Budget(subtype) => {
                 let subtype = match subtype.as_str() {
@@ -283,19 +329,25 @@ impl Deps {
                 };
                 let result = halted(&halt);
                 let message = self.mask(&broken.message);
-                Err(RunError { result, message })
+                Err(RunError {
+                    result,
+                    message,
+                    limited: false,
+                })
             }
         }
     }
 
     /// 사용량 한도로 끝난 실행을 닫는다. 일감의 문제가 아니라서 시도 수를 세지 않고 `interrupted`로 닫고,
-    /// 일감을 `ready`로 되돌려 사람이 손대지 않아도 다시 시작하게 한다.
+    /// `requeue`면 일감을 `ready`로 되돌려 사람이 손대지 않아도 다시 시작하게 한다.
+    /// 재작업은 `review` 그대로 둔다. `interrupted` 실행은 수정 요청을 처리한 것으로 세지 않아 다음 `poll`이 다시 반영한다.
     /// 한도는 프로젝트 전체의 일이라 알림은 하루 한 번이다.
     fn usage_limited(
         &self,
         cx: &Cancel,
         task: &Task,
         run: i64,
+        requeue: bool,
         line: &str,
         message: &str,
     ) -> RunError {
@@ -306,9 +358,11 @@ impl Deps {
         if let Err(e) = ended {
             self.log.line(&format!("{id} 저널 닫기 실패: {e}"));
         }
-        if let Err(e) = self.tracker.set_status(cx, id, Status::Ready) {
-            self.log
-                .line(&format!("{id} 상태를 ready로 되돌리지 못함: {e}"));
+        if requeue {
+            if let Err(e) = self.tracker.set_status(cx, id, Status::Ready) {
+                self.log
+                    .line(&format!("{id} 상태를 ready로 되돌리지 못함: {e}"));
+            }
         }
         self.log.line(&format!("사용량 한도로 멈춤: {line}"));
         let today = (self.now)().strftime("%Y-%m-%d").to_string();
@@ -321,11 +375,15 @@ impl Deps {
             detail: message.clone(),
             ..RunResult::default()
         };
-        RunError { result, message }
+        RunError {
+            result,
+            message,
+            limited: true,
+        }
     }
 
     /// 가린 출력의 끝이다.
-    fn tail(&self, output: &str) -> String {
+    pub(super) fn tail(&self, output: &str) -> String {
         self.masker.tail(output, OUTPUT_TAIL).as_str().to_string()
     }
 
@@ -434,6 +492,8 @@ struct Making<'a> {
     cx: &'a Cancel,
     task: &'a Task,
     run: i64,
+    /// 재작업이 반영할 요청. 있으면 이미 올린 브랜치에서 잇고, 구현 전의 관문을 지나지 않는다
+    human: Option<&'a str>,
     attempts: i64,
     ws: Option<Workspace<'a>>,
     /// 준비 명령까지 마쳤는지
@@ -449,12 +509,19 @@ struct Making<'a> {
 }
 
 impl<'a> Making<'a> {
-    fn new(d: &'a Deps, cx: &'a Cancel, task: &'a Task, run: i64) -> Making<'a> {
+    fn new(
+        d: &'a Deps,
+        cx: &'a Cancel,
+        task: &'a Task,
+        run: i64,
+        human: Option<&'a str>,
+    ) -> Making<'a> {
         Making {
             d,
             cx,
             task,
             run,
+            human,
             attempts: 0,
             ws: None,
             prepared: false,
@@ -467,11 +534,17 @@ impl<'a> Making<'a> {
 
     /// 실행 기록에 남길 메모다.
     fn notes(&self) -> Vec<Masked> {
-        let mut notes = self.reviews.clone();
+        let human = self.human.map(|text| self.d.note(NOTE_HUMAN, text));
+        let mut notes: Vec<Masked> = human.into_iter().chain(self.reviews.clone()).collect();
         if !self.mismatch.as_str().is_empty() {
             notes.push(self.d.note(NOTE_MISMATCH, self.mismatch.as_str()));
         }
         notes
+    }
+
+    /// 대조 지시는 새 일감에만 쓴다.
+    fn control(&self) -> bool {
+        self.d.control && self.human.is_none()
     }
 
     fn log(&self, text: &str) {
@@ -530,7 +603,14 @@ impl<'a> Making<'a> {
         let d = self.d;
         let runner = d.runner.as_ref();
         let id = &self.task.id;
-        let ws = Workspace::prepare(self.cx, runner, &d.repo, &d.work_root, id, false);
+        let ws = Workspace::prepare(
+            self.cx,
+            runner,
+            &d.repo,
+            &d.work_root,
+            id,
+            self.human.is_some(),
+        );
         let mut ws = match ws {
             Err(WorkspaceError::Config(e)) => {
                 return Err(Exit::escalated(Cause::Config, e.to_string()));
@@ -555,7 +635,7 @@ impl<'a> Making<'a> {
             d.log.line(&format!("저널에 버전을 적지 못함: {e}"));
         }
         // 빈 명세에 준비와 기준선 검증 시간을 쓰지 않게 준비 전에 본다
-        if let Some(checker) = &d.spec_checker {
+        if let Some(checker) = d.spec_checker.as_ref().filter(|_| self.human.is_none()) {
             self.spec_check(checker, &ws)?;
         }
 
@@ -573,7 +653,7 @@ impl<'a> Making<'a> {
         self.ws = Some(ws);
         self.prepared = true;
         // 점검 일감은 base 실패가 전제다
-        if baseline && !self.task.title.starts_with(CHECK_TITLE) {
+        if baseline && self.human.is_none() && !self.task.title.starts_with(CHECK_TITLE) {
             self.baseline()?;
         }
         Ok(())
@@ -679,7 +759,7 @@ impl<'a> Making<'a> {
 
     fn context(&self) -> Result<Context, Exit> {
         let d = self.d;
-        let Some(memory) = d.memory.as_ref().filter(|_| !d.control) else {
+        let Some(memory) = d.memory.as_ref().filter(|_| !self.control()) else {
             return Ok(Context::default());
         };
         let context = memory.context(self.task);
@@ -755,15 +835,17 @@ impl<'a> Making<'a> {
         let d = self.d;
         let feedback = format!("{feedback}\n\n{}", self.undeleted);
         let feedback = feedback.trim();
-        let text = if d.control {
+        // 재작업은 사람이 이미 지적을 남긴 실행이라 묻지 않는다
+        let ask = d.ask_questions && self.human.is_none();
+        let text = if self.control() {
             prompt::control(self.task, feedback)
         } else {
             let options = Implement {
                 memo: &context.memo,
-                human: "",
+                human: self.human.unwrap_or_default(),
                 feedback,
                 protected: &self.ws().protected,
-                ask: d.ask_questions,
+                ask,
             };
             prompt::implement(self.task, options)
         };
@@ -790,7 +872,7 @@ impl<'a> Making<'a> {
             }));
         }
         let asked = questions(&answer.text);
-        if d.ask_questions && !asked.is_empty() {
+        if ask && !asked.is_empty() {
             return Err(Exit::question("에이전트가", &asked));
         }
         Ok(answer.text.clone())

@@ -1,0 +1,14 @@
+# 남은 디스크가 하한보다 적으면 시작하지 않고 한 번 알린다. 넉넉해졌다 다시 모자라면 또 알린다.
+sh sh task.sh a T-1 "디스크" high && cp p/a/factory.yaml enough.yaml
+sh printf 'limits: {min_free_mb: 8000000000000}\n' >> p/a/factory.yaml && cp p/a/factory.yaml low.yaml
+factory 0 -c p/a/factory.yaml poll
+sees MB라 새 일감을 시작하지 않습니다 (하한 8000000000000MB)
+factory 0 -c p/a/factory.yaml poll
+sh test "$(grep -c '디스크 부족' p/a/.factory/notify.log)" = 1
+sh cp enough.yaml p/a/factory.yaml && printf 'limits: {min_free_mb: 1}\n' >> p/a/factory.yaml
+factory 0 -c p/a/factory.yaml poll
+sees T-1: published
+sh sleep 0.05; echo '고쳐 주세요' > p/a/changes/T-1.review.md; cp low.yaml p/a/factory.yaml
+factory 0 -c p/a/factory.yaml poll
+sees MB라 재작업을 시작하지 않습니다
+sh test "$(grep -c '디스크 부족' p/a/.factory/notify.log)" = 2

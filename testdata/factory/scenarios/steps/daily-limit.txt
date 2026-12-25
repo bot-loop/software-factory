@@ -1,0 +1,13 @@
+# 오늘 시작한 실행이 상한이면 새 일감도 재작업도 시작하지 않는다. 어제 것은 세지 않는다.
+sh sh task.sh a T-1 "첫째" high && sh task.sh a T-2 "둘째" medium
+sh printf 'limits: {max_runs_per_day: 1}\n' >> p/a/factory.yaml
+factory 0 -c p/a/factory.yaml poll
+sees 오늘 시작한 실행이 1개라 새 일감을 시작하지 않습니다 (상한 1)
+sh sleep 0.05; echo '고쳐 주세요' > p/a/changes/T-1.review.md
+factory 0 -c p/a/factory.yaml poll
+sees 오늘 시작한 실행이 1개라 재작업을 시작하지 않습니다 (상한 1)
+sql UPDATE runs SET started_at = started_at - 172800000, ended_at = ended_at - 172800000
+sql UPDATE steps SET started_at = started_at - 172800000, ended_at = ended_at - 172800000
+factory 0 -c p/a/factory.yaml poll
+sees T-1 수정 요청 1건 반영
+sees 새 일감을 시작하지 않습니다

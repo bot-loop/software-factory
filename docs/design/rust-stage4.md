@@ -367,6 +367,25 @@ impl Reader { pub fn stats(&self, since: i64) -> …; pub fn digest(&self, since
   - `/`뿐인 `-label`. Go는 받아들여 작업 폴더의 뿌리에 씀
   - `-split test`에서 `/x/.git/`처럼 빗금으로 끝나는 레포의 부모 폴더 안에 있는 사례. Go는 `.git` 안만 막음
 
+단위 11을 구현하며 더하거나 바꾼 것은 아래임.
+
+- `Deps`에 `cycle: Cycle`을 더함. 상한, 날수, 남은 디스크를 재는 함수, 점검 기준선처럼 `poll`과 `scout`만 보는 값을 모음. `run`만 부르는 쪽은 `Cycle::off`를 줌
+- `poll`, `scout`, `clean`은 그때까지의 결과와 끝난 꼴을 함께 돌려줌. 중간에 오류가 나도 앞에서 끝낸 일감을 찍음
+- `Recorder::done`은 단계의 글과 함께 몇 번째 시도였는지도 줌. 올린 뒤를 이어 갈 때 시도 수가 필요함
+- 점검의 경고 줄과 일감 본문, `-since` 읽기, 지난 시간 적기는 `judge::plan`에 둠. 파일과 시계를 쓰지 않는 판정임
+- 점검 기준선 파일은 `io::state::BaselineFile`, 작업 폴더의 이름 목록은 `io::workspace::folders`에 둠
+- 신호를 받은 뒤에는 다음 일감을 열지 않음. Go는 남은 일감마다 실행을 열고 곧바로 멈춰, 다음 `poll`이 그만큼 이어 감(`a_signal_opens_no_new_run`)
+- 저널만 읽는 `status`와 `stats`는 GitHub 토큰을 요구하지 않고, `list`까지 셋은 저널을 만들지 않음
+- 살아 있음 신호는 모든 프로젝트가 끝난 뒤 주소마다 한 번 보냄. 넘겨받지 않은 저널과 다른 `factory`가 잠근 상태 폴더는 신호에 넣지 않음. 그 폴더를 맡은 쪽이 멈춘 것을 이 신호가 가리게 됨(`poll_reports_that_it_is_alive`)
+- 명령 대조의 차례는 `testdata/factory/scenarios/steps/*.txt`에 한 줄에 하나씩 적음. `factory <종료 코드> <인자>`, 앞 출력에 있어야 할 글(`sees`), 셸(`sh`), 저널에 돌리는 SQL(`sql`)임. `sees`가 없으면 양쪽이 똑같이 엉뚱한 곳에서 끝나도 통과함
+- 죽은 실행은 에이전트가 부모 프로세스를 `kill -9`로 죽여 만들고, 날수가 지난 것은 저널의 시각을 SQL로 옮겨 만듦
+- `factory` 명령은 GitHub의 주소를 바꿀 수 없음. 결말, 되돌림, CI 재작업, 충돌은 `testdata/factory/scenarios/github/main.go`(Go `pipeline.Poll`)와 Rust `pipeline::poll`을 같은 가짜 서버에 붙여 결과, 진행 로그, 보낸 요청, 저널을 견줌(`github_polls_match_go`)
+- 명령 대조에서만 정해진 글로 바꾸거나 정렬하는 것은 아래임
+  - 남은 디스크의 MB, `stats`의 1분이 안 되는 평균 시간
+  - 지시 글의 구역 이름과 `steps.prompt_sha`. 로컬 일감 파일의 코멘트에 시각이 들어 해시가 달라짐. 지시의 글은 에이전트가 받아 적은 `prompts.log`로 견줌
+  - 함께 도는 프로젝트(`-j`)의 진행 로그는 줄을 정렬해 견줌
+- 재생 사례와 허용 차이는 늘지 않음
+
 ## 저널
 
 ### 데몬을 거치지 않는 이유

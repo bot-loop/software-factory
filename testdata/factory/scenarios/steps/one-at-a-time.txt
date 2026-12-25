@@ -1,0 +1,9 @@
+# 한 번에 처리할 수와 검토를 기다리는 수의 상한.
+sh sh task.sh a T-1 "첫째" high && sh task.sh a T-2 "둘째" medium && sh task.sh a T-3 "셋째" low
+sh printf 'limits: {max_tasks_per_poll: 1, max_in_review: 2}\n' >> p/a/factory.yaml
+factory 0 -c p/a/factory.yaml poll
+sees T-1: published
+factory 0 -c p/a/factory.yaml poll
+sees T-2: published
+factory 0 -c p/a/factory.yaml poll
+sees 검토를 기다리는 일감이 2개라 새 일감을 시작하지 않습니다 (상한 2)

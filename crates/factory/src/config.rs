@@ -635,6 +635,16 @@ impl ProjectConfig {
         found
     }
 
+    /// 저널만 읽는 명령(`status`, `stats`)의 검사다. 창구를 부르지 않으므로 GitHub 토큰을 요구하지 않는다.
+    pub fn checked_to_read(&self, env: &Env) -> Result<(), ConfigError> {
+        let mut env = env.clone();
+        let token = env.entry(TOKEN_ENV.to_string()).or_default();
+        if token.is_empty() {
+            *token = "쓰지 않음".into();
+        }
+        self.checked(&env).map(drop)
+    }
+
     /// 서로 맞물린 항목과 있어야 할 환경변수를 본다. 검사의 차례와 글은 Go `build`와 같다.
     pub fn checked(&self, env: &Env) -> Result<Checked, ConfigError> {
         let limits = self.checked_limits()?;

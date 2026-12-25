@@ -25,7 +25,10 @@ use factory::io::workspace::{branch_for, RepoRef};
 use factory::judge::outgoing::{Masked, Masker, Secrets};
 use factory::judge::paths::DEFAULT_PROTECTED;
 use factory::judge::prompt::SECURITY_MARK;
-use factory::pipeline::{run, Deps, Log, Recorder, RunError, RunResult, Sink, TIMEOUT_VERIFY};
+use factory::pipeline::{
+    clean, poll, run, scout, CheckEnd, Cycle, Deps, Log, Recorder, Results, RunError, RunResult,
+    Sink, TIMEOUT_VERIFY,
+};
 use factory::roles::{
     Agent, AgentAnswer, AgentError, Cancel, ChangeRequest, Context, Created, Memory, Notifier,
     Publisher, RoleError, RunRecord, Tracker,
@@ -150,6 +153,25 @@ struct World {
     url_tail: Mutex<String>,
     /// 있으면 상태 바꾸기가 이 글로 실패한다
     status_error: Mutex<Option<String>>,
+    /// 다음에 물을 때 한 번 답할 수정 요청
+    asked: Mutex<Vec<Feedback>>,
+    /// 있으면 알림이 이 글로 실패한다
+    notify_error: Mutex<Option<String>>,
+}
+
+impl World {
+    fn with(&self, status: Status) -> Vec<Task> {
+        let tasks = self.tasks.lock().unwrap();
+        tasks
+            .values()
+            .filter(|t| t.status == status)
+            .cloned()
+            .collect()
+    }
+
+    fn logged(&self) -> String {
+        self.log.lock().unwrap().join("\n")
+    }
 }
 
 #[derive(Clone)]
@@ -157,17 +179,26 @@ struct Fake(Arc<World>);
 
 impl Tracker for Fake {
     fn list_ready(&self, _: &Cancel) -> Result<Vec<Task>, RoleError> {
-        unreachable!("run은 목록을 읽지 않는다")
+        Ok(self.0.with(Status::Ready))
     }
     fn list_review(&self, _: &Cancel) -> Result<Vec<Task>, RoleError> {
-        unreachable!("run은 목록을 읽지 않는다")
+        Ok(self.0.with(Status::Review))
     }
     fn get(&self, _: &Cancel, id: &str) -> Result<Task, RoleError> {
         let found = self.0.tasks.lock().unwrap().get(id).cloned();
         found.ok_or_else(|| RoleError::Local(format!("일감 {id} 없음")))
     }
-    fn create(&self, _: &Cancel, _: &Masked, _: &Masked) -> Result<Created, RoleError> {
-        unreachable!("run은 일감을 만들지 않는다")
+    fn create(&self, _: &Cancel, title: &Masked, body: &Masked) -> Result<Created, RoleError> {
+        let mut tasks = self.0.tasks.lock().unwrap();
+        let id = format!("C-{}", tasks.len());
+        let made = Task {
+            title: title.as_str().into(),
+            body: body.as_str().into(),
+            status: Status::Draft,
+            ..task(&id)
+        };
+        tasks.insert(id.clone(), made);
+        Ok(Created { id, created: true })
     }
     fn set_status(&self, _: &Cancel, id: &str, s: Status) -> Result<(), RoleError> {
         if let Some(why) = self.0.status_error.lock().unwrap().clone() {
@@ -198,12 +229,15 @@ impl Publisher for Fake {
         _: &str,
         _: Timestamp,
     ) -> Result<Vec<Feedback>, RoleError> {
-        unreachable!("run은 수정 요청을 읽지 않는다")
+        Ok(std::mem::take(&mut *self.0.asked.lock().unwrap()))
     }
 }
 
 impl Notifier for Fake {
     fn notify(&self, _: &Cancel, msg: &Masked) -> Result<(), RoleError> {
+        if let Some(why) = self.0.notify_error.lock().unwrap().clone() {
+            return Err(RoleError::Transport(why));
+        }
         self.0.notices.lock().unwrap().push(msg.as_str().into());
         Ok(())
     }
@@ -371,7 +405,17 @@ impl Lab {
             control: false,
             factory_version: "rs-test".into(),
             agent_program: None,
+            cycle: Cycle::off(state),
         }
+    }
+
+    /// 다음 `poll`이 반영할 사람의 수정 요청이다.
+    fn ask(&self, body: &str) {
+        self.world.asked.lock().unwrap().push(Feedback {
+            author: "lee".into(),
+            body: body.into(),
+            ..Feedback::default()
+        });
     }
 
     fn status(&self) -> Status {
@@ -390,6 +434,11 @@ impl Lab {
 
     fn end(&self) -> Vec<String> {
         self.journal("SELECT outcome, cause, attempts FROM runs ORDER BY id")
+    }
+
+    /// 올려 둔 브랜치의 커밋이다.
+    fn head(&self) -> String {
+        git(Path::new(&self.remote), &["rev-parse", &branch_for("T-1")])
     }
 
     fn pushed(&self) -> bool {
@@ -420,6 +469,13 @@ fn rows(journal: &Path, sql: &str) -> Vec<String> {
 
 fn go(d: &Deps) -> Result<RunResult, RunError> {
     run(&Cancel::new(), d, "T-1")
+}
+
+/// 오류 없이 끝난 `poll` 한 번의 결과다.
+fn polled(d: &Deps) -> Results {
+    let (results, ended) = poll(&Cancel::new(), d, 0);
+    ended.unwrap();
+    results
 }
 
 /// 정해진 결과로 끝난 실행의 사유다.
@@ -635,6 +691,24 @@ fn protected_change_stops_like_go() {
             assert_eq!(ended(&d, Outcome::Escalated), want, "{target} {how}");
             assert_eq!(lab.end(), ["escalated|protected_path|1"], "{target} {how}");
             assert!(!lab.pushed(), "{target} {how}");
+
+            // 재작업도 같다. 올려 둔 브랜치는 그대로다
+            if how != "고치기" && target != &targets[targets.len() - 1] {
+                continue;
+            }
+            let lab = Lab::new(&files);
+            assert_eq!(
+                ended(&lab.deps(&writes("ok\n"), &[]), Outcome::Published),
+                ""
+            );
+            let head = lab.head();
+            lab.ask("다른 것도 고쳐 주세요");
+            let r = polled(&lab.deps(&agent, &[])).remove("T-1").unwrap();
+            assert_eq!(r.outcome, Some(Outcome::Escalated), "재작업 {target} {how}");
+            assert_eq!(r.detail.as_str(), want, "재작업 {how}");
+            let end = ["published||1", "escalated|protected_path|1"];
+            assert_eq!(lab.end(), end, "재작업 {target} {how}");
+            assert_eq!(lab.head(), head, "재작업 {target} {how}");
         }
     }
 }
@@ -979,6 +1053,159 @@ fn a_failure_after_push_leaves_the_run_open() {
         .ends_with(&["push 1".into(), "open_cr 0".into()]));
 }
 
+/// 올린 뒤 죽은 실행은 남은 단계만 한다. 원격이 올리기를 받지 않고 에이전트가 없어도 끝난다.
+#[test]
+fn resume_does_not_repeat_a_push() {
+    let lab = Lab::plain();
+    let agent = Bot::new(|_, dir, _, _| {
+        write(dir.join("hello.txt"), "ok\n");
+        says("문서 불일치: README가 옛것임")
+    });
+    let d = lab.deps(&agent, &[]);
+    *lab.world.open_error.lock().unwrap() = Some("연결 실패".into());
+    go(&d).unwrap_err();
+    let (head, opened) = (lab.head(), Arc::clone(&lab.world));
+    drop(d);
+
+    let pushes = lab.dir.0.join("pushes");
+    let hook = Path::new(&lab.remote).join("hooks/pre-receive");
+    executable(&hook, &format!("echo x >> {}; exit 1", pushes.display()));
+    let gone = Bot::new(|_, _, _, _| panic!("이어 가면서 에이전트를 다시 부름"));
+    let d = lab.deps(&gone, &[]);
+    // 검토 요청을 아직 열 수 없으면 실행이 열린 채 남고, 같은 사유는 한 번만 알린다
+    for _ in 0..2 {
+        assert_eq!(polled(&d)["T-1"].outcome, None);
+        assert_eq!(lab.end(), ["||0"]);
+    }
+    let told = lab.world.notices.lock().unwrap().join("\n");
+    assert_eq!(told.matches("[실패] T-1").count(), 1, "{told}");
+
+    *lab.world.open_error.lock().unwrap() = None;
+    let results = polled(&d);
+    assert_eq!(results["T-1"].outcome, Some(Outcome::Published));
+    assert_eq!(lab.end(), ["published||1"]);
+    assert_eq!(lab.status(), Status::Review);
+    assert_eq!(lab.head(), head);
+    assert!(!pushes.exists(), "다시 올림");
+    let steps = lab.steps();
+    for name in ["push 1", "agent 1"] {
+        assert_eq!(steps.iter().filter(|s| *s == name).count(), 1, "{steps:?}");
+    }
+    assert_eq!(opened.opened.lock().unwrap().len(), 1);
+    // 저널에서 다시 읽은 문서 불일치가 실행 기록에 남는다
+    let records = format!("{:?}", lab.world.records.lock().unwrap());
+    assert!(records.contains("README가 옛것임"), "{records}");
+    assert!(polled(&d).is_empty());
+}
+
+/// 신호를 받으면 새 일감을 열지 않는다. 열면 아무 일도 못 한 실행이 열린 채 남는다.
+#[test]
+fn a_signal_opens_no_new_run() {
+    let lab = Lab::plain();
+    let tasks = &lab.world.tasks;
+    tasks.lock().unwrap().insert("T-2".into(), task("T-2"));
+    let cx = Cancel::new();
+    let stop = cx.clone();
+    let agent = Bot::new(move |cx, _, _, _| {
+        stop.stop();
+        Err(AgentError::Stopped {
+            why: cx.reason().unwrap(),
+            answer: AgentAnswer::default(),
+        })
+    });
+    let d = lab.deps(&agent, &[]);
+    let (results, _) = poll(&cx, &d, 0);
+    assert_eq!(results.keys().collect::<Vec<_>>(), ["T-1"]);
+    assert_eq!(lab.journal("SELECT task_id, outcome FROM runs"), ["T-1|"]);
+}
+
+/// 알리지 못한 검토 대기는 적지 않아 다음 `poll`이 다시 알린다. 남은 디스크를 재지 못하면 시작하지 않고 오류다.
+#[test]
+fn a_reminder_that_fails_is_tried_again() {
+    let lab = Lab::plain();
+    let mut d = lab.deps(&writes("ok\n"), &[]);
+    d.cycle.review_reminder_days = 1;
+    ended(&d, Outcome::Published);
+    let db = rusqlite::Connection::open(lab.state().join("journal.db")).unwrap();
+    let past =
+        "UPDATE runs SET started_at = started_at - 300000000, ended_at = ended_at - 300000000";
+    db.execute(past, []).unwrap();
+    *lab.world.notify_error.lock().unwrap() = Some("끊김".into());
+    polled(&d);
+    assert!(lab.world.logged().contains("T-1 검토 대기 알림 실패: 끊김"));
+    *lab.world.notify_error.lock().unwrap() = None;
+    let before = lab.world.notices.lock().unwrap().len();
+    polled(&d);
+    polled(&d);
+    let told = lab.world.notices.lock().unwrap()[before..].to_vec();
+    let want = "[검토 대기] T-1 헬로 추가\n검토 요청이 3일째 기다리고 있습니다: cr://factory/T-1";
+    assert_eq!(told, [want]);
+
+    lab.edit(|t| t.status = Status::Ready);
+    d.cycle.min_free_bytes = 1;
+    d.cycle.free_bytes = |_| Err(std::io::Error::from_raw_os_error(2));
+    let (results, failed) = poll(&Cancel::new(), &d, 0);
+    let failed = failed.unwrap_err();
+    let want = "남은 디스크를 재지 못했습니다: no such file or directory";
+    assert_eq!((results.len(), failed.as_str()), (0, want));
+}
+
+/// 점검의 이름, 출력, 최근 병합의 제목은 일감과 알림으로 나간다. 여기서도 가린다.
+#[test]
+fn scout_masks_the_task_and_lists_recent_merges() {
+    let config = format!("{VERIFY}checks:\n  - name: 앱\n    run: \"echo '{SECRET}'; false\"\n");
+    let lab = Lab::new(&[(".factory.yaml", &config)]);
+    let mut d = lab.deps(&writes("ok\n"), &[("KEY", SECRET)]);
+    d.cycle.scout_merged_days = 7;
+    ended(&d, Outcome::Published);
+    let db = rusqlite::Connection::open(lab.state().join("journal.db")).unwrap();
+    let merged = "UPDATE runs SET settled = 'merged', settled_at = ended_at";
+    db.execute(merged, []).unwrap();
+    let (results, ended) = scout(&Cancel::new(), &d);
+    ended.unwrap();
+    let task = "C-1".to_string();
+    assert_eq!(results[0].end, CheckEnd::Created { task });
+    let made = lab.world.tasks.lock().unwrap()["C-1"].clone();
+    assert_eq!(
+        (made.title.as_str(), made.status),
+        ("[점검] 앱", Status::Draft)
+    );
+    assert!(made.body.contains("```\n***\n"), "{}", made.body);
+    assert!(!made.body.contains(SECRET), "{}", made.body);
+    let line = "- T-1 헬로 추가 cr://factory/T-1\n";
+    assert!(made.body.ends_with(line), "{}", made.body);
+    // 방금 만든 일감은 저널에서 찾아 창구에 또 만들지 않는다
+    fs::remove_file(&d.cycle.baseline.path).unwrap();
+    let (results, _) = scout(&Cancel::new(), &d);
+    assert!(
+        matches!(results[0].end, CheckEnd::Open { .. }),
+        "{results:?}"
+    );
+}
+
+/// 폴더 이름이 같은 일감 가운데 하나라도 끝나지 않았으면 지우지 않는다.
+#[test]
+fn clean_keeps_a_folder_that_is_still_used() {
+    let lab = Lab::plain();
+    let d = lab.deps(&writes("ok\n"), &[]);
+    ended(&d, Outcome::Published);
+    let db = rusqlite::Connection::open(lab.state().join("journal.db")).unwrap();
+    let work = lab.state().join("work/T-1");
+    assert!(work.exists());
+    let run = |sql: &str| {
+        db.execute(sql, []).unwrap();
+        let (removed, ended) = clean(&Cancel::new(), &d);
+        ended.unwrap();
+        removed
+    };
+    run("INSERT INTO runs (task_id, title, started_at) VALUES ('T/1', '같은 폴더', 1)");
+    let settled = "UPDATE runs SET settled = 'merged', settled_at = 5 WHERE task_id = 'T-1'";
+    assert_eq!(run(settled), [""; 0]);
+    assert!(work.exists());
+    assert_eq!(run("DELETE FROM runs WHERE task_id = 'T/1'"), ["T-1"]);
+    assert!(!work.exists());
+}
+
 // --- 가림 ---
 
 const SECRET: &str = "planted+secret/값";
@@ -1071,6 +1298,7 @@ fn every_sink_masks_planted_secrets() {
     fails(&d, "한도 ***");
     *lab.world.status_error.lock().unwrap() = Some(format!("상태 실패 {SECRET}"));
     fails(&d, "상태 실패 ***");
+    rework_with_planted_secrets(&lab, &mut d, &hook);
 
     let project = Project::new("agent.sh", &format!("echo '{SECRET}'; exit 3"));
     let mut command = project.command(&["run", "-json", &format!("T-1 {SECRET}")]);
@@ -1166,6 +1394,53 @@ fn every_sink_masks_planted_secrets() {
 }
 
 /// 가리지 않고 자르면 남는 `SECRET`의 끝 조각
+/// 수정 요청과 실패한 재작업에도 비밀값을 심는다. 바깥으로 나간 글은 부른 쪽이 본다.
+fn rework_with_planted_secrets(lab: &Lab, d: &mut Deps, hook: &Path) {
+    let world = &lab.world;
+    *world.status_error.lock().unwrap() = None;
+    *world.open_error.lock().unwrap() = None;
+    fs::remove_file(hook).unwrap();
+    // 앞에서 열어 둔 실행은 이어 가서 닫는다
+    d.agent = writes("ok\n");
+    d.reviewer = None;
+    polled(d);
+    lab.edit(|t| t.status = Status::Review);
+    let agent = Bot::new(|_, dir, _, _| {
+        write(dir.join("hello.txt"), "재작업\n");
+        write(dir.join("second.txt"), "재작업\n");
+        says(&format!("문서 불일치: 재작업 {SECRET}"))
+    });
+    d.agent = Arc::clone(&agent) as Arc<dyn Agent>;
+    lab.ask(&format!("요청 {SECRET} {LINES}"));
+    let r = polled(d).remove("T-1").unwrap();
+    assert_eq!(r.outcome, Some(Outcome::Published), "{r:?}");
+    assert!(
+        agent.prompts()[0].contains("요청 "),
+        "{:?}",
+        agent.prompts()
+    );
+    assert!(!r.url.as_str().contains(SECRET), "{r:?}");
+    let saved = fs::read_dir(lab.state().join("prompts")).unwrap();
+    let saved: String = saved.map(|e| read(e.unwrap().path())).collect();
+    assert!(saved.contains("요청 ***"), "수정 요청이 지시 기록에 없음");
+    let records = format!("{:?}", world.records.lock().unwrap());
+    assert!(records.contains("재작업 ***"), "{records}");
+    // 재작업의 오류는 `poll`의 결과와 진행 로그로 나간다
+    d.agent = Bot::new(|_, _, _, _| {
+        let message = format!("재작업 실패 {SECRET}");
+        let answer = AgentAnswer::default();
+        Err(AgentError::Failed { message, answer })
+    });
+    lab.ask("또 고쳐 주세요");
+    let r = polled(d).remove("T-1").unwrap();
+    assert!(!format!("{r:?}").contains(SECRET), "{r:?}");
+    assert!(
+        world.logged().contains("재작업 실패 ***"),
+        "{}",
+        world.logged()
+    );
+}
+
 const CUT_PART: &str = "cret/값";
 /// 다음 지시와 사유에 남기는 출력의 바이트 수. `pipeline::run`의 `OUTPUT_TAIL`과 같다
 const CUT_TAIL: usize = 4000;
@@ -1716,7 +1991,7 @@ fn bad_commands_are_refused_before_anything_opens() {
     let project = Project::new("agent.sh", WRITE_OK);
     for (args, want) in [
         (vec![], "오류: 명령이 없습니다"),
-        (vec!["poll"], "오류: 명령 \"poll\"를 모릅니다"),
+        (vec!["digest"], "오류: 명령 \"digest\"를 모릅니다"),
         (vec!["run"], "오류: run에는 일감 ID 하나가 필요합니다"),
         (
             vec!["run", "-x", "T-1"],
@@ -1733,6 +2008,149 @@ fn bad_commands_are_refused_before_anything_opens() {
     let want = "오류: invalid value \"둘\" for flag -j: parse error";
     assert!(said.code == 1 && said.err.contains(want), "{said:?}");
     assert!(!project.started());
+}
+
+/// 요청 줄을 모으는 이 컴퓨터의 신호 수신기다.
+struct Beats {
+    url: String,
+    got: Arc<Mutex<Vec<String>>>,
+}
+
+impl Beats {
+    fn new() -> Beats {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/ping", listener.local_addr().unwrap());
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&got);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let first = lines.next().unwrap().unwrap();
+                while !lines.next().unwrap().unwrap().is_empty() {}
+                seen.lock().unwrap().push(first.replace(" HTTP/1.1", ""));
+                let answer = b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+                stream.write_all(answer).unwrap();
+            }
+        });
+        Beats { url, got }
+    }
+
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.got.lock().unwrap())
+    }
+}
+
+/// `poll`은 끝날 때 한 번 신호를 보낸다. 맡지 않은 폴더와 다른 factory가 도는 폴더는 보내지 않는다.
+/// 보내면 그쪽이 멈춘 것을 이 신호가 가린다.
+#[test]
+fn poll_reports_that_it_is_alive() {
+    let dir = Dir::new();
+    let beats = Beats::new();
+    let heartbeat = "heartbeat: {url_env: BEAT}\n";
+    for name in ["a", "b"] {
+        let home = dir.0.join(name);
+        lay_out(&home, "agent.sh", WRITE_OK);
+        write(
+            home.join("factory.yaml"),
+            &(read(home.join("factory.yaml")) + heartbeat),
+        );
+    }
+    let call = |args: &[&str]| {
+        let mut command = factory(&dir.0);
+        Said::of(command.env("BEAT", &beats.url).args(args).output().unwrap())
+    };
+    let both = ["-C", ".", "poll"];
+    let said = call(&both);
+    assert_eq!(
+        (said.code, beats.take()),
+        (0, vec!["GET /ping".into()]),
+        "{said:?}"
+    );
+    for args in [
+        ["-C", ".", "status"],
+        ["-C", ".", "scout"],
+        ["-C", ".", "clean"],
+    ] {
+        assert_eq!((call(&args).code, beats.take()), (0, vec![]), "{args:?}");
+    }
+
+    // 하나라도 실패하면 실패 신호 하나다
+    let tasks = dir.0.join("b/tasks");
+    fs::rename(&tasks, dir.0.join("away")).unwrap();
+    let said = call(&both);
+    assert_eq!(
+        (said.code, beats.take()),
+        (1, vec!["GET /ping/fail".into()]),
+        "{said:?}"
+    );
+    fs::rename(dir.0.join("away"), &tasks).unwrap();
+
+    let one = ["-c", "b/factory.yaml", "poll"];
+    let state = dir.0.join("b/.factory");
+    {
+        let _held = host::lock(&state).unwrap();
+        let said = call(&one);
+        assert!(said.err.contains("다른 factory가"), "{said:?}");
+        assert_eq!((said.code, beats.take()), (1, vec![]));
+    }
+    // 읽기 명령은 Go가 쓰는 저널도 읽고, 맡은 폴더만 신호를 보낸다
+    assert_eq!(
+        call(&["-c", "b/factory.yaml", "journal", "release"]).code,
+        0
+    );
+    let said = call(&one);
+    assert_eq!((said.code, beats.take()), (1, vec![]), "{said:?}");
+    let said = call(&both);
+    let skipped = "건너뜀\tb\tGo factory가 쓰는 저널\n";
+    assert_eq!((said.code, said.err.as_str()), (0, skipped), "{said:?}");
+    assert_eq!(beats.take(), ["GET /ping"]);
+    for args in [
+        ["-C", ".", "status"],
+        ["-C", ".", "stats"],
+        ["-C", ".", "list"],
+    ] {
+        let said = call(&args);
+        assert_eq!((said.code, said.err.as_str()), (0, ""), "{args:?}");
+    }
+    assert!(call(&["-c", "b/factory.yaml", "status"])
+        .out
+        .contains("검토 대기 1"));
+}
+
+/// 읽기 명령은 상태 폴더도 저널도 만들지 않고, 틀린 `-since`는 아무것도 열기 전에 막는다.
+#[test]
+fn reading_creates_nothing() {
+    let project = Project::new("agent.sh", WRITE_OK);
+    for args in [
+        &["list"][..],
+        &["status"],
+        &["stats"],
+        &["stats", "-since", "4w"],
+    ] {
+        let said = project.run(args);
+        assert_eq!((said.code, said.err.as_str()), (0, ""), "{args:?}");
+        assert!(!said.out.is_empty() && !project.started(), "{args:?}");
+    }
+    for value in ["0d", "-1d", "70000w", "2026-13-01", "2026-1-1", "어제"] {
+        let said = project.run(&["stats", "-since", value]);
+        let want = format!("-since {value:?}를 읽을 수 없습니다");
+        assert!(said.code == 1 && said.err.contains(&want), "{said:?}");
+    }
+    // 저널만 읽는 명령은 GitHub 토큰이 없어도 돈다
+    let path = project.dir.0.join("factory.yaml");
+    let github = "publisher: {kind: github, reviewers: [kim]}";
+    let config = read(&path).replace("publisher: {kind: local}", github);
+    let config = config.replace("{kind: localmd}", "{kind: localmd, owner: o, repo: r}");
+    write(&path, &config);
+    let said = project.run(&["stats"]);
+    assert!(said.code == 0 && said.out.contains("병합률: "), "{said:?}");
+    let said = project.run(&["poll"]);
+    assert!(
+        said.code == 1 && said.err.contains("GITHUB_TOKEN"),
+        "{said:?}"
+    );
 }
 
 /// 구독으로만 돌리게 한 설정이면 명령이 실제로 고르는 인증을 묻고, 계정이나 키는 오류에 넣지 않는다.

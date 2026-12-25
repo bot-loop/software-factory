@@ -494,7 +494,9 @@ fn replay_records_match_go() {
     }
     assert!(unseen.is_empty(), "돌지 않은 사례: {unseen:?}");
 
-    let allowed = read_allowed(&read(testdata("expected-diff.json"))).unwrap();
+    let mut allowed = read_allowed(&read(testdata("expected-diff.json"))).unwrap();
+    // 명령 대조의 허용 차이는 scenarios가 쓴다
+    allowed.retain(|a| !a.case.starts_with("명령 ") && a.case != "GitHub");
     let settled = settle(&found, &allowed);
     for (id, rows, files) in &compared {
         let used = settled.used_by(id);
