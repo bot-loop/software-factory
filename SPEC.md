@@ -1110,7 +1110,8 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
   - `days`는 `cold`, `since_days`는 `retire_candidates`, `max_bytes`는 `co_trigger`에만 적음
 - `wiki_search`: `wiki/*.md`(목차 제외)와 `norms/*.md`에서 `query`의 낱말(8개까지)이 모두 든 페이지. `in`은 `all`, `wiki`, `norms`, `limit`은 1~50(기본 10)
   - 차례는 제목에 든 낱말 수, 나온 횟수, 경로. 페이지마다 줄은 셋까지, 한 줄은 200자까지. `total`은 `limit`과 상관없이 전체 수
-  - 가린 글에서 찾으므로 비밀값의 조각으로는 찾아지지 않음. 저장소 밖으로 나가는 링크와 읽지 못한 파일은 `skipped`에 경로만 적음
+  - 가린 글과 가린 파일 이름에서 찾으므로 비밀값의 조각으로는 찾아지지 않음. 저장소 밖으로 나가는 링크, 1MiB를 넘는 파일, 읽지 못한 파일은 `skipped`에 경로만 적음
+- 위키 도구는 저장소 안의 파일만 읽음. 페이지가 밖으로 나가는 링크이거나 읽을 파일이 1MiB를 넘으면 `wiki_check`는 `wiki_unavailable`
 - 결과 글은 가린 뒤 40,000자까지로 자르고 `truncated`로 알림. 글은 줄, 목록은 원소 경계에서 자름. `journal_status`는 `rows`만 잘라 `total`이 남음
 - 함께 도는 읽기는 4개까지, 하나에 10초까지
 - 도구 오류는 `isError: true`와 `{"error": {"code", "message", "truncated"}}`

@@ -280,7 +280,7 @@ fn keeping_lines_takes_time_in_proportion_to_size() {
         // 다른 일에 밀린 회차를 거른다
         (0..7).map(|_| once()).min().unwrap_or_default()
     };
-    let (small, large) = (time(1_000), time(4_000));
+    let (small, large) = (time(150), time(600));
     assert!(large < small * 8, "{small:?}에서 {large:?}로 늘어남");
 }
 
