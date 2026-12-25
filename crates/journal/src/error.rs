@@ -6,10 +6,18 @@ use rusqlite::ErrorCode;
 /// 저널을 열거나 읽거나 쓰지 못한 까닭.
 #[derive(Debug)]
 pub enum JournalError {
-    /// 파일이 없다. 저널 파일은 Go만 만든다.
+    /// 파일이 없다.
     Missing(PathBuf),
     /// SQLite 파일이 아니거나 `runs` 표가 없다.
     NotAJournal(PathBuf),
+    /// 새로 만들 자리에 파일이 이미 있다.
+    Exists(PathBuf),
+    /// Go `factory`가 쓰는 저널이다. `journal_parts`에 `core` 줄이 없다.
+    NotHandedOver(PathBuf),
+    /// 닫히지 않은 실행이 있어 넘기거나 돌려줄 수 없다. 실행마다 글 하나다.
+    UnfinishedRuns(Vec<String>),
+    /// 저널에 없는 실행에 적으려 했다. 값은 실행 번호다.
+    NoRun(i64),
     /// WAL이 아니다. 값은 지금의 `journal_mode`다.
     NotWal(String),
     /// 저널의 표가 이 바이너리가 아는 것보다 새것이다.
@@ -45,6 +53,16 @@ impl fmt::Display for JournalError {
             JournalError::NotAJournal(p) => {
                 write!(f, "{}은 factory의 저널이 아님", p.display())
             }
+            JournalError::Exists(p) => write!(f, "저널 {}이 이미 있음", p.display()),
+            JournalError::NotHandedOver(p) => write!(
+                f,
+                "저널 {}은 Go factory가 쓰는 저널임. 먼저 넘겨받아야 함(journal adopt)",
+                p.display()
+            ),
+            JournalError::UnfinishedRuns(runs) => {
+                write!(f, "닫히지 않은 실행 {}개: {}", runs.len(), runs.join(", "))
+            }
+            JournalError::NoRun(run) => write!(f, "실행 {run}이 저널에 없음"),
             JournalError::NotWal(mode) => {
                 write!(f, "저널의 journal_mode가 wal이 아니라 {mode}임")
             }

@@ -581,21 +581,41 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
 
   | 표 | 만들고 쓰는 쪽 |
   |---|---|
-  | `runs`, `steps`, `context_pages`, `findings`, `checks`, `shadow_merges` | Go `internal/journal` |
-  | `journal_parts`, `daemon_samples`, `hook_events` | Rust `journal` 크레이트. 쓰는 프로세스는 데몬 `factoryd` 하나(§9) |
+  | `runs`, `steps`, `context_pages`, `findings`, `checks`, `shadow_merges`(실행 표) | Go `internal/journal`. 넘긴 저널이면 Rust `journal` 크레이트의 `CoreJournal`(아래 「실행 표 넘기기」) |
+  | `daemon_samples`, `hook_events` | Rust `journal` 크레이트의 `Writer`. 쓰는 프로세스는 데몬 `factoryd` 하나(§9) |
+  | `journal_parts` | Rust `journal` 크레이트. `Writer`가 `daemon` 줄, `CoreJournal`이 `core` 줄 |
 
   - `daemon_samples`: 데몬의 메모리 표본. 적은 때, 데몬이 시작한 때, pid, RSS 바이트, 버전
   - `hook_events`: 훅 한 번에 한 줄. 받은 때, 세션, 이벤트, 도구 이름, 판정, 걸린 밀리초. 도구 인자, 결과, 오류 글, 작업 폴더는 적지 않음
   - 시각은 Go 표와 같은 유닉스 밀리초
-- 저널 파일은 Go만 만듦. Rust는 파일이 없거나, `runs` 표가 없거나, WAL이 아니면 쓰지 않고 오류를 냄. `journal_mode`를 바꾸지 않음
+- 저널 파일은 Go `Open`과 `CoreJournal::create`만 만듦. 이미 있는 파일을 여는 Rust 쪽은 파일이 없거나, `runs` 표가 없거나, WAL이 아니면 쓰지 않고 오류를 냄. 있는 저널의 `journal_mode`를 바꾸지 않음
 - 잠금
   - 두 쪽 모두 `busy_timeout`이 5초임
-  - Rust의 쓰기는 `BEGIN IMMEDIATE` 하나에 1,000줄까지이고, 배치마다 연결을 열고 닫음
+  - Rust의 쓰기는 모두 `BEGIN IMMEDIATE`임. `Writer`는 하나에 1,000줄까지이고 배치마다 연결을 열고 닫음. `CoreJournal`은 상태 폴더의 `lock`을 쥔 동안 연결 하나를 씀
 - 버전
   - `PRAGMA user_version`은 두 쪽 모두 쓰지 않음
-  - Rust 표의 버전은 `journal_parts`의 `daemon` 줄에 있음. 저널의 버전이 바이너리보다 새것이면 쓰지 않고 읽기만 함
+  - 버전은 `journal_parts`의 `daemon` 줄과 `core` 줄에 있음. 저널의 버전이 바이너리보다 새것이면 쓰지 않고 읽기만 함
   - Go가 은퇴할 때까지 Rust 표는 새 표와 기본값 있는 새 열만 더함
-- Go의 표를 바꾸면 `testdata/journal/go-schema.sql`과 `board.json`을 `UPDATE_JOURNAL_GOLDEN=1 go test ./internal/journal`로 다시 씀. Rust 테스트가 이 두 파일을 읽음
+- Go의 표를 바꾸면 `testdata/journal/go-schema.sql`과 `board.json`을 `UPDATE_JOURNAL_GOLDEN=1 go test ./internal/journal`로 다시 씀. Rust 테스트가 이 두 파일을 읽음. `crates/journal/src/core.sql`도 같게 고침
+
+### 실행 표 넘기기
+
+- `journal_parts`에 `core` 줄이 있는 저널은 Rust가, 없는 저널은 Go가 실행 표에 씀. 한 저널을 둘이 번갈아 쓰지 않게 함
+- 넘겨받기(`CoreJournal::adopt`): 없는 표와 열을 Go `Open`과 같게 채우고 `core` 줄을 적음. 트랜잭션 하나임
+- 돌려주기(`CoreJournal::release`): `core` 줄만 지움. 실행 표의 모양과 줄은 그대로라 Go가 이어서 씀
+- 둘 다 닫히지 않은 실행이 있으면 거절하고 저널을 바꾸지 않음. 이어 가기가 다른 구현의 실행을 닫지 않게 하기 위해서임
+- 둘 다 상태 폴더의 `lock`을 쥐고 부름. 부르는 명령(`journal adopt`, `journal release`)은 아직 없음
+- Rust가 새로 만든 저널(`CoreJournal::create`)에는 처음부터 `core` 줄이 있음
+- Go `factory`가 `core` 줄이 있는 저널을 만나면
+
+  | 명령 | 동작 |
+  |---|---|
+  | `run`, `poll`, `scout`, `clean` | `-C`면 `건너뜀\t<프로젝트>\tRust factory가 쓰는 저널` 한 줄을 표준 오류에 내고 성공으로 침. `-c`면 오류와 종료 코드 1 |
+  | `status`, `stats`, `digest`, `list`, `doctor` | 그대로 읽음 |
+
+  - `lock`을 쥔 뒤에 봄. Rust가 도는 중이라 `lock`을 쥐지 못했을 때도 잠금 오류가 아니라 위와 같이 함
+  - 살아 있음 신호(`heartbeat.url_env`)를 보내지 않음. Go가 성공을 보내면 Rust가 멈춘 것이 가려지기 때문임
+- 이 검사가 생기기 전에 빌드한 Go 바이너리는 `core` 줄을 보지 않음. 넘기기 전에 Go 바이너리를 새로 깔아야 함
 
 ### 멈춘 원인
 
@@ -720,6 +740,7 @@ notifier: {kind: webhook, url_env: DIGEST_WEBHOOK, format: slack}   # 또는 {ki
   - 요청은 10초 상한이고 다시 보내지 않음.
   - 보내지 못하면 진행 로그에 한 줄을 쓰고 `poll`의 결과와 종료 코드는 그대로.
   - 다른 factory가 잠금을 쥐고 있어 시작하지 못한 `poll`은 보내지 않음.
+  - Rust `factory`에 넘긴 저널이라 건너뛴 `poll`도 보내지 않음(「실행 표 넘기기」).
   - 설정을 읽지 못한 `poll`은 주소를 몰라 보내지 못하므로 받는 쪽의 신호 없음 알림이 잡음.
   - 환경변수가 비어 있으면 설정 오류.
 - 이어 가기에서 닫히지 않은 실행의 처리
@@ -921,6 +942,10 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
   - 에이전트 컨테이너는 프록시에만 닿고, 프록시는 허용한 호스트로 가는 요청만 넘김.
   - 에이전트에는 `HTTPS_PROXY` 등 프록시 주소가 환경변수로 들어감.
   - 허용한 호스트 자체를 통한 유출(예: LLM API에 비밀값을 실어 보내기)은 막지 못함.
+
+### Rust 구현의 알려진 차이
+
+- 저널: 없는 실행 번호에 단계, 결과, 커밋 같은 것을 적으려 하면 Rust `CoreJournal`은 오류를 내고 아무것도 적지 않음. Go는 `context_pages`에서만 오류를 냄
 
 ## 5. 숨은 글 지우기
 

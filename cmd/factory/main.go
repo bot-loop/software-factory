@@ -157,6 +157,7 @@ type openMode struct {
 	readOnly bool // 저널만 읽는 명령(status, stats). 일감 창구를 부르지 않으므로 GitHub 토큰을 요구하지 않는다
 	control  bool // replay run -control
 	quiet    bool // 진행 로그를 버림. 재생의 test 묶음에서 씀
+	folder   bool // -C로 여러 프로젝트를 돌림. Rust factory가 쓰는 저널은 오류 없이 건너뛴다
 }
 
 // notifierConfig는 알림을 보낼 곳이다. 프로젝트 설정과 요약 설정(digest.yaml)이 같은 모양을 쓴다.
@@ -932,7 +933,7 @@ func run(ctx context.Context, args []string) error {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			results[i].err = projectRun(ctx, path, fs.Args(), out, name+": ", beats, openMode{})
+			results[i].err = projectRun(ctx, path, fs.Args(), out, name+": ", beats, openMode{folder: true})
 		}()
 		if !together {
 			wg.Wait()
@@ -1000,17 +1001,38 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 		return err
 	}
 	cmd := args[0]
+	handedOver := false
 	if cmd == "poll" && cfg.Heartbeat.URLEnv != "" {
 		// 저널 닫기보다 먼저 걸어 두어 닫기 오류까지 본다.
 		defer func() {
-			if errors.Is(err, syscall.EWOULDBLOCK) {
-				return // 다른 factory가 돌고 있다. 그 poll이 끝날 때 보낸다
+			if handedOver || errors.Is(err, syscall.EWOULDBLOCK) {
+				return // 넘긴 저널이거나 다른 factory가 돌고 있다. 그 poll이 끝날 때 보낸다
 			}
 			beats.add(os.Getenv(cfg.Heartbeat.URLEnv), err != nil)
 		}()
 	}
 	j := deps.Journal
 	defer func() { err = errors.Join(err, j.Close()) }()
+	writes := cmd == "run" || cmd == "poll" || cmd == "scout" || cmd == "clean"
+	var lockErr error
+	if writes {
+		held, err := lock(dir)
+		if err == nil {
+			defer func() { _ = held.Close() }() // 잠금만 쥐던 파일
+		}
+		lockErr = err
+		// 넘기기는 같은 잠금을 쥐고 하므로 잠근 뒤에 본다. 잠그지 못했어도 Rust factory가 도는 중이면 오류가 아니라 넘긴 저널이다.
+		if handedOver, err = j.HandedOver(); err != nil {
+			return errors.Join(lockErr, err)
+		}
+		if handedOver {
+			if mode.folder {
+				stderrLogf("건너뜀\t%s\tRust factory가 쓰는 저널", filepath.Base(filepath.Dir(cfgPath)))
+				return nil
+			}
+			return fmt.Errorf("%s: Rust factory가 쓰는 저널입니다", filepath.Join(dir, "journal.db"))
+		}
+	}
 	if cmd == "run" || cmd == "poll" {
 		// docker run -e 이름은 값이 없어도 오류 없이 컨테이너를 띄운다.
 		for _, name := range cfg.Sandbox.AgentEnv {
@@ -1019,12 +1041,10 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 			}
 		}
 	}
-	if cmd == "run" || cmd == "poll" || cmd == "scout" || cmd == "clean" {
-		held, err := lock(dir)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = held.Close() }() // 잠금만 쥐던 파일
+	if lockErr != nil {
+		return lockErr
+	}
+	if writes {
 		// 잠금을 쥐었으니 이 상태 폴더의 실행은 지금 없다. 죽은 실행이 남긴 컨테이너와 네트워크를 치운다.
 		if box, ok := deps.Runner.(runner.Docker); ok {
 			if err := box.Sweep(ctx); err != nil {

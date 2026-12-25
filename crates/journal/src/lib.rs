@@ -1,9 +1,12 @@
 //! 저널(`journal.db`)을 Go `factory`와 함께 쓰는 크레이트.
 //!
-//! - 파일과 `runs`, `steps` 같은 표는 Go `internal/journal`이 만들고 쓴다. 이 크레이트는 그 표를 읽기만 한다.
-//! - Rust가 소유한 표는 `daemon.sql`의 셋이고 [`Writer`]만 쓴다.
-//! - 잠금과 버전 규칙은 `SPEC.md` §3 「Rust가 소유한 표」에 있다.
+//! - `runs`, `steps` 같은 실행 표(`core.sql`)는 Go `internal/journal`과 [`CoreJournal`] 가운데 하나만 쓴다.
+//!   `journal_parts`에 `core` 줄이 있는 저널이 [`CoreJournal`]의 것이다.
+//! - 데몬의 표는 `daemon.sql`의 셋이고 [`Writer`]만 쓴다. `journal_parts`에는 둘이 자기 줄을 적는다.
+//! - 읽기는 [`Reader`]가 하고 어느 쪽이 쓰는 저널이든 읽는다.
+//! - 잠금과 버전, 넘기기 규칙은 `SPEC.md` §3 「Rust가 소유한 표」와 「실행 표 넘기기」에 있다.
 
+mod core;
 mod error;
 mod reader;
 mod writer;
@@ -13,8 +16,15 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension};
 
+pub use core::{
+    step, CheckTask, CiReworks, CoreJournal, DoneStep, Finding, Finish, OpenRun, Pending,
+    StepRecord, Usage, Watch,
+};
 pub use error::JournalError;
-pub use reader::{Board, BoardRow, Reader};
+pub use reader::{
+    Board, BoardRow, CauseStat, Digest, Entry, ExtractRow, KindStat, LastRun, OutcomeStat, Reader,
+    ShadowStat, Stats,
+};
 pub use writer::Writer;
 
 /// Go `Open`의 `busy_timeout`과 같다.
@@ -58,7 +68,7 @@ fn has_table(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
     .map(|found| found.is_some())
 }
 
-/// Go가 만든 저널인지 본다. SQLite 파일이 아니면 첫 질의가 실패한다.
+/// `factory`의 저널인지 본다. SQLite 파일이 아니면 첫 질의가 실패한다.
 fn require_journal(conn: &Connection, path: &Path) -> Result<(), JournalError> {
     if has_table(conn, "runs").map_err(|e| JournalError::at(path, e))? {
         Ok(())
