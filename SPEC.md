@@ -1061,7 +1061,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 ## 9. 상시 데몬(`factoryd`)
 
 - `crates/factoryd`의 실행 파일. 사람의 Claude Code가 부르는 상시 데몬이고 `factory`는 이 데몬 없이 그대로 돎
-- 지금 답하는 경로는 `GET /healthz` 하나임. `/mcp`(읽기 도구)와 `/hooks`(훅)는 아직 없어 404
+- 지금 답하는 경로는 `GET /healthz`와 `/mcp`(읽기 도구)임. `/hooks`(훅)는 아직 없어 404
 - 명령
   - `factoryd serve -c <설정 파일>`: 데몬을 앞에서 돌림. 준비가 끝나면 표준 오류에 듣는 주소 한 줄
   - `factoryd check -c <설정 파일>`: 설정, 토큰, 폴더를 확인하고 읽은 값을 찍음. 소켓과 잠금을 열지 않고 토큰 값을 찍지 않음
@@ -1096,6 +1096,28 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 2. `Origin` 헤더가 있으면 403
 3. `Authorization: Bearer <토큰>`이 틀리면 401. `GET /healthz`만 여기부터 보지 않고 `ok`로 답함
 4. 본문이 상한을 넘으면 413. `/hooks`는 8MiB, 나머지는 1MiB
+
+### MCP 읽기 도구
+
+- `POST /mcp`는 세션 없는 Streamable HTTP. 도구는 둘이고 모두 읽기만 함. 등록 예시는 `examples/personal/factoryd/mcp.json`
+- `ontology_query`: `args`(1~32개, 하나에 500자까지)를 `ontology` 명령줄로 돌림. 스키마는 부를 때마다 읽음
+  - 옵션은 `-sum`, `-wide`, `-share`, `-delta`, `-stat`, `-ratio`만, 명령은 `types`, `list`, `count`, `show`, `q`, `check`, `report`만 받음
+  - `project`를 적으면 그 저널 하나(`-d`), 안 적으면 `projects_dir` 전체(`-C`). `format`이 `json`이면 `-json`과 같음
+- `journal_status`: 프로젝트마다 §2-3 「지금 상태」의 세 묶음(`blocked`, `waiting`, `running`)과 데몬 자신의 상태
+  - 묶음마다 `total`은 전체 수, `rows`는 새것부터 50개까지. 읽지 못한 저널은 그 자리에 `error`가 오고, 모두 읽지 못하면 도구 오류임
+- 결과 글은 가린 뒤 40,000자까지로 자르고 `truncated`로 알림. 글은 줄, 목록은 원소 경계에서 자름. `journal_status`는 `rows`만 잘라 `total`이 남음
+- 함께 도는 읽기는 4개까지, 하나에 10초까지
+- 도구 오류는 `isError: true`와 `{"error": {"code", "message", "truncated"}}`
+
+| 코드 | 언제 |
+|---|---|
+| `bad_input` | `args`의 수나 길이가 범위를 넘음 |
+| `arg_not_allowed` | 받지 않는 옵션이나 명령, 읽지 못한 옵션 |
+| `unknown_project` | 저널이 있는 프로젝트가 아님 |
+| `query_failed` | `ontology`가 0이 아닌 코드로 끝남 |
+| `journal_unavailable` | 저널을 읽지 못함 |
+| `busy` | 네 자리가 다 찼거나 저널의 잠금을 얻지 못함 |
+| `timeout` | 10초를 넘김 |
 
 ### 데몬의 기록과 끝내기
 

@@ -79,12 +79,18 @@ impl Store for Journals {
 /// 데몬을 켠 뒤로 적지 못한 것의 수. 200으로 답한 기록이 저널에 없을 때 까닭을 찾는 자리다.
 #[derive(Debug, Default)]
 pub struct Status {
+    queued: AtomicU64,
     dropped: AtomicU64,
     write_errors: AtomicU64,
     last_error: Mutex<Option<String>>,
 }
 
 impl Status {
+    /// 받았지만 아직 적기를 마치지 않은 기록의 수.
+    pub fn queued(&self) -> u64 {
+        self.queued.load(Ordering::Relaxed)
+    }
+
     /// 큐가 가득 차 받지 않은 기록의 수.
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
@@ -163,7 +169,13 @@ impl Recorder {
             project: project.to_string(),
             record,
         };
-        match sender.try_send(entry) {
+        // 넣은 뒤에 세면 쓰기 스레드가 먼저 빼서 0 아래로 내려갈 수 있다
+        self.status.queued.fetch_add(1, Ordering::Relaxed);
+        let sent = sender.try_send(entry);
+        if sent.is_err() {
+            self.status.queued.fetch_sub(1, Ordering::Relaxed);
+        }
+        match sent {
             Ok(()) => Ok(()),
             Err(TrySendError::Full(_)) => {
                 self.status.dropped.fetch_add(1, Ordering::Relaxed);
@@ -191,6 +203,7 @@ impl Recorder {
         let queue = locked(&self.queue).take();
         if let (Some(queue), Some((project, record))) = (queue, last) {
             let project = project.to_string();
+            self.status.queued.fetch_add(1, Ordering::Relaxed);
             if queue.send(Entry { project, record }).is_err() {
                 self.fail(WRITER_GONE);
             }
@@ -205,7 +218,9 @@ fn write_loop(rx: &Receiver<Entry>, mut store: impl Store, status: &Status, log:
     let mut next_prune = Instant::now();
     loop {
         let (batch, open) = collect(rx);
+        let taken = batch.len() as u64;
         write_batch(batch, &mut store, status, log);
+        status.queued.fetch_sub(taken, Ordering::Relaxed);
         if !open {
             return;
         }
@@ -338,8 +353,12 @@ mod tests {
         assert_eq!(of("a"), a);
         assert_eq!(of("b"), (1..250).step_by(2).collect::<Vec<_>>());
         assert_eq!(
-            (rec.status().dropped(), rec.status().write_errors()),
-            (0, 0)
+            (
+                rec.status().queued(),
+                rec.status().dropped(),
+                rec.status().write_errors()
+            ),
+            (0, 0, 0)
         );
     }
 
@@ -363,6 +382,8 @@ mod tests {
             assert_eq!(rec.record("a", hook(-1)), Err(Rejected::Full));
         }
         assert_eq!(rec.status().dropped(), 3);
+        // 쓰는 중인 하나와 큐에 든 것이다. 받지 않은 셋은 세지 않는다
+        assert_eq!(rec.status().queued(), QUEUE as u64 + 1);
 
         drop(seen);
         drop(go);
