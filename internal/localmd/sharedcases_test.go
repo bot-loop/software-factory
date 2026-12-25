@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +13,9 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"software-factory/internal/core"
+	"software-factory/internal/state"
 )
 
 // Rust crates/gocompat가 같은 파일을 읽어 Go와 같은 글을 내는지 본다(crates/gocompat/tests/shared.rs).
@@ -192,6 +196,186 @@ type lowerCase struct {
 func TestLower_SharedCases(t *testing.T) {
 	sharedCases(t, "lower.json", 10, func(_ *testing.T, c lowerCase) lowerCase {
 		c.Lower = strings.ToLower(c.Text)
+		return c
+	})
+}
+
+// 아래 사례는 Rust crates/factory가 읽는다(crates/factory/tests/shared.rs).
+
+// tempMark는 결과 글에 든 임시 폴더의 자리다. 폴더 이름은 돌릴 때마다 다르다.
+const tempMark = "<폴더>"
+
+// localCall은 로컬 창구를 한 번 부르는 것과 그 결과다. Do가 무엇을 부를지 정하고 나머지 칸은 그 인자다.
+type localCall struct {
+	Do        string   `json:"do"`
+	ID        string   `json:"id,omitempty"`
+	Title     string   `json:"title,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	Status    string   `json:"status,omitempty"`
+	Branch    string   `json:"branch,omitempty"`
+	Base      string   `json:"base,omitempty"`
+	Milestone string   `json:"milestone,omitempty"`
+	Outcome   string   `json:"outcome,omitempty"`
+	Attempts  int      `json:"attempts,omitempty"`
+	Notes     []string `json:"notes,omitempty"`
+	URL       string   `json:"url,omitempty"`
+	Got       any      `json:"got,omitempty"`
+	Error     string   `json:"error,omitempty"`
+}
+
+type localCase struct {
+	Name     string            `json:"name"`
+	Project  string            `json:"project,omitempty"`
+	MaxBytes int               `json:"max_bytes,omitempty"`
+	Files    map[string]string `json:"files"`
+	Calls    []localCall       `json:"calls"`
+	After    map[string]string `json:"after"` // 부른 뒤의 파일 전부
+}
+
+type sharedTask struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Body      string   `json:"body"`
+	Status    string   `json:"status"`
+	Priority  int      `json:"priority"`
+	Milestone string   `json:"milestone"`
+	BlockedBy []string `json:"blocked_by"`
+	URL       string   `json:"url"`
+	Bug       bool     `json:"bug"`
+}
+
+type sharedCreated struct {
+	ID      string `json:"id"`
+	Created bool   `json:"created"`
+}
+
+type sharedContext struct {
+	Memo    string   `json:"memo"`
+	Used    []string `json:"used"`
+	Dropped []string `json:"dropped"`
+}
+
+func sharedTasks(tasks ...core.Task) []sharedTask {
+	out := []sharedTask{}
+	for _, t := range tasks {
+		out = append(out, sharedTask{ID: t.ID, Title: t.Title, Body: t.Body, Status: string(t.Status), Priority: t.Priority,
+			Milestone: t.Milestone, BlockedBy: append([]string{}, t.BlockedBy...), URL: t.URL, Bug: t.Bug})
+	}
+	return out
+}
+
+// localResult는 부르기 하나의 결과다. 임시 폴더 dir 아래에서 부른다.
+func localResult(t *testing.T, c localCase, call localCall, dir string) (any, error) {
+	t.Helper()
+	ctx := t.Context()
+	tr := Tracker{Dir: dir, Now: fixedNow}
+	pub := Publisher{Dir: filepath.Join(dir, "changes")}
+	mem := Memory{Dir: dir, MaxBytes: c.MaxBytes, Project: c.Project}
+	switch call.Do {
+	case "list_ready":
+		tasks, err := tr.ListReady(ctx)
+		return sharedTasks(tasks...), err
+	case "list_review":
+		tasks, err := tr.ListReview(ctx)
+		return sharedTasks(tasks...), err
+	case "get":
+		task, err := tr.Get(ctx, call.ID)
+		return sharedTasks(task), err
+	case "create":
+		id, created, err := tr.Create(ctx, call.Title, call.Text)
+		return sharedCreated{id, created}, err
+	case "set_status":
+		return nil, tr.SetStatus(ctx, call.ID, core.Status(call.Status))
+	case "comment":
+		return nil, tr.Comment(ctx, call.ID, call.Text)
+	case "open":
+		return pub.Open(ctx, core.ChangeRequest{TaskID: call.ID, Branch: call.Branch, Base: call.Base, Title: call.Title, Body: call.Text, Milestone: call.Milestone})
+	case "context":
+		memo, used, dropped, err := mem.Context(ctx, core.Task{ID: call.ID, Title: call.Title, Body: call.Text})
+		return sharedContext{memo, append([]string{}, used...), append([]string{}, dropped...)}, err
+	case "record":
+		return nil, mem.Record(ctx, core.RunRecord{TaskID: call.ID, Title: call.Title, Outcome: call.Outcome, Attempts: call.Attempts, Notes: call.Notes, URL: call.URL, At: fixedNow()})
+	}
+	t.Fatalf("%s: 모르는 부르기 %q", c.Name, call.Do)
+	return nil, nil
+}
+
+func filesUnder(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		out[filepath.ToSlash(rel)] = string(raw)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// 일감 읽기와 고치기, 검토 요청 기록, 문맥 고르기, 실행 기록이 쓴 파일과 돌려준 값이다.
+func TestLocal_SharedCases(t *testing.T) {
+	sharedCases(t, "localmd.json", 40, func(t *testing.T, c localCase) localCase {
+		dir := t.TempDir()
+		for name, text := range c.Files {
+			writeFile(t, filepath.Join(dir, name), text)
+		}
+		calls := make([]localCall, len(c.Calls))
+		for i, call := range c.Calls {
+			got, err := localResult(t, c, call, dir)
+			call.Got, call.Error = nil, ""
+			if err != nil {
+				call.Error = strings.ReplaceAll(err.Error(), dir, tempMark)
+			} else if got != nil {
+				raw, err := json.Marshal(got)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// 적힌 값은 JSON으로 읽은 것이라 같은 꼴로 바꿔 견준다
+				if err := json.Unmarshal(bytes.ReplaceAll(raw, []byte(dir), []byte(tempMark)), &call.Got); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls[i] = call
+		}
+		c.Calls, c.After = calls, filesUnder(t, dir)
+		return c
+	})
+}
+
+type stateCase struct {
+	Name   string `json:"name"`
+	Before string `json:"before,omitempty"` // 비면 파일이 없다
+	Task   string `json:"task"`
+	Reason string `json:"reason"`
+	First  bool   `json:"first"`
+	After  string `json:"after"`
+}
+
+// state.json은 두 구현이 번갈아 쓸 수 있어 글자 하나까지 같아야 한다.
+func TestState_SharedCases(t *testing.T) {
+	sharedCases(t, "state.json", 8, func(t *testing.T, c stateCase) stateCase {
+		f := state.File{Path: filepath.Join(t.TempDir(), "sub", "state.json")}
+		if c.Before != "" {
+			writeFile(t, f.Path, c.Before)
+		}
+		first, err := f.FirstTime(c.Task, c.Reason)
+		if err != nil {
+			t.Fatalf("%s: %v", c.Name, err)
+		}
+		raw, err := os.ReadFile(f.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.First, c.After = first, string(raw)
 		return c
 	})
 }

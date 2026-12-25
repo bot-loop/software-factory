@@ -1,0 +1,73 @@
+[
+  {
+    "name": "파일이 없음",
+    "task": "T-1",
+    "reason": "사유 A",
+    "first": true,
+    "after": "{\n  \"T-1\": \"사유 A\"\n}"
+  },
+  {
+    "name": "같은 사유",
+    "before": "{\n  \"T-1\": \"사유 A\"\n}",
+    "task": "T-1",
+    "reason": "사유 A",
+    "first": false,
+    "after": "{\n  \"T-1\": \"사유 A\"\n}"
+  },
+  {
+    "name": "다른 사유",
+    "before": "{\n  \"T-1\": \"사유 A\"\n}",
+    "task": "T-1",
+    "reason": "사유 B",
+    "first": true,
+    "after": "{\n  \"T-1\": \"사유 B\"\n}"
+  },
+  {
+    "name": "다른 일감",
+    "before": "{\n  \"T-1\": \"사유 A\"\n}",
+    "task": "T-0",
+    "reason": "사유 A",
+    "first": true,
+    "after": "{\n  \"T-0\": \"사유 A\",\n  \"T-1\": \"사유 A\"\n}"
+  },
+  {
+    "name": "열쇠의 순서",
+    "before": "{\"b\":\"1\",\"a\":\"2\",\"가\":\"3\",\"B\":\"4\"}",
+    "task": "a10",
+    "reason": "x",
+    "first": true,
+    "after": "{\n  \"B\": \"4\",\n  \"a\": \"2\",\n  \"a10\": \"x\",\n  \"b\": \"1\",\n  \"가\": \"3\"\n}"
+  },
+  {
+    "name": "이스케이프",
+    "before": "{}",
+    "task": "디스크:",
+    "reason": "<b> & \u2028 \"따옴표\"\n\t\\ 😀",
+    "first": true,
+    "after": "{\n  \"디스크:\": \"\\u003cb\\u003e \\u0026 \\u2028 \\\"따옴표\\\"\\n\\t\\\\ 😀\"\n}"
+  },
+  {
+    "name": "한 줄로 적은 파일에 같은 사유",
+    "before": "{\"T-1\":\"a\"}",
+    "task": "T-1",
+    "reason": "a",
+    "first": false,
+    "after": "{\"T-1\":\"a\"}"
+  },
+  {
+    "name": "null 값",
+    "before": "{\"T-1\":null}",
+    "task": "T-2",
+    "reason": "a",
+    "first": true,
+    "after": "{\n  \"T-1\": \"\",\n  \"T-2\": \"a\"\n}"
+  },
+  {
+    "name": "빈 사유는 처음이 아님",
+    "before": "{}",
+    "task": "T-1",
+    "reason": "",
+    "first": false,
+    "after": "{}"
+  }
+]
