@@ -71,3 +71,12 @@ func codeSpan(s string) string {
 	fence := strings.Repeat("`", longest+1)
 	return fence + " " + s + " " + fence
 }
+
+// codeSpans는 경로들을 저마다 인라인 코드로 적어 한 줄로 잇는다.
+func codeSpans(paths []string) string {
+	spans := make([]string, len(paths))
+	for i, p := range paths {
+		spans[i] = codeSpan(p)
+	}
+	return strings.Join(spans, ", ")
+}

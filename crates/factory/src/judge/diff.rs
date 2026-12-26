@@ -275,15 +275,99 @@ fn is_test(path: &str) -> bool {
 
 /// 테스트 파일 `from`을 `to`로 옮겨도 테스트로 남는지 본다.
 /// 테스트 폴더 안이라도 확장자가 바뀌면(`a_test.go.bak`) 돌지 않을 수 있어, 이름이 테스트 꼴일 때만 옮긴 것으로 본다.
-/// Go는 `_test.go`만 돌리므로 `_test.go`는 `_test.go`로 옮겨야 한다.
+/// Go는 `_test.go`만 돌리므로 `_test.go`는 `_test.go`로 옮겨야 한다(`moved_go_test`).
 fn moved_test(from: &str, to: &str) -> bool {
     // Go `path.Ext`. 점으로 시작하는 이름도 점부터가 확장자다
     let ext = |p: &str| base(p).rfind('.').map(|at| base(p)[at..].to_string());
     if from.ends_with("_test.go") {
-        return to.ends_with("_test.go");
+        return moved_go_test(from, to);
     }
     TEST_NAME.is_match(to) || TEST_DIR.is_match(to) && ext(from) == ext(to)
 }
+
+/// `_test.go` 파일 `from`을 `to`로 옮겨도 전에 돌던 곳에서 그대로 도는지 본다.
+/// 돌지 않는 자리(`go_skips`)로 옮기거나 빌드 대상(`go_platform`)이 새로 붙거나 바뀌면 아니다.
+/// 전부터 돌지 않는 자리에 있던 파일은 그런 자리 안에서 옮겨도 잃는 것이 없다.
+fn moved_go_test(from: &str, to: &str) -> bool {
+    if !to.ends_with("_test.go") {
+        return false;
+    }
+    if go_skips(to) {
+        return go_skips(from);
+    }
+    let platform = go_platform(to);
+    platform.is_empty() || platform == go_platform(from)
+}
+
+/// `go test ./...`가 경로 때문에 돌리지 않는 자리인지 본다. `file`은 `_test.go` 파일의 경로다.
+/// Go는 `testdata`와 `vendor` 폴더, `_`나 `.`으로 시작하는 폴더와 파일을 뺀다.
+fn go_skips(file: &str) -> bool {
+    file.split('/')
+        .any(|part| part == "testdata" || part == "vendor" || part.starts_with(['_', '.']))
+}
+
+/// Go 테스트 파일이 이름 끝의 GOOS·GOARCH로 정한 빌드 대상이다(`a_linux_arm64_test.go`면 `[linux, arm64]`). 없으면 비어 있다.
+/// 이름을 읽는 순서는 Go `go/build`의 `goodOSArchFile`과 같다: 첫 점에서 자르고, 첫 `_` 앞은 보지 않는다.
+fn go_platform(file: &str) -> Vec<&str> {
+    let name = base(file).split('.').next().unwrap_or_default();
+    let mut parts: Vec<&str> = name.split('_').skip(1).collect();
+    if parts.last() == Some(&"test") {
+        parts.pop();
+    }
+    match parts[..] {
+        [.., os, arch] if GO_OS.contains(&os) && GO_ARCH.contains(&arch) => vec![os, arch],
+        [.., one] if GO_OS.contains(&one) || GO_ARCH.contains(&one) => vec![one],
+        _ => Vec::new(),
+    }
+}
+
+/// Go 1.27 `internal/syslist`의 `KnownOS`와 `KnownArch`다.
+const GO_OS: &[&str] = &[
+    "aix",
+    "android",
+    "darwin",
+    "dragonfly",
+    "freebsd",
+    "hurd",
+    "illumos",
+    "ios",
+    "js",
+    "linux",
+    "nacl",
+    "netbsd",
+    "openbsd",
+    "plan9",
+    "solaris",
+    "wasip1",
+    "windows",
+    "zos",
+];
+const GO_ARCH: &[&str] = &[
+    "386",
+    "amd64",
+    "amd64p32",
+    "arm",
+    "armbe",
+    "arm64",
+    "arm64be",
+    "loong64",
+    "mips",
+    "mipsle",
+    "mips64",
+    "mips64le",
+    "mips64p32",
+    "mips64p32le",
+    "ppc",
+    "ppc64",
+    "ppc64le",
+    "riscv",
+    "riscv64",
+    "s390",
+    "s390x",
+    "sparc",
+    "sparc64",
+    "wasm",
+];
 
 static SKIP_MARK: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
@@ -422,20 +506,20 @@ impl TestChange {
         if !self.deleted.is_empty() {
             found.push(format!(
                 "테스트 파일을 지웠습니다: {}",
-                self.deleted.join(", ")
+                code_spans(&self.deleted)
             ));
         }
         if !self.skipped.is_empty() {
             found.push(format!(
                 "테스트에 건너뛰기 표시를 {}줄 더했습니다: {}",
                 self.skips_added,
-                self.skipped.join(", ")
+                code_spans(&self.skipped)
             ));
         }
         if !self.unreadable.is_empty() {
             found.push(format!(
                 "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: {}",
-                self.unreadable.join(", ")
+                code_spans(&self.unreadable)
             ));
         }
         let reason = format!(
@@ -462,7 +546,7 @@ impl TestChange {
             s += &format!(
                 ", 테스트 실행 설정 파일 {}개 변경 ({})",
                 self.harness.len(),
-                self.harness.join(", ")
+                code_spans(&self.harness)
             );
         }
         if !self.unreadable.is_empty() {
@@ -594,6 +678,12 @@ fn code_span(path: &str) -> String {
     }
     let fence = "`".repeat(longest + 1);
     format!("{fence} {path} {fence}")
+}
+
+/// 경로들을 저마다 인라인 코드로 적어 한 줄로 잇는다.
+pub(super) fn code_spans(paths: &[String]) -> String {
+    let spans: Vec<String> = paths.iter().map(|p| code_span(p)).collect();
+    spans.join(", ")
 }
 
 /// Go `strconv.Quote`. `gocompat::gofmt::quote`는 출력되는 글자를 어림으로 가려서 태그 문자나 배정되지 않은 글자를 그대로 둔다.

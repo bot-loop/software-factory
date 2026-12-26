@@ -2,20 +2,20 @@
   {
     "name": "가장 짧은 설정",
     "config": "agent: {command: [claude, -p]}\n",
-    "sha": "fed7ba2d8a8262114c0f8141e93df80f88942a8023be15872e8512c3180a9e4a",
+    "sha": "02eee7fc72d9332f043dfe26aead347dcee9d7d813ac9988f430f7810bef1cee",
     "error": ""
   },
   {
     "name": "대조 지시",
     "config": "agent: {command: [claude, -p]}\n",
     "control": true,
-    "sha": "4ef9fdff8c110bc77be8664be61be1dbd18a3faceeb912c9cb3c022ceb6fa5e7",
+    "sha": "251d054d5d44b569270c4acafc0545dd3b97ae34071fe3a18e8e9ebcf1d400fa",
     "error": ""
   },
   {
     "name": "모든 지시",
     "config": "agent: {command: [claude, -p], ask_questions: true}\nreviewer: {command: [r], criteria: true}\nsecond_reviewer: {command: [s]}\nspec_check: {command: [c]}\n",
-    "sha": "750ecf4c8879dd59ef288e3ce74cb1f0628d00365b081c8c16c86293f504eee6",
+    "sha": "a1ce84adf96dbe8baae042678d9de22232b6b44d3ad40001c0fa752766e85e3b",
     "error": ""
   },
   {
@@ -28,7 +28,7 @@
       "runs/R-1.md": "아님",
       "규칙.md": "가"
     },
-    "sha": "09e28b8e30358a97d61c53ad208de2c79ac113e22a7616f84fe36f4c472263a3",
+    "sha": "900e866ec1a63585aeace97edbde9ab5d007ed1bb98cb98bf658897f81b32b30",
     "error": ""
   },
   {
@@ -38,13 +38,13 @@
       "a.md": "b\n"
     },
     "control": true,
-    "sha": "4ef9fdff8c110bc77be8664be61be1dbd18a3faceeb912c9cb3c022ceb6fa5e7",
+    "sha": "251d054d5d44b569270c4acafc0545dd3b97ae34071fe3a18e8e9ebcf1d400fa",
     "error": ""
   },
   {
     "name": "없는 문맥 폴더",
     "config": "agent: {command: [claude, -p]}\nmemory: {dir: 없음}\n",
-    "sha": "fed7ba2d8a8262114c0f8141e93df80f88942a8023be15872e8512c3180a9e4a",
+    "sha": "02eee7fc72d9332f043dfe26aead347dcee9d7d813ac9988f430f7810bef1cee",
     "error": ""
   },
   {
@@ -53,7 +53,7 @@
     "memory": {
       "n.md": "규범"
     },
-    "sha": "9126e60eaa922eb8e7370d89992a185d79f15bc3e8861a87ed3be025768c1eec",
+    "sha": "3a261e3b438db2960bd716dd65ecff59fbea6240e071ff8b673e776a3d0c7fab",
     "error": ""
   },
   {
@@ -62,73 +62,73 @@
     "memory": {
       "n.md": "규범"
     },
-    "sha": "9126e60eaa922eb8e7370d89992a185d79f15bc3e8861a87ed3be025768c1eec",
+    "sha": "3a261e3b438db2960bd716dd65ecff59fbea6240e071ff8b673e776a3d0c7fab",
     "error": ""
   },
   {
     "name": "뺀 키만 있던 limits",
     "config": "agent: {command: [claude, -p]}\nlimits: {min_free_mb: 1}\n",
-    "sha": "fed7ba2d8a8262114c0f8141e93df80f88942a8023be15872e8512c3180a9e4a",
+    "sha": "02eee7fc72d9332f043dfe26aead347dcee9d7d813ac9988f430f7810bef1cee",
     "error": ""
   },
   {
     "name": "빈 묶음과 null",
     "config": "agent: {command: [claude, -p]}\nlimits: {}\nmemory:\nreviewer: ~\nsandbox: {}\n",
-    "sha": "d13184ae13f3c88ceb3a24fbc5dfbbc9ed8460e9ff25848182ee9f932e9d2fdb",
+    "sha": "5ce8556475639f0b6370273609225ecda2780a8589744aedef2a65d31e1f00d4",
     "error": ""
   },
   {
     "name": "수의 표기",
     "config": "agent: {command: [claude, -p]}\nlimits: {max_attempts: 0x3, max_minutes: 1_0, max_cost_usd: 1.50}\nsandbox: {kind: host, cpus: 2, memory: 1e3}\n",
-    "sha": "19242e88dec4888e69316eb3c9c0bc0adbf30497708fad15a1ef1b08fde71f1d",
+    "sha": "683c594ccc6a5f3a5af96ac142da8f4cb577a5e75ff444025d9fb2877d6710cd",
     "error": ""
   },
   {
     "name": "8진수와 소수",
     "config": "agent: {command: [a, 010, 0o7, 0b11, 08, .5, 1., -0, +3, 1e21, 1e-7, 0.000001, 123456789012]}\n",
-    "sha": "dea72bacefb6f0741f924bc0032b7080c46d2524fa58227ade1e419026d150f6",
+    "sha": "ace1cc1a88a7cf90db054e3b60a815e7951e88bb9841b3c2ee39ca6c18514812",
     "error": ""
   },
   {
     "name": "넘치는 수",
     "config": "agent: {command: [a, 9223372036854775807, 9223372036854775808, -9223372036854775808, 18446744073709551616, 1e400]}\n",
-    "sha": "00bb55c33741ee624dde081307c0de953dbe3f62d4cd326458befde02a381af0",
+    "sha": "028ca3e8b8a07e684f70ef5e78b9ba21a7e37996935e7029ac4c24fc042ebcd1",
     "error": ""
   },
   {
     "name": "글로 남는 것",
     "config": "agent: {command: [a, '010', \"1\", !!str 3, yes, off, 12:30, 0x, 1__0, 1-2, +, '', ' a ', \"탭\\t\", \"a\\nb\\n\", '#x', 'a: b', 'a #b', '-', '- x', '{', '*a', '@x', '%x', 'null', '~', 'true']}\n",
-    "sha": "afe8ce732aec712a3394210c3a3ee7b105e442f719d117fa1f2078c8a2e65be9",
+    "sha": "7384de572a7e8f87ef0b8b4209c53b7b840bbe5d5b3170a233f05f785830ca1e",
     "error": ""
   },
   {
     "name": "HTML 글자와 이모지",
     "config": "agent: {command: [a, '<b> & \"c\"', '😀', \"\\u2028\", \"\\x01\"]}\n",
-    "sha": "06d4adde5bfa376c09ab71d68ad379ea417c4ce5e8cee60198265885311eba26",
+    "sha": "89701966195a7ea6659de60a253369882021d2b042757d8836025a9b5ebdae41",
     "error": ""
   },
   {
     "name": "날짜와 시각",
     "config": "agent: {command: [a, 2026-01-02, 2026-1-2, 2026-13-01, 2026-02-30, 2026-01-02T03:04:05Z, 2026-01-02t03:04:05.120+09:00, 2026-01-02 03:04:05, 2026-01-02 3:4:5.5, 2026-01-02T03:04:05, 2026-01-02 03:04:05 +09:00, 2026-01-02T03:04:05-00:00, !!timestamp 2026-01-02]}\n",
-    "sha": "5937159d81cc11235cff36e4c77c892a8afe30586155ffecc8f88fd89f3aa3c6",
+    "sha": "66824ab353ad8171960024fc5d5ec642a70bd749ede1f761a6ef94656360ab67",
     "error": ""
   },
   {
     "name": "앵커와 병합 키",
     "config": "agent: &a {command: &c [claude, -p], retries: 2}\nreviewer: {command: *c}\nspec_check: {command: [x]}\n",
-    "sha": "4c81031311101f9bc1e003dda8acbb86c46ea635ea7fc80cf8d7500f11661420",
+    "sha": "708cbe4b2ff9614e4fdb1e6475953f8666408bb857b6267e1899740a845585cf",
     "error": ""
   },
   {
     "name": "펼친 병합 키",
     "config": "agent: {command: [x]}\nreviewer: &r {command: [r]}\nsecond_reviewer: {<<: *r, observe_until: \"2027-01-05\"}\n",
-    "sha": "5249b04adffcf8f8d82fbaa13bf2446d60c7450aa1ff9858aaff3901bf25df5e",
+    "sha": "b61c8aba933f7602046c63592bfbeee44fbeb3ede445ac8a1efe5fe4a0e5eb46",
     "error": ""
   },
   {
     "name": "null이 든 목록",
     "config": "agent: {command: [claude, -p, null, ~]}\n",
-    "sha": "54c0393c088de9ab7a5efe1c0ac65528f6dce9242d203010e737d89286e2b059",
+    "sha": "a4bcd3c89243f3cf86a7668791cfdfc960538224625f180257d5dc527931253d",
     "error": ""
   },
   {
@@ -146,19 +146,19 @@
   {
     "name": "절대 경로인 문맥 폴더",
     "config": "agent: {command: [claude, -p]}\nmemory: {dir: /없는/폴더, max_bytes: 5}\n",
-    "sha": "49340f5bb89902caf0a3cd69cec143c7b098a3957befd64fd1a2d959826124a4",
+    "sha": "9707700e95464ef1b2fc58ad380b4ba6678c1652713cdec283938e535b840a9b",
     "error": ""
   },
   {
     "name": "운영 상태 폴더",
     "config": "agent: {command: [claude, -p]}\nwork_dir: /운영/상태\nheartbeat: {url_env: NOPE}\nlimits: {max_runs_per_day: 1, max_in_review: 1, review_reminder_days: 1, max_minutes: 5}\n",
-    "sha": "79998ac1f2c7730ac5c0906f156d7f79aea34e77632355677c46e59172ae8947",
+    "sha": "c07d6d726ebfb70e952ed90dff3f94e71b3e19aefdde336c336872bc5ec8e640",
     "error": ""
   },
   {
     "name": "접힌 글",
     "config": "agent:\n  command:\n    - |\n      a\n      b\n    - >-\n      c\n      d\n",
-    "sha": "691da6891cfd95b42502d1623376f92159dd40b148fd1b3deb1a80de4eb8deff",
+    "sha": "b7245f60cdaae30dbe731947bdb2584c066d33dab2ef561af6a295d3a52dae21",
     "error": ""
   },
   {

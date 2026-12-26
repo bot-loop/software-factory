@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::answer::{BLOCKED_MARKER, DELETE_MARKER, QUESTION_MARKER};
 use super::blank;
+use super::diff::code_spans;
 use super::spec::{allowed_paths, criteria, sanitize};
 use crate::core::{Feedback, Status, Task};
 
@@ -360,7 +361,7 @@ pub fn feedback_tests_weakened(
     ]
     .iter()
     .filter(|(_, paths)| !paths.is_empty())
-    .map(|(what, paths)| format!("\n- {what}: {}", paths.join(", ")))
+    .map(|(what, paths)| format!("\n- {what}: {}", code_spans(paths)))
     .collect();
     (!todo.is_empty()).then(|| {
         format!(

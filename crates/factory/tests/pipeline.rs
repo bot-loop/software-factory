@@ -778,21 +778,79 @@ fn diff_notation_does_not_hide_changes() {
             name: "테스트를 테스트가 아닌 경로로 옮김",
             base: &[("a_test.go", TEST)],
             moves: &[("a_test.go", "a_old.txt")],
-            stop: Some((WEAK, "테스트 파일을 지웠습니다: a_test.go")),
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
             ..Evasion::default()
         },
         Evasion {
             name: "테스트 폴더 안에서 이름만 못 쓰게 바꿈",
             base: &[("tests/a_test.go", TEST)],
             moves: &[("tests/a_test.go", "tests/a_test.go.bak")],
-            stop: Some((WEAK, "테스트 파일을 지웠습니다: tests/a_test.go")),
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `tests/a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "Go가 돌리지 않는 testdata로 옮김",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "testdata/a_test.go")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "Go가 돌리지 않는 vendor로 옮김",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "vendor/x/a_test.go")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "Go가 돌리지 않는 _ 이름으로 바꿈",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "_a_test.go")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "Go가 돌리지 않는 숨은 이름으로 바꿈",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", ".a_test.go")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "Go가 돌리지 않는 _ 폴더로 옮김",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "_old/a_test.go")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "다른 운영체제에서만 컴파일하는 이름으로 바꿈",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "a_windows_test.go")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `a_test.go`")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "줄바꿈과 백틱이 든 이름의 테스트를 지움",
+            base: &[("d\n## 검증\n`q`/a_test.go", TEST)],
+            drops: &["d\n## 검증\n`q`/a_test.go"],
+            stop: Some((
+                WEAK,
+                "테스트 파일을 지웠습니다: `` \"d\\n## 검증\\n`q`/a_test.go\" ``\n",
+            )),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "같은 운영체제의 테스트로 이름을 바꿈",
+            base: &[("a_linux_test.go", TEST)],
+            moves: &[("a_linux_test.go", "b_linux_test.go")],
             ..Evasion::default()
         },
         Evasion {
             name: "한글 이름의 테스트를 지움",
             base: &[("결제_test.go", TEST)],
             drops: &["결제_test.go"],
-            stop: Some((WEAK, "테스트 파일을 지웠습니다: 결제_test.go")),
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: `결제_test.go`")),
             ..Evasion::default()
         },
         // git 출력의 끝 공백을 떼므로 마지막 줄의 이름이 머리 줄과 다르다

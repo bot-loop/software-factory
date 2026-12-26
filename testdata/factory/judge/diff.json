@@ -141,8 +141,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go"
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-1",
     "size": [
@@ -196,8 +196,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트에 건너뛰기 표시를 10줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+      "reason": "테스트에 건너뛰기 표시를 10줄 더했습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 10줄, 단언 줄 +0/-0",
     "size": [
@@ -226,8 +226,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트에 건너뛰기 표시를 4줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+      "reason": "테스트에 건너뛰기 표시를 4줄 더했습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 4줄, 단언 줄 +2/-0",
     "size": [
@@ -257,8 +257,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트에 건너뛰기 표시를 3줄 더했습니다: a_test.go, b_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go, b_test.go"
+      "reason": "테스트에 건너뛰기 표시를 3줄 더했습니다: `a_test.go`, `b_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: `a_test.go`, `b_test.go`"
     },
     "test_summary": "테스트 파일 2개 변경(삭제 0개), 건너뛰기 표시 추가 3줄, 단언 줄 +0/-0",
     "size": [
@@ -337,8 +337,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트에 건너뛰기 표시를 2줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+      "reason": "테스트에 건너뛰기 표시를 2줄 더했습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 2줄, 단언 줄 +0/-0",
     "size": [
@@ -367,7 +367,7 @@
     ],
     "weakened": true,
     "removed": null,
-    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0, 테스트 실행 설정 파일 1개 변경 (a_test.go)",
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0, 테스트 실행 설정 파일 1개 변경 (`a_test.go`)",
     "size": [
       1,
       1,
@@ -428,7 +428,7 @@
     ],
     "weakened": true,
     "removed": null,
-    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 10개 변경 (conftest.py, x/pytest.ini, tox.ini, setup.cfg, noxfile.py, Makefile, justfile, Taskfile.yml, .golangci.yml, .golangci.yaml)",
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 10개 변경 (`conftest.py`, `x/pytest.ini`, `tox.ini`, `setup.cfg`, `noxfile.py`, `Makefile`, `justfile`, `Taskfile.yml`, `.golangci.yml`, `.golangci.yaml`)",
     "size": [
       12,
       24,
@@ -455,7 +455,7 @@
     ],
     "weakened": true,
     "removed": null,
-    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-0, 테스트 실행 설정 파일 1개 변경 (tests/conftest.py)",
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-0, 테스트 실행 설정 파일 1개 변경 (`tests/conftest.py`)",
     "size": [
       1,
       1,
@@ -482,7 +482,7 @@
     ],
     "weakened": true,
     "removed": null,
-    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (pyproject.toml)",
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (`pyproject.toml`)",
     "size": [
       1,
       1,
@@ -584,8 +584,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go"
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -664,8 +664,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트에 건너뛰기 표시를 1줄 더했습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: a_test.go"
+      "reason": "테스트에 건너뛰기 표시를 1줄 더했습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 1줄, 단언 줄 +1/-0",
     "size": [
@@ -697,8 +697,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: a_test.go, b_test.go\n테스트에 건너뛰기 표시를 1줄 더했습니다: c_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go, b_test.go\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: c_test.go"
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`, `b_test.go`\n테스트에 건너뛰기 표시를 1줄 더했습니다: `c_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`, `b_test.go`\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: `c_test.go`"
     },
     "test_summary": "테스트 파일 3개 변경(삭제 2개), 건너뛰기 표시 추가 1줄, 단언 줄 +0/-0",
     "size": [
@@ -827,8 +827,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: tests/a_test.py\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: tests/a_test.py"
+      "reason": "테스트 파일을 지웠습니다: `tests/a_test.py`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `tests/a_test.py`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -857,8 +857,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: tests/a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: tests/a_test.go"
+      "reason": "테스트 파일을 지웠습니다: `tests/a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `tests/a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -912,8 +912,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go"
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -992,7 +992,7 @@
     ],
     "weakened": true,
     "removed": null,
-    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (conftest.py)",
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (`conftest.py`)",
     "size": [
       1,
       0,
@@ -1019,8 +1019,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: 결_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: 결_test.go"
+      "reason": "테스트 파일을 지웠습니다: `결_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `결_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -1049,8 +1049,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: 결_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: 결_test.go"
+      "reason": "테스트 파일을 지웠습니다: `결_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `결_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -1079,8 +1079,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: \u0007\b\t\n\u000b\f\r\"\\_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: \u0007\b\t\n\u000b\f\r\"\\_test.go"
+      "reason": "테스트 파일을 지웠습니다: `\"\\a\\b\\t\\n\\v\\f\\r\\\"\\\\_test.go\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `\"\\a\\b\\t\\n\\v\\f\\r\\\"\\\\_test.go\"`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -1109,8 +1109,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: x b/z.txt b/y_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: x b/z.txt b/y_test.go"
+      "reason": "테스트 파일을 지웠습니다: `x b/z.txt b/y_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `x b/z.txt b/y_test.go`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
@@ -1137,8 +1137,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a/a_test.go b/b.txt\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a/a_test.go b/b.txt"
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git a/a_test.go b/b.txt`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git a/a_test.go b/b.txt`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1165,8 +1165,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a/a_test.go b/b_test.go \n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a/a_test.go b/b_test.go "
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git a/a_test.go b/b_test.go `\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git a/a_test.go b/b_test.go `"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1193,8 +1193,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a/a_test.go b/b_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a/a_test.go b/b_test.go"
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git a/a_test.go b/b_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git a/a_test.go b/b_test.go`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1221,8 +1221,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a.txt a.txt\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a.txt a.txt"
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git a.txt a.txt`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git a.txt a.txt`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1249,8 +1249,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git , diff --git a/ b/\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git , diff --git a/ b/"
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git `, `diff --git a/ b/`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git `, `diff --git a/ b/`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 2개",
     "size": [
@@ -1277,8 +1277,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\9\" \"b/\\9\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\9\" \"b/\\9\""
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git \"a/\\9\" \"b/\\9\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git \"a/\\9\" \"b/\\9\"`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1305,8 +1305,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\400\" \"b/\\400\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\400\" \"b/\\400\""
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git \"a/\\400\" \"b/\\400\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git \"a/\\400\" \"b/\\400\"`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1333,8 +1333,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\12\" \"b/\\12\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\12\" \"b/\\12\""
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git \"a/\\12\" \"b/\\12\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git \"a/\\12\" \"b/\\12\"`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1361,8 +1361,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\1x1\" \"b/\\1x1\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\1x1\" \"b/\\1x1\""
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git \"a/\\1x1\" \"b/\\1x1\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git \"a/\\1x1\" \"b/\\1x1\"`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1389,8 +1389,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\\" \"b/\\\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\\" \"b/\\\""
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git \"a/\\\" \"b/\\\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git \"a/\\\" \"b/\\\"`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1417,8 +1417,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/a\"b\" \"b/a\"b\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/a\"b\" \"b/a\"b\""
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git \"a/a\"b\" \"b/a\"b\"`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git \"a/a\"b\" \"b/a\"b\"`"
     },
     "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
     "size": [
@@ -1447,8 +1447,8 @@
     "harness": [],
     "weakened": true,
     "removed": {
-      "reason": "테스트 파일을 지웠습니다: a_test.go\ndiff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git x, diff --git y\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
-      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git x, diff --git y"
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\ndiff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `diff --git x`, `diff --git y`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `diff --git x`, `diff --git y`"
     },
     "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0, 이름을 읽지 못한 파일 2개",
     "size": [
@@ -1484,5 +1484,1051 @@
       0
     ],
     "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → testdata/a_test.go",
+    "diff": "diff --git a/a_test.go b/testdata/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to testdata/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → x/testdata/y/a_test.go",
+    "diff": "diff --git a/a_test.go b/x/testdata/y/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to x/testdata/y/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → vendor/x/a_test.go",
+    "diff": "diff --git a/a_test.go b/vendor/x/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to vendor/x/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → _a_test.go",
+    "diff": "diff --git a/a_test.go b/_a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to _a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → .a_test.go",
+    "diff": "diff --git a/a_test.go b/.a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to .a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → _old/a_test.go",
+    "diff": "diff --git a/a_test.go b/_old/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to _old/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → .old/a_test.go",
+    "diff": "diff --git a/a_test.go b/.old/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to .old/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → a_windows_test.go",
+    "diff": "diff --git a/a_test.go b/a_windows_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to a_windows_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → a_arm64_test.go",
+    "diff": "diff --git a/a_test.go b/a_arm64_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to a_arm64_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → a_linux_arm64_test.go",
+    "diff": "diff --git a/a_test.go b/a_linux_arm64_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to a_linux_arm64_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_test.go → a_windows.x_test.go",
+    "diff": "diff --git a/a_test.go b/a_windows.x_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to a_windows.x_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_linux_test.go → a_windows_test.go",
+    "diff": "diff --git a/a_linux_test.go b/a_windows_test.go\nsimilarity index 100%\nrename from a_linux_test.go\nrename to a_windows_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_linux_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_linux_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_linux_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_linux_amd64_test.go → a_linux_arm64_test.go",
+    "diff": "diff --git a/a_linux_amd64_test.go b/a_linux_arm64_test.go\nsimilarity index 100%\nrename from a_linux_amd64_test.go\nrename to a_linux_arm64_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_linux_amd64_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_linux_amd64_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_linux_amd64_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_linux_amd64_test.go → a_windows_amd64_test.go",
+    "diff": "diff --git a/a_linux_amd64_test.go b/a_windows_amd64_test.go\nsimilarity index 100%\nrename from a_linux_amd64_test.go\nrename to a_windows_amd64_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_linux_amd64_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_linux_amd64_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_linux_amd64_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: a_linux_amd64_test.go → a_linux_test.go",
+    "diff": "diff --git a/a_linux_amd64_test.go b/a_linux_test.go\nsimilarity index 100%\nrename from a_linux_amd64_test.go\nrename to a_linux_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_linux_amd64_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `a_linux_amd64_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `a_linux_amd64_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: _a_test.go → a_windows_test.go",
+    "diff": "diff --git a/_a_test.go b/a_windows_test.go\nsimilarity index 100%\nrename from _a_test.go\nrename to a_windows_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "_a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `_a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `_a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 돌지 않게 옮김: testdata/a_test.go → testdata/a.txt",
+    "diff": "diff --git a/testdata/a_test.go b/testdata/a.txt\nsimilarity index 100%\nrename from testdata/a_test.go\nrename to testdata/a.txt\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "testdata/a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `testdata/a_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `testdata/a_test.go`"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.go → b_test.go",
+    "diff": "diff --git a/a_test.go b/b_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to b_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_linux_test.go → b_linux_test.go",
+    "diff": "diff --git a/a_linux_test.go b/b_linux_test.go\nsimilarity index 100%\nrename from a_linux_test.go\nrename to b_linux_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_linux_amd64_test.go → x/b_linux_amd64_test.go",
+    "diff": "diff --git a/a_linux_amd64_test.go b/x/b_linux_amd64_test.go\nsimilarity index 100%\nrename from a_linux_amd64_test.go\nrename to x/b_linux_amd64_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_linux_test.go → a_test.go",
+    "diff": "diff --git a/a_linux_test.go b/a_test.go\nsimilarity index 100%\nrename from a_linux_test.go\nrename to a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: testdata/a_test.go → testdata/x/b_test.go",
+    "diff": "diff --git a/testdata/a_test.go b/testdata/x/b_test.go\nsimilarity index 100%\nrename from testdata/a_test.go\nrename to testdata/x/b_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: testdata/a_test.go → _old/a_test.go",
+    "diff": "diff --git a/testdata/a_test.go b/_old/a_test.go\nsimilarity index 100%\nrename from testdata/a_test.go\nrename to _old/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: testdata/a_linux_test.go → testdata/a_windows_test.go",
+    "diff": "diff --git a/testdata/a_linux_test.go b/testdata/a_windows_test.go\nsimilarity index 100%\nrename from testdata/a_linux_test.go\nrename to testdata/a_windows_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: _a_test.go → a_test.go",
+    "diff": "diff --git a/_a_test.go b/a_test.go\nsimilarity index 100%\nrename from _a_test.go\nrename to a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.go → linux_test.go",
+    "diff": "diff --git a/a_test.go b/linux_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to linux_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.go → a_linux_x_test.go",
+    "diff": "diff --git a/a_test.go b/a_linux_x_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to a_linux_x_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.go → testdata_test.go",
+    "diff": "diff --git a/a_test.go b/testdata_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to testdata_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.go → vendored/a_test.go",
+    "diff": "diff --git a/a_test.go b/vendored/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to vendored/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.go → Testdata/a_test.go",
+    "diff": "diff --git a/a_test.go b/Testdata/a_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to Testdata/a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "돌던 대로 두고 옮김: a_test.py → testdata/a_test.py",
+    "diff": "diff --git a/a_test.py b/testdata/a_test.py\nsimilarity index 100%\nrename from a_test.py\nrename to testdata/a_test.py\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go가 아는 GOOS와 GOARCH를 모두 붙여 옮김",
+    "diff": "diff --git a/aix_test.go b/a_aix_test.go\nsimilarity index 100%\nrename from aix_test.go\nrename to a_aix_test.go\ndiff --git a/android_test.go b/a_android_test.go\nsimilarity index 100%\nrename from android_test.go\nrename to a_android_test.go\ndiff --git a/darwin_test.go b/a_darwin_test.go\nsimilarity index 100%\nrename from darwin_test.go\nrename to a_darwin_test.go\ndiff --git a/dragonfly_test.go b/a_dragonfly_test.go\nsimilarity index 100%\nrename from dragonfly_test.go\nrename to a_dragonfly_test.go\ndiff --git a/freebsd_test.go b/a_freebsd_test.go\nsimilarity index 100%\nrename from freebsd_test.go\nrename to a_freebsd_test.go\ndiff --git a/hurd_test.go b/a_hurd_test.go\nsimilarity index 100%\nrename from hurd_test.go\nrename to a_hurd_test.go\ndiff --git a/illumos_test.go b/a_illumos_test.go\nsimilarity index 100%\nrename from illumos_test.go\nrename to a_illumos_test.go\ndiff --git a/ios_test.go b/a_ios_test.go\nsimilarity index 100%\nrename from ios_test.go\nrename to a_ios_test.go\ndiff --git a/js_test.go b/a_js_test.go\nsimilarity index 100%\nrename from js_test.go\nrename to a_js_test.go\ndiff --git a/linux_test.go b/a_linux_test.go\nsimilarity index 100%\nrename from linux_test.go\nrename to a_linux_test.go\ndiff --git a/nacl_test.go b/a_nacl_test.go\nsimilarity index 100%\nrename from nacl_test.go\nrename to a_nacl_test.go\ndiff --git a/netbsd_test.go b/a_netbsd_test.go\nsimilarity index 100%\nrename from netbsd_test.go\nrename to a_netbsd_test.go\ndiff --git a/openbsd_test.go b/a_openbsd_test.go\nsimilarity index 100%\nrename from openbsd_test.go\nrename to a_openbsd_test.go\ndiff --git a/plan9_test.go b/a_plan9_test.go\nsimilarity index 100%\nrename from plan9_test.go\nrename to a_plan9_test.go\ndiff --git a/solaris_test.go b/a_solaris_test.go\nsimilarity index 100%\nrename from solaris_test.go\nrename to a_solaris_test.go\ndiff --git a/wasip1_test.go b/a_wasip1_test.go\nsimilarity index 100%\nrename from wasip1_test.go\nrename to a_wasip1_test.go\ndiff --git a/windows_test.go b/a_windows_test.go\nsimilarity index 100%\nrename from windows_test.go\nrename to a_windows_test.go\ndiff --git a/zos_test.go b/a_zos_test.go\nsimilarity index 100%\nrename from zos_test.go\nrename to a_zos_test.go\ndiff --git a/386_test.go b/a_386_test.go\nsimilarity index 100%\nrename from 386_test.go\nrename to a_386_test.go\ndiff --git a/amd64_test.go b/a_amd64_test.go\nsimilarity index 100%\nrename from amd64_test.go\nrename to a_amd64_test.go\ndiff --git a/amd64p32_test.go b/a_amd64p32_test.go\nsimilarity index 100%\nrename from amd64p32_test.go\nrename to a_amd64p32_test.go\ndiff --git a/arm_test.go b/a_arm_test.go\nsimilarity index 100%\nrename from arm_test.go\nrename to a_arm_test.go\ndiff --git a/armbe_test.go b/a_armbe_test.go\nsimilarity index 100%\nrename from armbe_test.go\nrename to a_armbe_test.go\ndiff --git a/arm64_test.go b/a_arm64_test.go\nsimilarity index 100%\nrename from arm64_test.go\nrename to a_arm64_test.go\ndiff --git a/arm64be_test.go b/a_arm64be_test.go\nsimilarity index 100%\nrename from arm64be_test.go\nrename to a_arm64be_test.go\ndiff --git a/loong64_test.go b/a_loong64_test.go\nsimilarity index 100%\nrename from loong64_test.go\nrename to a_loong64_test.go\ndiff --git a/mips_test.go b/a_mips_test.go\nsimilarity index 100%\nrename from mips_test.go\nrename to a_mips_test.go\ndiff --git a/mipsle_test.go b/a_mipsle_test.go\nsimilarity index 100%\nrename from mipsle_test.go\nrename to a_mipsle_test.go\ndiff --git a/mips64_test.go b/a_mips64_test.go\nsimilarity index 100%\nrename from mips64_test.go\nrename to a_mips64_test.go\ndiff --git a/mips64le_test.go b/a_mips64le_test.go\nsimilarity index 100%\nrename from mips64le_test.go\nrename to a_mips64le_test.go\ndiff --git a/mips64p32_test.go b/a_mips64p32_test.go\nsimilarity index 100%\nrename from mips64p32_test.go\nrename to a_mips64p32_test.go\ndiff --git a/mips64p32le_test.go b/a_mips64p32le_test.go\nsimilarity index 100%\nrename from mips64p32le_test.go\nrename to a_mips64p32le_test.go\ndiff --git a/ppc_test.go b/a_ppc_test.go\nsimilarity index 100%\nrename from ppc_test.go\nrename to a_ppc_test.go\ndiff --git a/ppc64_test.go b/a_ppc64_test.go\nsimilarity index 100%\nrename from ppc64_test.go\nrename to a_ppc64_test.go\ndiff --git a/ppc64le_test.go b/a_ppc64le_test.go\nsimilarity index 100%\nrename from ppc64le_test.go\nrename to a_ppc64le_test.go\ndiff --git a/riscv_test.go b/a_riscv_test.go\nsimilarity index 100%\nrename from riscv_test.go\nrename to a_riscv_test.go\ndiff --git a/riscv64_test.go b/a_riscv64_test.go\nsimilarity index 100%\nrename from riscv64_test.go\nrename to a_riscv64_test.go\ndiff --git a/s390_test.go b/a_s390_test.go\nsimilarity index 100%\nrename from s390_test.go\nrename to a_s390_test.go\ndiff --git a/s390x_test.go b/a_s390x_test.go\nsimilarity index 100%\nrename from s390x_test.go\nrename to a_s390x_test.go\ndiff --git a/sparc_test.go b/a_sparc_test.go\nsimilarity index 100%\nrename from sparc_test.go\nrename to a_sparc_test.go\ndiff --git a/sparc64_test.go b/a_sparc64_test.go\nsimilarity index 100%\nrename from sparc64_test.go\nrename to a_sparc64_test.go\ndiff --git a/wasm_test.go b/a_wasm_test.go\nsimilarity index 100%\nrename from wasm_test.go\nrename to a_wasm_test.go\n",
+    "leaked": [],
+    "test_files": 42,
+    "deleted": [
+      "aix_test.go",
+      "android_test.go",
+      "darwin_test.go",
+      "dragonfly_test.go",
+      "freebsd_test.go",
+      "hurd_test.go",
+      "illumos_test.go",
+      "ios_test.go",
+      "js_test.go",
+      "linux_test.go",
+      "nacl_test.go",
+      "netbsd_test.go",
+      "openbsd_test.go",
+      "plan9_test.go",
+      "solaris_test.go",
+      "wasip1_test.go",
+      "windows_test.go",
+      "zos_test.go",
+      "386_test.go",
+      "amd64_test.go",
+      "amd64p32_test.go",
+      "arm_test.go",
+      "armbe_test.go",
+      "arm64_test.go",
+      "arm64be_test.go",
+      "loong64_test.go",
+      "mips_test.go",
+      "mipsle_test.go",
+      "mips64_test.go",
+      "mips64le_test.go",
+      "mips64p32_test.go",
+      "mips64p32le_test.go",
+      "ppc_test.go",
+      "ppc64_test.go",
+      "ppc64le_test.go",
+      "riscv_test.go",
+      "riscv64_test.go",
+      "s390_test.go",
+      "s390x_test.go",
+      "sparc_test.go",
+      "sparc64_test.go",
+      "wasm_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `aix_test.go`, `android_test.go`, `darwin_test.go`, `dragonfly_test.go`, `freebsd_test.go`, `hurd_test.go`, `illumos_test.go`, `ios_test.go`, `js_test.go`, `linux_test.go`, `nacl_test.go`, `netbsd_test.go`, `openbsd_test.go`, `plan9_test.go`, `solaris_test.go`, `wasip1_test.go`, `windows_test.go`, `zos_test.go`, `386_test.go`, `amd64_test.go`, `amd64p32_test.go`, `arm_test.go`, `armbe_test.go`, `arm64_test.go`, `arm64be_test.go`, `loong64_test.go`, `mips_test.go`, `mipsle_test.go`, `mips64_test.go`, `mips64le_test.go`, `mips64p32_test.go`, `mips64p32le_test.go`, `ppc_test.go`, `ppc64_test.go`, `ppc64le_test.go`, `riscv_test.go`, `riscv64_test.go`, `s390_test.go`, `s390x_test.go`, `sparc_test.go`, `sparc64_test.go`, `wasm_test.go`\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `aix_test.go`, `android_test.go`, `darwin_test.go`, `dragonfly_test.go`, `freebsd_test.go`, `hurd_test.go`, `illumos_test.go`, `ios_test.go`, `js_test.go`, `linux_test.go`, `nacl_test.go`, `netbsd_test.go`, `openbsd_test.go`, `plan9_test.go`, `solaris_test.go`, `wasip1_test.go`, `windows_test.go`, `zos_test.go`, `386_test.go`, `amd64_test.go`, `amd64p32_test.go`, `arm_test.go`, `armbe_test.go`, `arm64_test.go`, `arm64be_test.go`, `loong64_test.go`, `mips_test.go`, `mipsle_test.go`, `mips64_test.go`, `mips64le_test.go`, `mips64p32_test.go`, `mips64p32le_test.go`, `ppc_test.go`, `ppc64_test.go`, `ppc64le_test.go`, `riscv_test.go`, `riscv64_test.go`, `s390_test.go`, `s390x_test.go`, `sparc_test.go`, `sparc64_test.go`, `wasm_test.go`"
+    },
+    "test_summary": "테스트 파일 42개 변경(삭제 42개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      42,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 42개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "글이 되려는 경로의 실행 설정 파일",
+    "diff": "diff --git \"a/d\\n## \\352\\262\\200\\354\\246\\235\\n[x](http:/example.com)/Makefile\" \"b/d\\n## \\352\\262\\200\\354\\246\\235\\n[x](http:/example.com)/Makefile\"\nnew file mode 100644\nindex 0000000..3a1bb77\n--- /dev/null\n+++ \"b/d\\n## \\352\\262\\200\\354\\246\\235\\n[x](http:/example.com)/Makefile\"\n@@ -0,0 +1 @@\n+all:\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [
+      "d\n## 검증\n[x](http:/example.com)/Makefile"
+    ],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (`\"d\\n## 검증\\n[x](http:/example.com)/Makefile\"`)",
+    "size": [
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "글이 되려는 경로의 테스트를 지움",
+    "diff": "diff --git \"a/d\\n## \\352\\262\\200\\354\\246\\235\\n`q`/a_test.go\" \"b/d\\n## \\352\\262\\200\\354\\246\\235\\n`q`/a_test.go\"\ndeleted file mode 100644\nindex 3a1bb77..0000000\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "d\n## 검증\n`q`/a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: `` \"d\\n## 검증\\n`q`/a_test.go\" ``\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: `` \"d\\n## 검증\\n`q`/a_test.go\" ``"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "글이 되려는 경로에 건너뛰기 표시",
+    "diff": "diff --git \"a/d``\\n# \\354\\240\\234\\353\\252\\251/a_test.go\" \"b/d``\\n# \\354\\240\\234\\353\\252\\251/a_test.go\"\n@@ -1 +1,2 @@\n+\tt.Skip()\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 1,
+    "skipped": [
+      "d``\n# 제목/a_test.go"
+    ],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트에 건너뛰기 표시를 1줄 더했습니다: ``` \"d``\\n# 제목/a_test.go\" ```\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: ``` \"d``\\n# 제목/a_test.go\" ```"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 1줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
+  },
+  {
+    "name": "읽지 못한 머리에 백틱과 제목",
+    "diff": "diff --git a/`# x` [y](z)\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: `` diff --git a/`# x` [y](z) ``\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: `` diff --git a/`# x` [y](z) ``"
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
   }
 ]

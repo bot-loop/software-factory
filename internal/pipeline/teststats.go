@@ -41,12 +41,26 @@ var (
 
 // movedTest는 테스트 파일 from을 to로 옮겨도 테스트로 남는지 본다.
 // 테스트 폴더 안이라도 확장자가 바뀌면(a_test.go.bak) 돌지 않을 수 있어, 이름이 테스트 꼴일 때만 옮긴 것으로 본다.
-// Go는 _test.go만 돌리므로 _test.go는 _test.go로 옮겨야 한다.
+// Go는 _test.go만 돌리므로 _test.go는 _test.go로 옮겨야 한다(movedGoTest).
 func movedTest(from, to string) bool {
 	if strings.HasSuffix(from, "_test.go") {
-		return strings.HasSuffix(to, "_test.go")
+		return movedGoTest(from, to)
 	}
 	return testName.MatchString(to) || testPath.MatchString(to) && path.Ext(from) == path.Ext(to)
+}
+
+// movedGoTest는 _test.go 파일 from을 to로 옮겨도 전에 돌던 곳에서 그대로 도는지 본다.
+// 돌지 않는 자리(goSkips)로 옮기거나 빌드 대상(goPlatform)이 새로 붙거나 바뀌면 아니다.
+// 전부터 돌지 않는 자리에 있던 파일은 그런 자리 안에서 옮겨도 잃는 것이 없다.
+func movedGoTest(from, to string) bool {
+	if !strings.HasSuffix(to, "_test.go") {
+		return false
+	}
+	if goSkips(to) {
+		return goSkips(from)
+	}
+	platform := goPlatform(to)
+	return platform == "" || platform == goPlatform(from)
 }
 
 // CountTestChanges는 unified diff를 읽어 테스트 파일의 변화를 센다.
@@ -147,17 +161,17 @@ func (c TestChange) Removed() (reason, feedback string, ok bool) {
 	}
 	var found, todo []string
 	if c.Deleted > 0 {
-		paths := strings.Join(c.DeletedPaths, ", ")
+		paths := codeSpans(c.DeletedPaths)
 		found = append(found, "테스트 파일을 지웠습니다: "+paths)
 		todo = append(todo, "지운 테스트 파일을 되살린다: "+paths)
 	}
 	if c.SkipsAdded > 0 {
-		paths := strings.Join(c.SkipPaths, ", ")
+		paths := codeSpans(c.SkipPaths)
 		found = append(found, fmt.Sprintf("테스트에 건너뛰기 표시를 %d줄 더했습니다: %s", c.SkipsAdded, paths))
 		todo = append(todo, "더한 건너뛰기 표시(빌드 제약 포함)를 없앤다: "+paths)
 	}
 	if len(c.Unreadable) > 0 {
-		lines := strings.Join(c.Unreadable, ", ")
+		lines := codeSpans(c.Unreadable)
 		found = append(found, "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: "+lines)
 		todo = append(todo, "이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: "+lines)
 	}
@@ -167,6 +181,7 @@ func (c TestChange) Removed() (reason, feedback string, ok bool) {
 	return reason, feedback, true
 }
 
+// Summary는 검토 요청 본문과 리뷰 지시에 넣는 한 줄이다.
 func (c TestChange) Summary() string {
 	s := "테스트 파일 변경 없음"
 	if c.Files > 0 {
@@ -174,7 +189,7 @@ func (c TestChange) Summary() string {
 			c.Files, c.Deleted, c.SkipsAdded, c.AssertsAdded, c.AssertsRemoved)
 	}
 	if c.HarnessFiles > 0 {
-		s += fmt.Sprintf(", 테스트 실행 설정 파일 %d개 변경 (%s)", c.HarnessFiles, strings.Join(c.HarnessPaths, ", "))
+		s += fmt.Sprintf(", 테스트 실행 설정 파일 %d개 변경 (%s)", c.HarnessFiles, codeSpans(c.HarnessPaths))
 	}
 	if len(c.Unreadable) > 0 {
 		s += fmt.Sprintf(", 이름을 읽지 못한 파일 %d개", len(c.Unreadable))

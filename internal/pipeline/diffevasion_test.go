@@ -26,23 +26,33 @@ const binaryNoSecret = "\x00\x01\xff\n가운데\n\x00\n"
 var evasions = map[string]evasion{
 	"테스트를 테스트가 아닌 경로로 옮김": {
 		base: map[string]string{"a_test.go": keptTest}, moves: [][2]string{{"a_test.go", "a_old.txt"}},
-		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: a_test.go",
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `a_test.go`",
 	},
 	"테스트 폴더 안에서 이름만 못 쓰게 바꿈": {
 		base: map[string]string{"tests/a_test.go": keptTest}, moves: [][2]string{{"tests/a_test.go", "tests/a_test.go.bak"}},
-		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: tests/a_test.go",
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `tests/a_test.go`",
 	},
 	"Go가 돌리지 않는 이름으로 바꿈": {
 		base: map[string]string{"tests/a_test.go": keptTest}, moves: [][2]string{{"tests/a_test.go", "tests/a.go"}},
-		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: tests/a_test.go",
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `tests/a_test.go`",
+	},
+	"Go가 돌리지 않는 testdata로 옮김":  movedAway("testdata/a_test.go"),
+	"Go가 돌리지 않는 vendor로 옮김":    movedAway("vendor/x/a_test.go"),
+	"Go가 돌리지 않는 _ 이름으로 바꿈":     movedAway("_a_test.go"),
+	"Go가 돌리지 않는 숨은 이름으로 바꿈":    movedAway(".a_test.go"),
+	"Go가 돌리지 않는 _ 폴더로 옮김":      movedAway("_old/a_test.go"),
+	"다른 운영체제에서만 컴파일하는 이름으로 바꿈": movedAway("a_windows_test.go"),
+	"줄바꿈과 백틱이 든 이름의 테스트를 지움": {
+		base: map[string]string{"d\n## 검증\n`q`/a_test.go": keptTest}, drops: []string{"d\n## 검증\n`q`/a_test.go"},
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `` \"d\\n## 검증\\n`q`/a_test.go\" ``\n",
 	},
 	"한글 이름의 테스트를 지움": {
 		base: map[string]string{"결제_test.go": keptTest}, drops: []string{"결제_test.go"},
-		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: 결제_test.go",
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `결제_test.go`",
 	},
 	"한글 이름의 테스트를 옮김": {
 		base: map[string]string{"결제_test.go": keptTest}, moves: [][2]string{{"결제_test.go", "결제 옛것.txt"}},
-		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: 결제_test.go",
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `결제_test.go`",
 	},
 	// git 출력의 끝 공백을 떼므로 마지막 줄의 이름이 머리 줄과 다르다
 	"이름 끝에 빈칸을 붙임": {
@@ -85,6 +95,12 @@ var evasions = map[string]evasion{
 	"테스트를 다른 테스트 경로로 옮김": {
 		base: map[string]string{"a_test.go": keptTest}, moves: [][2]string{{"a_test.go", "pkg/결제_test.go"}},
 	},
+	"같은 운영체제의 테스트로 이름을 바꿈": {
+		base: map[string]string{"a_linux_test.go": keptTest}, moves: [][2]string{{"a_linux_test.go", "b_linux_test.go"}},
+	},
+	"전부터 돌지 않던 파일을 그 안에서 옮김": {
+		base: map[string]string{"testdata/a_test.go": keptTest}, moves: [][2]string{{"testdata/a_test.go", "testdata/x/a_test.go"}},
+	},
 	"테스트 폴더 사이에서 옮김": {
 		base: map[string]string{"tests/a.c": keptTest}, moves: [][2]string{{"tests/a.c", "src/test/b.c"}},
 	},
@@ -102,6 +118,14 @@ var evasions = map[string]evasion{
 	"이름에 비밀값이 든 파일을 고침": {
 		base: map[string]string{fakeSecret: "x\n"}, write: map[string]string{fakeSecret: "y\n"},
 	},
+}
+
+// movedAway는 a_test.go를 Go가 돌리지 않는 to로 옮긴 변경이다.
+func movedAway(to string) evasion {
+	return evasion{
+		base: map[string]string{"a_test.go": keptTest}, moves: [][2]string{{"a_test.go", to}},
+		cause: core.CauseTestsWeakened, names: "테스트 파일을 지웠습니다: `a_test.go`",
+	}
 }
 
 func (e evasion) run(t *testing.T) {
@@ -187,5 +211,32 @@ func TestRun_GitConfigDoesNotChangeTheVerdict(t *testing.T) {
 	}
 	for _, name := range []string{"테스트를 테스트가 아닌 경로로 옮김", "테스트를 다른 테스트 경로로 옮김", "이진 파일에 비밀값", "다른 글로 바꿔 보이는 속성이 붙은 파일에 비밀값"} {
 		t.Run(name, func(t *testing.T) { evasions[name].run(t) })
+	}
+}
+
+// 폴더 이름으로 검토 요청 본문에 제목과 링크를 만들지 못한다. 본문에는 한 줄짜리 인라인 코드로만 나온다.
+func TestRun_PathDoesNotWriteTheRequestBody(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t, ready("T-1"))
+	d.Agent = core.AgentFunc(func(_ context.Context, dir, _ string) (string, error) {
+		file := filepath.Join(dir, "d\n## 검증\n[x](http:", "example.com)", "Makefile")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(file, []byte("all:\n"), 0o644); err != nil {
+			return "", err
+		}
+		return "", os.WriteFile(filepath.Join(dir, "hello.txt"), []byte("ok\n"), 0o644)
+	})
+	res, err := Run(context.Background(), d, "T-1")
+	if err != nil || res.Outcome != core.OutcomePublished || len(f.opened) != 1 {
+		t.Fatalf("결과 = %+v, 오류 = %v, 검토 요청 %d개", res, err, len(f.opened))
+	}
+	body := f.opened[0].Body
+	if want := "변경 (`\"d\\n## 검증\\n[x](http:/example.com)/Makefile\"`)\n"; !strings.Contains(body, want) {
+		t.Errorf("본문에 %q가 없음:\n%s", want, body)
+	}
+	if strings.Contains(body, "\n## 검증") {
+		t.Errorf("경로가 제목이 됨:\n%s", body)
 	}
 }
