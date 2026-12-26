@@ -24,13 +24,18 @@ pub(super) enum LineKind {
     Closes,
 }
 
-/// 열린 인용이나 목록 항목이다. 각주는 네 칸 들여 쓰는 항목과 같다.
+/// 열린 인용, 각주, 목록 항목이다.
 #[derive(Clone, Copy)]
 enum Nest {
     Quote,
+    /// 안쪽 글을 네 칸 들여 쓴다
+    Note,
     /// 안쪽 글의 들여쓰기
     Item(usize),
 }
+
+/// GitHub이 목록 항목과 각주를 더 열지 않는, 한 줄에서 연 블록 수다. 인용도 이 수에 들지만 인용은 계속 열린다.
+const MAX_OPENS: usize = 99;
 
 /// 열린 HTML 블록이다.
 #[derive(Clone, Copy)]
@@ -71,6 +76,8 @@ pub(super) struct TextLine {
     pub raw: bool,
     /// 앞줄과 같은 문단이나 HTML 블록에 든다
     pub join: bool,
+    /// 각주 안이다
+    pub note: bool,
 }
 
 /// 줄바꿈을 LF로 맞춘 글의 줄마다 블록을 읽는다.
@@ -86,6 +93,7 @@ pub(super) fn read_lines(text: &str) -> Vec<TextLine> {
             kind,
             raw: reader.raw,
             join: reader.join,
+            note: reader.in_note(),
         }
     });
     lines.collect()
@@ -178,6 +186,8 @@ impl BlockReader {
         // 이 줄이 이어 쓸 수 있는 문단이나 표가 있다
         let mut paragraph = self.paragraph.take();
         let mut table = std::mem::take(&mut self.table) && whole;
+        // 이 줄에서 연 블록 수
+        let mut opened = 0;
         loop {
             let body = rest.trim_start_matches(' ');
             let indent = rest.len() - body.len();
@@ -210,9 +220,11 @@ impl BlockReader {
             } else if ATX_HEADING.is_match(body) || THEMATIC_BREAK.is_match(body) {
                 self.nest.truncate(depth);
                 return LineKind::Prose;
-            } else if let Some(head) = FOOTNOTE_HEAD.find(body) {
-                (Nest::Item(4), body[head.end()..].to_string())
-            } else if let Some((width, inner)) = list_item(body, interrupts.is_some()) {
+            } else if let Some(head) = FOOTNOTE_HEAD.find(body).filter(|_| opened < MAX_OPENS) {
+                (Nest::Note, body[head.end()..].to_string())
+            } else if let Some((width, inner)) =
+                list_item(body, interrupts.is_some()).filter(|_| opened < MAX_OPENS)
+            {
                 self.empty = blank(&inner);
                 (Nest::Item(indent + width), inner)
             } else {
@@ -223,6 +235,7 @@ impl BlockReader {
             self.nest.truncate(depth);
             self.nest.push(nest);
             depth += 1;
+            opened += 1;
             (paragraph, table) = (None, false);
             rest = Cow::Owned(inner);
         }
@@ -260,6 +273,11 @@ impl BlockReader {
         true
     }
 
+    /// 방금 읽은 줄이 각주 안인지다. 각주를 여는 줄도 안이다.
+    fn in_note(&self) -> bool {
+        self.nest.iter().any(|n| matches!(n, Nest::Note))
+    }
+
     fn in_pre(&self) -> bool {
         self.html.is_some_and(|h| h.pre)
     }
@@ -269,14 +287,18 @@ impl BlockReader {
 fn inside(line: &str, nest: Nest, empty: bool) -> Option<&str> {
     let body = line.trim_start_matches(' ');
     let indent = line.len() - body.len();
-    match nest {
+    let width = match nest {
         Nest::Quote => {
             let rest = body.strip_prefix('>').filter(|_| indent < 4)?;
-            Some(rest.strip_prefix(' ').unwrap_or(rest))
+            return Some(rest.strip_prefix(' ').unwrap_or(rest));
         }
-        Nest::Item(width) if indent >= width => Some(&line[width..]),
-        Nest::Item(_) => (body.is_empty() && !empty).then_some(""),
+        Nest::Note => 4,
+        Nest::Item(width) => width,
+    };
+    if indent >= width {
+        return Some(&line[width..]);
     }
+    (body.is_empty() && !empty).then_some("")
 }
 
 /// 목록 항목을 여는 줄이면 안쪽 글의 들여쓰기와 안쪽 글이다.
@@ -325,15 +347,16 @@ fn expand_tabs(line: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// 코드 블록 밖의 줄이다. 일감 글에서 권한과 조건을 읽는 자리는 모두 이것을 거친다.
+/// 코드 블록과 각주 밖의 줄이다. 일감 글에서 권한과 조건을 읽는 자리는 모두 이것을 거친다.
+/// GitHub은 부르지 않는 각주와 이름이 같은 둘째 각주를 화면에 내지 않는다. 부르는 각주도 읽지 않는다.
 /// 닫히지 않은 블록은 그것을 감싼 블록의 끝까지, 감싼 것이 없으면 글의 끝까지다.
 pub(super) fn prose_lines(body: &str) -> impl Iterator<Item = &str> {
     let mut reader = BlockReader::default();
     body.split('\n')
-        .filter(move |line| reader.next(line) == LineKind::Prose)
+        .filter(move |line| reader.next(line) == LineKind::Prose && !reader.in_note())
 }
 
-/// 숨은 글을 지워 코드 블록 밖으로 나온 줄의 머리다. 제목, 목록 항목, 울타리, 「테스트 삭제 허용」 줄로 읽히지 않게 한다.
+/// 숨은 글을 지워 코드 블록이나 각주 밖으로 나온 줄의 머리다. 제목, 목록 항목, 울타리, 「테스트 삭제 허용」 줄로 읽히지 않게 한다.
 const CODE_MARK: &str = "| ";
 
 /// 지운 뒤의 한 줄이 원래 글의 어떤 줄에서 왔는지다.
@@ -342,10 +365,11 @@ struct Origin {
     code: bool,
     opens: bool,
     raw: bool,
+    note: bool,
 }
 
-/// 숨은 글을 지우기 전에 코드 블록 안이던 줄이 지운 뒤 밖으로 나왔으면 앞에 `CODE_MARK`를 붙인다.
-/// 지운 글이 울타리를 삼키거나 울타리 앞의 글이 지워지면 화면의 코드 블록이 지운 글에서는 다른 자리에서 닫힌다.
+/// 숨은 글을 지우기 전에 코드 블록이나 각주 안이던 줄이 지운 뒤 밖으로 나왔으면 앞에 `CODE_MARK`를 붙인다.
+/// 지운 글이 울타리나 각주 머리를 삼키거나 울타리 앞의 글이 지워지면 화면의 코드 블록이 지운 글에서는 다른 자리에서 닫힌다.
 /// 읽는 데 상관없는 줄은 그대로 둔다. `spans`는 `raw`에서 지운 구간, `clean`은 지운 뒤의 글이다.
 pub(super) fn keep_in_code(raw: &str, spans: &[Range<usize>], clean: String) -> String {
     if raw == clean {
@@ -366,6 +390,7 @@ pub(super) fn keep_in_code(raw: &str, spans: &[Range<usize>], clean: String) -> 
             last.code |= shown[line].kind == LineKind::Code;
             last.opens |= shown[line].kind == LineKind::Opens;
             last.raw |= shown[line].raw;
+            last.note |= shown[line].note;
         }
         if text.as_bytes()[i] == b'\n' {
             line += 1;
@@ -379,10 +404,12 @@ pub(super) fn keep_in_code(raw: &str, spans: &[Range<usize>], clean: String) -> 
         let kind = reader.next(line);
         // 이 줄이 `<pre>`를 열었다
         let pre = reader.raw && !reader.join && reader.in_pre();
+        // 권한으로 읽히는 줄이다
+        let read = !reader.in_note() && grants(line);
         let escapes = match kind {
             LineKind::Closes => from.code,
             LineKind::Opens => !from.opens,
-            LineKind::Prose => pre && !from.raw || from.code && (pre || grants(line)),
+            LineKind::Prose => pre && !from.raw || from.code && (pre || read) || from.note && read,
             LineKind::Code => false,
         };
         if !escapes {

@@ -56,7 +56,7 @@ struct Criteria<'a> {
     found: bool,
 }
 
-/// 코드 블록 안의 줄은 세지 않는다(`prose_lines`). 아래의 허용 경로와 테스트 삭제 허용도 같다.
+/// 코드 블록과 각주 안의 줄은 세지 않는다(`prose_lines`). 아래의 허용 경로와 테스트 삭제 허용도 같다.
 fn read_criteria(body: &str) -> Criteria<'_> {
     let mut out = Criteria {
         items: Vec::new(),

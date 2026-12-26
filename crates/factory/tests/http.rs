@@ -574,7 +574,7 @@ fn jira_code_blocks_grant_nothing() {
         assert_eq!(spec::criteria(&body), ["a"], "{name}");
         assert!(!spec::allows_test_deletion(&body), "{name}");
     }
-    assert!(seen >= 35, "{seen}");
+    assert!(seen >= 36, "{seen}");
 }
 
 fn jira_tracker(site: &str, s: &JiraSetup) -> jira::Tracker {

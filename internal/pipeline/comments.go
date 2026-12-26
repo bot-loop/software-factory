@@ -12,6 +12,7 @@ type textLine struct {
 	kind lineKind
 	raw  bool // HTML 블록의 줄이다. 적은 HTML이 그대로 화면의 HTML이 된다
 	join bool // 앞줄과 같은 문단이나 HTML 블록에 든다
+	note bool // 각주 안이다
 }
 
 // readLines는 줄바꿈을 LF로 맞춘 글의 줄마다 블록을 읽는다.
@@ -21,7 +22,7 @@ func readLines(text string) []textLine {
 	at := 0
 	for line := range strings.SplitSeq(text, "\n") {
 		kind := b.next(line)
-		out = append(out, textLine{span{at, at + len(line)}, kind, b.raw, b.join})
+		out = append(out, textLine{span{at, at + len(line)}, kind, b.raw, b.join, b.inNote()})
 		at += len(line) + 1
 	}
 	return out
@@ -90,6 +91,8 @@ func markdownComments(text string, lines []textLine) []comment {
 }
 
 // rawCommentEnd는 HTML 블록에서 연 주석의 끝이다. 문장이나 코드에 적은 `-->`는 화면의 HTML에서 `--&gt;`가 되어 주석을 닫지 못한다.
+// GitHub은 각주를 글의 끝으로 옮기거나 내지 않으므로 각주의 `-->`는 본문의 주석을, 본문의 `-->`는 각주의 주석을 닫지 못한다.
+// 다른 각주와의 순서는 부르는 차례라서 각주의 주석은 같은 블록 안에서만 닫힌 것으로 본다.
 // lines의 첫 줄에 start가 있다.
 func rawCommentEnd(text string, lines []textLine, start int) int {
 	for _, whole := range []string{"<!-->", "<!--->"} {
@@ -98,8 +101,11 @@ func rawCommentEnd(text string, lines []textLine, start int) int {
 		}
 	}
 	at := start + len(commentOpen)
-	for _, l := range lines {
-		if from := max(l.start, at); l.raw && from <= l.end {
+	for i, l := range lines {
+		if lines[0].note && i > 0 && !l.join {
+			break
+		}
+		if from := max(l.start, at); l.raw && l.note == lines[0].note && from <= l.end {
 			if j := strings.Index(text[from:l.end], commentClose); j >= 0 {
 				return from + j + len(commentClose)
 			}
@@ -240,7 +246,7 @@ func keepScope(raw, clean string) string {
 	return lostScopeSection + clean
 }
 
-// shownLines는 화면에서 코드 블록 밖에 있는 줄이다. 화면에서 지워지는 것이 확실한 주석만 뺀다.
+// shownLines는 화면에서 코드 블록과 각주 밖에 있는 줄이다. 화면에서 지워지는 것이 확실한 주석만 뺀다.
 // 제목과 목록 항목은 문장 안의 주석을 끊으므로 짝이 없는 `<!--` 뒤에서도 화면에 나온다.
 func shownLines(text string) iter.Seq[string] {
 	return func(yield func(string) bool) {
@@ -259,7 +265,7 @@ func shownLines(text string) iter.Seq[string] {
 					end = lines[n].end
 				}
 			}
-			if first.kind != lineProse {
+			if first.kind != lineProse || first.note {
 				continue
 			}
 			var here []span

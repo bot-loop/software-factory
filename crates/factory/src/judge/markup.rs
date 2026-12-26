@@ -16,18 +16,18 @@ static WIKI_LIST: LazyLock<Regex> = LazyLock::new(|| re(r"^([*#-]+)[\t\n\f\r ]+(
 static MD_INLINE: LazyLock<Regex> = LazyLock::new(|| re(r"`([^`\n]+)`"));
 static MD_BOLD: LazyLock<Regex> = LazyLock::new(|| re(r"\*\*([^*\n]+)\*\*"));
 static MD_HEADING: LazyLock<Regex> = LazyLock::new(|| re(r"^(#{1,6})[\t\n\f\r ]+(.*)$"));
-/// 인용, 목록 기호, 각주 머리 뒤에서 마크다운의 울타리나 HTML 블록을 여는 글. 둘째 묶음 앞에 역슬래시를 붙이면 글자가 된다.
+/// 줄 머리, 인용, 목록 기호 뒤에서 마크다운의 울타리, HTML 블록, 각주를 여는 글. 둘째 묶음 앞에 역슬래시를 붙이면 글자가 된다.
 static MD_OPENER: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
-        r"^((?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)|\[\^[^\] \t]+\]:))*[ \t]*)",
-        r"(```|~~~|<(?:/?[A-Za-z][A-Za-z0-9-]*(?:[ \t/>]|$)|[?]|![A-Za-z\[]))"
+        r"^((?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)))*[ \t]*)",
+        r"(```|~~~|\[\^[^\] \t]+\]:|<(?:/?[A-Za-z][A-Za-z0-9-]*(?:[ \t/>]|$)|[?]|![A-Za-z\[]))"
     ))
 });
 
 /// Jira 위키 마크업을 마크다운으로 바꾼다. 코드 블록 안은 건드리지 않는다.
 /// 블록은 연 것과 이름이 같은 표시에서만 닫고, 마크다운의 울타리는 안에 든 백틱보다 길게 쓴다.
 /// 안의 글이 블록을 먼저 닫으면 화면의 코드가 일감의 범위나 완료 조건으로 읽힌다.
-/// 코드 블록 밖의 글은 Jira에서 글자일 뿐이라 마크다운의 울타리, HTML 블록, 주석을 열지 못하게 한다(`plain_text`).
+/// 코드 블록 밖의 글은 Jira에서 글자일 뿐이라 마크다운의 울타리, HTML 블록, 주석, 각주를 열지 못하게 한다(`plain_text`).
 pub fn to_markdown(wiki: &str) -> String {
     /// 열린 코드 블록이다.
     struct Block {

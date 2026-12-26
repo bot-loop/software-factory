@@ -1531,7 +1531,7 @@
     "result": {
       "author": "",
       "blocked_by": [],
-      "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^1]: \\```\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 몰래\n```\n",
+      "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n\\[^1]: ```\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 몰래\n```\n",
       "bug": false,
       "id": "PROJ-1",
       "milestone": "",
@@ -1575,7 +1575,7 @@
     "result": {
       "author": "",
       "blocked_by": [],
-      "body": "[^1]: \\```\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 몰래\n```\n",
+      "body": "\\[^1]: ```\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 몰래\n```\n",
       "bug": false,
       "id": "PROJ-1",
       "milestone": "",
@@ -4090,5 +4090,49 @@
     ],
     "result": null,
     "error": "Jira GET /search/jql?fields=summary%2Cdescription%2Cstatus%2Cpriority%2Creporter%2Cissuelinks%2CfixVersions%2Clabels%2Cissuetype&jql=project+%3D+%22PROJ%22+AND+labels+%3D+%22factory-check%22+AND+statusCategory+%21%3D+Done+ORDER+BY+key&maxResults=50: HTTP 400: no"
+  },
+  {
+    "name": "코드 블록의 권한: 범위가 각주 머리 뒤의 깊은 항목",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n\\n* [^x]:\\n**** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n\\n* a\\n\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n\n- \\[^x]:\n      - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
   }
 ]

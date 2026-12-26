@@ -71,13 +71,17 @@ pub(super) fn markdown_comments(text: &str, lines: &[TextLine]) -> Vec<Comment> 
 }
 
 /// HTML 블록에서 연 주석의 끝이다. 문장이나 코드에 적은 `-->`는 화면의 HTML에서 `--&gt;`가 되어 주석을 닫지 못한다.
+/// GitHub은 각주를 글의 끝으로 옮기거나 내지 않으므로 각주의 `-->`는 본문의 주석을, 본문의 `-->`는 각주의 주석을 닫지 못한다.
+/// 다른 각주와의 순서는 부르는 차례라서 각주의 주석은 같은 블록 안에서만 닫힌 것으로 본다.
 /// `lines`의 첫 줄에 `start`가 있다.
 fn raw_comment_end(text: &str, lines: &[TextLine], start: usize) -> usize {
     if let Some(whole) = EMPTY.iter().find(|e| text[start..].starts_with(**e)) {
         return start + whole.len();
     }
     let at = start + OPEN.len();
-    let mut raw = lines.iter().filter(|l| l.raw);
+    let note = lines[0].note;
+    let reach = if note { block_len(lines) } else { lines.len() };
+    let mut raw = lines[..reach].iter().filter(|l| l.raw && l.note == note);
     raw.find_map(|l| close(text, l.span.start.max(at), l.span.end))
         .unwrap_or(text.len())
 }
@@ -203,7 +207,7 @@ pub(super) fn keep_scope(raw: &str, clean: String) -> String {
     LOST_SCOPE_SECTION.to_string() + &clean
 }
 
-/// 화면에서 코드 블록 밖에 있는 줄이다. 화면에서 지워지는 것이 확실한 주석만 뺀다.
+/// 화면에서 코드 블록과 각주 밖에 있는 줄이다. 화면에서 지워지는 것이 확실한 주석만 뺀다.
 /// 제목과 목록 항목은 문장 안의 주석을 끊으므로 짝이 없는 `<!--` 뒤에서도 화면에 나온다.
 fn shown_lines(text: &str) -> Vec<String> {
     let lines = read_lines(text);
@@ -222,7 +226,7 @@ fn shown_lines(text: &str) -> Vec<String> {
             }
         }
         n += 1;
-        if first.kind != LineKind::Prose {
+        if first.kind != LineKind::Prose || first.note {
             continue;
         }
         let start = first.span.start;

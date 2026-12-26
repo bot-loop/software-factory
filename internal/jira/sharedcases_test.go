@@ -168,7 +168,7 @@ func TestJira_SharedCases(t *testing.T) {
 	if err := dec.Decode(&cases); err != nil {
 		t.Fatalf("%s: %v", sharedFile, err)
 	}
-	if len(cases) < 90 {
+	if len(cases) < 91 {
 		t.Fatalf("%s: 사례가 %d개뿐임", sharedFile, len(cases))
 	}
 	got := make([]sharedCase, len(cases))
@@ -206,7 +206,7 @@ func TestJira_SharedCases(t *testing.T) {
 			t.Errorf("%s: 경로 %q, 완료 조건 %q, 테스트 삭제 %v", c.Name, paths, criteria, pipeline.AllowsTestDeletion(body))
 		}
 	}
-	if seen < 35 {
+	if seen < 36 {
 		t.Errorf("코드 블록의 권한 사례가 %d개뿐임", seen)
 	}
 }

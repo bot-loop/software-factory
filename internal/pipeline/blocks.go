@@ -17,14 +17,23 @@ const (
 	lineCloses                 // 울타리를 닫는 줄
 )
 
-// quoteBlock은 blockReader.nest에서 인용을 뜻한다. 목록 항목과 각주는 안쪽 글의 들여쓰기(1 이상)로 적는다.
-const quoteBlock = 0
+// blockReader.nest에서 인용과 각주를 뜻한다. 목록 항목은 안쪽 글의 들여쓰기(1 이상)로 적는다.
+const (
+	quoteBlock = 0
+	noteBlock  = -1
+)
+
+// noteIndent는 각주 안쪽 글의 들여쓰기다.
+const noteIndent = 4
+
+// maxOpens는 GitHub이 목록 항목과 각주를 더 열지 않는, 한 줄에서 연 블록 수다. 인용도 이 수에 들지만 인용은 계속 열린다.
+const maxOpens = 99
 
 // blockReader는 Markdown을 한 줄씩 읽어 코드 블록 안의 줄을 가린다. 빈 값이 글의 시작이다.
 // 블록의 규칙은 CommonMark(https://spec.commonmark.org/0.31.2/#blocks-and-inlines)와 GitHub의 각주를 따른다.
 // 인용이나 목록 항목이 끝나면 그 안의 코드 블록도 끝나므로 감싼 블록을 함께 센다.
 type blockReader struct {
-	nest      []int          // 열린 인용과 목록 항목. 바깥 것이 앞이다
+	nest      []int          // 열린 인용, 각주, 목록 항목. 바깥 것이 앞이다
 	empty     bool           // 마지막 목록 항목이 아직 기호뿐이다. 다음 줄이 비면 항목이 끝난다
 	fence     string         // 열린 코드 블록의 울타리
 	html      *regexp.Regexp // 열린 HTML 블록이 끝나는 줄
@@ -95,10 +104,12 @@ func (b *blockReader) next(line string) lineKind {
 	paragraph := b.paragraph // 이 줄이 이어 쓸 수 있는 문단이 있다
 	table := b.table && depth == len(b.nest)
 	b.paragraph, b.table = false, false
+	opened := 0 // 이 줄에서 연 블록 수
 	open := func(width int) {
 		b.nest = append(b.nest[:depth], width)
 		depth++
 		paragraph, table = false, false
+		opened++
 	}
 	for {
 		body := strings.TrimLeft(rest, " ")
@@ -135,13 +146,13 @@ func (b *blockReader) next(line string) lineKind {
 			b.nest = b.nest[:depth]
 			return lineProse
 		}
-		if m := footnoteHead.FindString(body); m != "" {
-			open(4)
+		if m := footnoteHead.FindString(body); m != "" && opened < maxOpens {
+			open(noteBlock)
 			rest = body[len(m):]
 			continue
 		}
 		m := listMarker.FindStringSubmatch(body)
-		if m == nil {
+		if m == nil || opened >= maxOpens {
 			table = table || interrupts && b.columns == columns(body) && tableRule.MatchString(body)
 			break
 		}
@@ -173,6 +184,9 @@ func (b *blockReader) next(line string) lineKind {
 	return lineProse
 }
 
+// inNote는 방금 읽은 줄이 각주 안인지다. 각주를 여는 줄도 안이다.
+func (b *blockReader) inNote() bool { return slices.Contains(b.nest, noteBlock) }
+
 // columns는 표의 한 줄로 볼 때의 칸 수다. `|` 하나뿐인 줄은 표의 머리가 되지 못한다.
 func columns(line string) int {
 	if strings.TrimSpace(line) == "|" {
@@ -189,6 +203,9 @@ func (b *blockReader) inside(line string, width int, empty bool) (rest string, o
 	if width == quoteBlock {
 		rest, ok = strings.CutPrefix(body, ">")
 		return strings.TrimPrefix(rest, " "), ok && indent < 4
+	}
+	if width == noteBlock {
+		width = noteIndent
 	}
 	if indent >= width {
 		return line[width:], true
@@ -236,24 +253,25 @@ func expandTabs(line string) string {
 	return out.String()
 }
 
-// proseLines는 코드 블록 밖의 줄이다. 일감 글에서 권한과 조건을 읽는 자리는 모두 이것을 거친다.
+// proseLines는 코드 블록과 각주 밖의 줄이다. 일감 글에서 권한과 조건을 읽는 자리는 모두 이것을 거친다.
+// GitHub은 부르지 않는 각주와 이름이 같은 둘째 각주를 화면에 내지 않는다. 부르는 각주도 읽지 않는다.
 // 닫히지 않은 블록은 그것을 감싼 블록의 끝까지, 감싼 것이 없으면 글의 끝까지다.
 func proseLines(body string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		var b blockReader
 		for line := range strings.SplitSeq(body, "\n") {
-			if b.next(line) == lineProse && !yield(line) {
+			if b.next(line) == lineProse && !b.inNote() && !yield(line) {
 				return
 			}
 		}
 	}
 }
 
-// codeMark는 숨은 글을 지워 코드 블록 밖으로 나온 줄의 머리다. 제목, 목록 항목, 울타리, 「테스트 삭제 허용」 줄로 읽히지 않게 한다.
+// codeMark는 숨은 글을 지워 코드 블록이나 각주 밖으로 나온 줄의 머리다. 제목, 목록 항목, 울타리, 「테스트 삭제 허용」 줄로 읽히지 않게 한다.
 const codeMark = "| "
 
-// keepInCode는 숨은 글을 지우기 전에 코드 블록 안이던 줄이 지운 뒤 밖으로 나왔으면 앞에 codeMark를 붙인다.
-// 지운 글이 울타리를 삼키거나 울타리 앞의 글이 지워지면 화면의 코드 블록이 지운 글에서는 다른 자리에서 닫힌다.
+// keepInCode는 숨은 글을 지우기 전에 코드 블록이나 각주 안이던 줄이 지운 뒤 밖으로 나왔으면 앞에 codeMark를 붙인다.
+// 지운 글이 울타리나 각주 머리를 삼키거나 울타리 앞의 글이 지워지면 화면의 코드 블록이 지운 글에서는 다른 자리에서 닫힌다.
 // 읽는 데 상관없는 줄은 그대로 둔다.
 // raw는 원래 글, removed는 지운 바이트, clean은 지운 뒤의 글이다.
 func keepInCode(raw string, removed []bool, clean string) string {
@@ -262,8 +280,8 @@ func keepInCode(raw string, removed []bool, clean string) string {
 	}
 	text := normalizeNewlines(raw)
 	shown := readLines(text)
-	// 지운 뒤의 줄마다 원래 글의 코드 블록 안, 여는 줄, HTML 블록에서 온 글자가 있는지
-	type origin struct{ code, opens, raw bool }
+	// 지운 뒤의 줄마다 원래 글의 코드 블록 안, 여는 줄, HTML 블록, 각주에서 온 글자가 있는지
+	type origin struct{ code, opens, raw, note bool }
 	from, line := []origin{{}}, 0
 	for i, r := range raw {
 		last := &from[len(from)-1]
@@ -275,6 +293,7 @@ func keepInCode(raw string, removed []bool, clean string) string {
 			last.code = last.code || shown[line].kind == lineCode
 			last.opens = last.opens || shown[line].kind == lineOpens
 			last.raw = last.raw || shown[line].raw
+			last.note = last.note || shown[line].note
 		}
 		if text[i] == '\n' {
 			line++
@@ -287,8 +306,9 @@ func keepInCode(raw string, removed []bool, clean string) string {
 		before.nest = slices.Clone(reader.nest)
 		kind := reader.next(line)
 		pre := reader.raw && !reader.join && reader.html != nil && reader.pre // 이 줄이 <pre>를 열었다
-		code := from[i].code && (kind == lineCloses || pre || kind == lineProse && grants(line))
-		if code || kind == lineOpens && !from[i].opens || pre && !from[i].raw {
+		read := kind == lineProse && !reader.inNote() && grants(line)         // 권한으로 읽히는 줄이다
+		code := from[i].code && (kind == lineCloses || pre || read)
+		if code || from[i].note && read || kind == lineOpens && !from[i].opens || pre && !from[i].raw {
 			reader, lines[i] = before, codeMark+line
 			reader.next(lines[i])
 		}
@@ -296,7 +316,7 @@ func keepInCode(raw string, removed []bool, clean string) string {
 	return strings.Join(lines, "\n")
 }
 
-// grants는 코드 블록 밖에서 제목, 목록 항목, 「테스트 삭제 허용」으로 읽히는 줄인지다.
+// grants는 코드 블록과 각주 밖에서 제목, 목록 항목, 「테스트 삭제 허용」으로 읽히는 줄인지다.
 func grants(line string) bool {
 	text := strings.TrimSpace(line)
 	return headingLine.MatchString(text) || listItem.MatchString(line) || strings.HasPrefix(text, allowTestDeletion)

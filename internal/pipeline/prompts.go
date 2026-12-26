@@ -59,7 +59,7 @@ func Criteria(body string) []string {
 }
 
 // readCriteria는 완료 조건 절의 목록 항목, 모든 제목 줄(소문자), 완료 조건 절이 있었는지를 읽는다.
-// 코드 블록 안의 줄은 세지 않는다(proseLines). 아래의 허용 경로와 테스트 삭제 허용도 같다.
+// 코드 블록과 각주 안의 줄은 세지 않는다(proseLines). 아래의 허용 경로와 테스트 삭제 허용도 같다.
 func readCriteria(body string) (criteria, titles []string, found bool) {
 	inSection := false
 	for line := range proseLines(body) {
@@ -107,7 +107,7 @@ func readAllowedPaths(body string) (paths []string, problem string) {
 	return scopeOf(proseLines(body))
 }
 
-// scopeOf는 코드 블록 밖의 줄에서 고쳐도 되는 경로와 그 문제를 읽는다.
+// scopeOf는 코드 블록과 각주 밖의 줄에서 고쳐도 되는 경로와 그 문제를 읽는다.
 func scopeOf(lines iter.Seq[string]) (paths []string, problem string) {
 	inSection, n := false, 0
 	for line := range lines {

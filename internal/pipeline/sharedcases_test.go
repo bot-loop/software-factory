@@ -328,7 +328,7 @@ func coreWords(t *testing.T, prefix string) []string {
 
 func TestJudge_SharedCases(t *testing.T) {
 	t.Run("spec", func(t *testing.T) {
-		sharedCases(t, "spec.json", 167, func(_ *testing.T, c specCase) specCase {
+		sharedCases(t, "spec.json", 193, func(_ *testing.T, c specCase) specCase {
 			raw := grantsOf(c.Body)
 			c.Problem, c.Criteria = SpecProblem(c.Body, c.Required), raw.Criteria
 			c.Allowed, c.MayDelete, c.Seen = raw.Allowed, raw.MayDelete, nil
