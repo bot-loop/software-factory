@@ -93,3 +93,45 @@ func TestSecrets_IncludesFactorydToken(t *testing.T) {
 		t.Errorf("호스트 Runner가 FACTORYD_TOKEN을 지우지 않습니다: Drop %q, AgentKeep %q", host.Drop, host.AgentKeep)
 	}
 }
+
+// agent.auth를 적지 않은 host 방식에서 Claude의 API 인증 둘은 똑같이 다룬다.
+// 비밀값 목록에 있고, 준비와 검증 단계에서 지워지고, 에이전트 단계에는 값이 그대로 간다.
+func TestBuild_HostClaudeKeysAreSecrets(t *testing.T) {
+	clearSecretEnv(t)
+	cfg, root, err := loadConfig(writeConfig(t, "sandbox: {kind: host}\n"+validRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
+		value := "fake-value-of-" + name
+		t.Setenv(name, value)
+		deps, err := build(cfg, root, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if deps.Secrets[name] != value {
+			t.Errorf("비밀값 목록에 %s가 없습니다", name)
+		}
+		for phase, want := range map[runner.Phase]string{runner.PhaseSetup: "", runner.PhaseVerify: "", runner.PhaseAgent: value} {
+			out, exit, err := deps.Runner.Run(t.Context(), t.TempDir(), phase, []string{"sh", "-c", `printf %s "$` + name + `"`}, "")
+			if err != nil || exit != 0 || out != want {
+				t.Errorf("단계 %v의 %s = %q, 기대 %q (exit=%d err=%v)", phase, name, out, want, exit, err)
+			}
+		}
+	}
+}
+
+// 구독 인증을 피하는 이름은 값이 비밀이면 비밀값 목록에도 있어야 한다.
+// 새 이름을 더하면 비밀값 목록이나 아래의 비밀이 아닌 이름 가운데 한쪽에 적어야 통과한다.
+func TestRouteEnvs_SecretOnesAreListed(t *testing.T) {
+	plain := []string{
+		"ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
+		"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_BASE_URL",
+	}
+	names := secretNames(config{})
+	for _, name := range slices.Concat(claudeRouteEnvs, codexRouteEnvs) {
+		if slices.Contains(names, name) == slices.Contains(plain, name) {
+			t.Errorf("%s: 비밀값 목록과 비밀이 아닌 이름 가운데 한쪽에만 있어야 합니다", name)
+		}
+	}
+}

@@ -174,6 +174,7 @@ const (
 	jiraTokenEnv = "JIRA_API_TOKEN"
 	// Claude Code의 인증 환경변수. claude -p는 API 키가 있으면 구독 토큰을 쓰지 않는다.
 	apiKeyEnv     = "ANTHROPIC_API_KEY"
+	authTokenEnv  = "ANTHROPIC_AUTH_TOKEN"
 	oauthTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
 	// OpenAI Codex CLI의 API 키 환경변수. 있으면 ChatGPT 로그인을 두고 API로 과금될 수 있다.
 	openaiKeyEnv = "OPENAI_API_KEY"
@@ -187,7 +188,7 @@ const (
 // claudeRouteEnvs는 claude가 구독 로그인과 구독 토큰을 두고 다른 인증이나 다른 주소로 요청을 보내게 하는 환경변수다.
 // 인증 우선순위는 https://code.claude.com/docs/en/authentication 「Authentication precedence」.
 var claudeRouteEnvs = []string{
-	apiKeyEnv, "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
+	apiKeyEnv, authTokenEnv, "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
 }
 
@@ -204,7 +205,7 @@ var ghTokenEnvs = []string{"GH_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE
 // 가림과 올릴 내용 검사(secrets), host 방식이 자식 프로세스에서 지우는 이름이 이 목록 하나를 쓴다.
 func secretNames(cfg config) []string {
 	names := append([]string{tokenEnv}, ghTokenEnvs...)
-	names = append(names, jiraTokenEnv, apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv, factorydTokenEnv)
+	names = append(names, jiraTokenEnv, apiKeyEnv, authTokenEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv, factorydTokenEnv)
 	names = append(names, cfg.Sandbox.AgentEnv...)
 	for _, name := range []string{cfg.Notifier.URLEnv, cfg.Heartbeat.URLEnv} {
 		if name != "" {
@@ -456,7 +457,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 			return d, errors.New("sandbox.kind가 host면 agent_network, agent_allow, agent_env는 쓸 수 없습니다 (격리가 없어 적용되지 않습니다)")
 		}
 		// 비밀값 이름(agent_env는 여기서 늘 비어 있다)을 자식 프로세스에서 지운다. 같은 사용자 권한이라 막는 장치는 아니다(runner.Host).
-		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv},
+		host := runner.Host{Drop: secretNames(cfg), AgentKeep: []string{apiKeyEnv, authTokenEnv, oauthTokenEnv, openaiKeyEnv, codexKeyEnv},
 			Offline: cfg.Sandbox.VerifyOffline}
 		if subscription {
 			// 구독으로 가지 않게 하는 이름은 비밀값이 아니어도 모든 단계에서 지운다. 설정 파일의 apiKeyHelper는 여기서 못 막아 run·poll이 claude auth status로 본다.

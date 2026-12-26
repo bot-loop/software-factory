@@ -323,12 +323,15 @@ mod tests {
     #[test]
     fn secrets_come_from_base_names_and_config() {
         let env = |name: &str| match name {
-            "GH_TOKEN" | "HOOK" => Some(format!("{name}-fake-value")),
+            "GH_TOKEN" | "ANTHROPIC_AUTH_TOKEN" | "HOOK" => Some(format!("{name}-fake-value")),
             "GITHUB_TOKEN" | "TINY" => Some("short".to_string()),
             _ => None,
         };
         let base = base_secrets(env);
-        assert_eq!(base.values, ["GH_TOKEN-fake-value"]);
+        assert_eq!(
+            base.values,
+            ["GH_TOKEN-fake-value", "ANTHROPIC_AUTH_TOKEN-fake-value"]
+        );
         assert!(base.unknown.contains(&"GITHUB_TOKEN") && base.unknown.contains(&TOKEN_ENV));
         assert!(!base.unknown.contains(&"GH_TOKEN"));
 
