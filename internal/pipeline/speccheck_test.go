@@ -267,7 +267,7 @@ func TestParseSpecCheck(t *testing.T) {
 	}
 	got, err = ParseSpecCheck(`{"ready":true,"questions":[]}
 {"note":"ready 없음"}`)
-	if err != nil || !got.Ready || len(got.Questions) != 0 {
-		t.Errorf("%+v, %v", got, err)
+	if err == nil || got.Ready || len(got.Questions) != 0 {
+		t.Errorf("마지막 객체에 ready가 없는데 앞의 것을 읽음: %+v, %v", got, err)
 	}
 }

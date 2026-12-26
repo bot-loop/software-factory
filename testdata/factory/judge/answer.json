@@ -499,17 +499,17 @@
     "keyed": "- 지적"
   },
   {
-    "name": "모르는 판정 앞의 승인",
+    "name": "모르는 판정이면 앞의 승인을 쓰지 않음",
     "answer": "{\"verdict\":\"approve\"} {\"verdict\":\"maybe\"}",
     "blocked": null,
     "questions": [],
     "deletes": [],
     "mismatches": [],
     "review": {
-      "verdict": "approve"
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
     },
     "review_by_item": {
-      "verdict": "approve"
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
     },
     "spec_check": {
       "ready": false,
@@ -589,17 +589,23 @@
     "keyed": "- 지적"
   },
   {
-    "name": "안쪽 객체의 판정을 먼저 봄",
+    "name": "안쪽 객체의 판정은 보지 않음",
     "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"x\"],\"extra\":{\"verdict\":\"approve\"}}",
     "blocked": null,
     "questions": [],
     "deletes": [],
     "mismatches": [],
     "review": {
-      "verdict": "approve"
+      "verdict": "request_changes",
+      "issues": [
+        "x"
+      ]
     },
     "review_by_item": {
-      "verdict": "approve"
+      "verdict": "request_changes",
+      "issues": [
+        "x"
+      ]
     },
     "spec_check": {
       "ready": false,
@@ -610,7 +616,7 @@
     "keyed": "- 지적"
   },
   {
-    "name": "안쪽 객체가 판정이 아니면 바깥",
+    "name": "안쪽 객체가 판정이 아님",
     "answer": "{\"verdict\":\"approve\",\"extra\":{\"a\":{\"b\":1}}}",
     "blocked": null,
     "questions": [],
@@ -681,17 +687,17 @@
     "keyed": "- 지적"
   },
   {
-    "name": "뒤에 붙은 글",
+    "name": "뒤에 다른 글이 붙음",
     "answer": "{\"verdict\":\"approve\"}}}]] 끝",
     "blocked": null,
     "questions": [],
     "deletes": [],
     "mismatches": [],
     "review": {
-      "verdict": "approve"
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
     },
     "review_by_item": {
-      "verdict": "approve"
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
     },
     "spec_check": {
       "ready": false,
@@ -905,7 +911,7 @@
   },
   {
     "name": "열쇠의 긴 s와 켈빈 기호",
-    "answer": "{\"verdict\":\"request_changes\",\"iſſues\":[\"a\"]} {\"Keys\":[\"a-b\"]}",
+    "answer": "{\"verdict\":\"request_changes\",\"iſſues\":[\"a\"],\"Keys\":[\"a-b\"]}",
     "n": 1,
     "blocked": null,
     "questions": [],
@@ -1504,7 +1510,7 @@
     "keyed": "- 지적"
   },
   {
-    "name": "명세 검사: ready가 없으면 앞의 것",
+    "name": "명세 검사: ready가 없으면 앞의 것을 쓰지 않음",
     "answer": "{\"ready\":true} {\"questions\":[\"a\"]}",
     "blocked": null,
     "questions": [],
@@ -1517,14 +1523,15 @@
       "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
     },
     "spec_check": {
-      "ready": true,
-      "questions": []
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
     },
     "keys": [],
     "keyed": "- 지적"
   },
   {
-    "name": "명세 검사: ready가 null",
+    "name": "명세 검사: ready가 null이면 앞의 것을 쓰지 않음",
     "answer": "{\"ready\":true} {\"ready\":true,\"ready\":null}",
     "blocked": null,
     "questions": [],
@@ -1537,8 +1544,9 @@
       "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
     },
     "spec_check": {
-      "ready": true,
-      "questions": []
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
     },
     "keys": [],
     "keyed": "- 지적"
@@ -1671,7 +1679,7 @@
     "keyed": "- 지적\n- 지적\n- 지적"
   },
   {
-    "name": "지문: null이면 앞의 것",
+    "name": "지문: null이면 앞의 것을 쓰지 않음",
     "answer": "{\"keys\":[\"a\"]} {\"keys\":null}",
     "n": 1,
     "blocked": null,
@@ -1690,9 +1698,9 @@
       "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
     },
     "keys": [
-      "a"
+      ""
     ],
-    "keyed": "- [a] 지적\n- 지적"
+    "keyed": "- 지적\n- 지적"
   },
   {
     "name": "지문: 소문자로 바뀌는 켈빈 기호",
@@ -1743,5 +1751,707 @@
       ""
     ],
     "keyed": "- 지적\n- 지적\n- 지적"
+  },
+  {
+    "name": "잘린 반려 앞의 승인",
+    "answer": "{\"verdict\":\"approve\",\"issues\":[]}\n{\"verdict\":\"request_changes\",\"issues\":[\"비밀값 노출\"",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "안쪽 객체에 승인이 든 반려",
+    "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"비밀값 노출\"],\"example\":{\"verdict\":\"approve\",\"issues\":[]}}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "verdict": "request_changes",
+      "issues": [
+        "비밀값 노출"
+      ]
+    },
+    "review_by_item": {
+      "verdict": "request_changes",
+      "issues": [
+        "비밀값 노출"
+      ]
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "안쪽 승인 바로 뒤에서 잘린 반려",
+    "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"비밀값 노출\"],\"example\":{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "앞에 승인, 안쪽 승인 바로 뒤에서 잘린 반려",
+    "answer": "{\"verdict\":\"approve\",\"issues\":[]}\n{\"verdict\":\"request_changes\",\"issues\":[\"비밀값 노출\"],\"example\":{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "이름의 따옴표가 빠진 반려가 안쪽 승인 뒤에서 잘림",
+    "answer": "{verdict:\"request_changes\",\"example\":{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "이름 가운데서 잘린 객체 앞의 승인",
+    "answer": "{\"verdict\":\"approve\",\"issues\":[]} {\"verd",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "승인 뒤에 글",
+    "answer": "{\"verdict\":\"approve\",\"issues\":[]}\n다시 보니 반려해야 합니다.",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "해석되지 않는 반려 앞의 승인",
+    "answer": "{\"verdict\":\"approve\",\"issues\":[]} {\"verdict\":\"request_changes\",\"issues\":[\"a\",]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "형이 다른 반려 앞의 승인",
+    "answer": "{\"verdict\":\"approve\",\"issues\":[]} {\"verdict\":\"request_changes\",\"issues\":\"a\"}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "목록에 든 판정",
+    "answer": "[{\"verdict\":\"request_changes\",\"issues\":[\"비밀값 노출\"]},{\"verdict\":\"approve\",\"issues\":[]}]",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "잘린 문자열 속의 승인 글",
+    "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"{\\\"verdict\\\":\\\"approve\\\"}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "문자열 속의 닫지 않은 중괄호",
+    "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"if x { 뒤\",\"{\\\"a\\\": 1\"]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "verdict": "request_changes",
+      "issues": [
+        "if x { 뒤",
+        "{\"a\": 1"
+      ]
+    },
+    "review_by_item": {
+      "verdict": "request_changes",
+      "issues": [
+        "if x { 뒤",
+        "{\"a\": 1"
+      ]
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "앞의 설명에 코드와 읽히지 않는 객체",
+    "answer": "`if x {`와 []string{\"a\", \"b\"}, `{\"id\": user.id, \"s\": \"}\"}`, T{Name: x}, {\"a\":{\"b\":1}}를 봄\n\n{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "verdict": "approve"
+    },
+    "review_by_item": {
+      "verdict": "approve"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "앞의 설명과 코드 블록",
+    "answer": "확인함.\n\n```json\n{\"verdict\":\"approve\",\"issues\":[]}\n```\n",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "verdict": "approve"
+    },
+    "review_by_item": {
+      "verdict": "approve"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "앞의 설명에서 닫히지 않은 객체",
+    "answer": "`{\"id\": 1, ...`를 봄\n{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "줄 안의 코드로 감싼 판정",
+    "answer": "판정: `{\"verdict\":\"approve\",\"issues\":[]}`",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "verdict": "approve"
+    },
+    "review_by_item": {
+      "verdict": "approve"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "명세 검사: 잘린 질문 앞의 통과",
+    "answer": "{\"ready\":true,\"questions\":[]}\n{\"ready\":false,\"questions\":[\"무엇을",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "명세 검사: 안쪽 객체에 통과가 든 질문",
+    "answer": "{\"ready\":false,\"questions\":[\"무엇을?\"],\"example\":{\"ready\":true}}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [
+        "무엇을?"
+      ]
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "명세 검사: 안쪽 통과 바로 뒤에서 잘린 질문",
+    "answer": "{\"ready\":false,\"questions\":[\"무엇을?\"],\"example\":{\"ready\":true}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "명세 검사: 뒤에 다른 글",
+    "answer": "{\"ready\":true,\"questions\":[]} 다만 확인이 필요함",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "지문: 잘린 것 앞의 지문",
+    "answer": "{\"keys\":[\"old-key\"]} {\"keys\":[\"new-",
+    "n": 1,
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [
+      ""
+    ],
+    "keyed": "- 지적\n- 지적"
+  },
+  {
+    "name": "지문: 안쪽 객체의 지문은 보지 않음",
+    "answer": "{\"keys\":[\"outer-key\"],\"example\":{\"keys\":[\"inner-key\"]}}",
+    "n": 1,
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [
+      "outer-key"
+    ],
+    "keyed": "- [outer-key] 지적\n- 지적"
+  },
+  {
+    "name": "지문: 안쪽 지문 바로 뒤에서 잘림",
+    "answer": "{\"keys\":[\"outer-key\"],\"example\":{\"keys\":[\"inner-key\"]}",
+    "n": 1,
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [
+      ""
+    ],
+    "keyed": "- 지적\n- 지적"
+  },
+  {
+    "name": "지문: 뒤에 다른 글",
+    "answer": "{\"keys\":[\"a-b\"]} 끝",
+    "n": 1,
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [
+      ""
+    ],
+    "keyed": "- 지적\n- 지적"
+  },
+  {
+    "name": "잘린 반려의 문자열 속 닫는 중괄호",
+    "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"}\"],\"example\":{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "잘린 반려의 문자열 속 이스케이프한 따옴표와 닫는 중괄호",
+    "answer": "{\"verdict\":\"request_changes\",\"issues\":[\"\\\"}\"],\"example\":{\"verdict\":\"approve\",\"issues\":[]}",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "승인 뒤에 여는 중괄호만 남기고 잘림",
+    "answer": "{\"verdict\":\"approve\"}\n{",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "승인 뒤에 여는 중괄호와 코드 블록 닫기",
+    "answer": "{\"verdict\":\"approve\"}\n{ \n```",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "승인 뒤에 여는 중괄호 둘",
+    "answer": "{\"verdict\":\"approve\"}\n{ {",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "승인 뒤에 새 코드 블록을 열고 잘림",
+    "answer": "{\"verdict\":\"approve\"}\n```json\n{",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "명세 검사: 통과 뒤에 여는 중괄호만 남기고 잘림",
+    "answer": "{\"ready\":true,\"questions\":[]}\n{",
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [],
+    "keyed": "- 지적"
+  },
+  {
+    "name": "지문: 지문 뒤에 여는 중괄호만 남기고 잘림",
+    "answer": "{\"keys\":[\"a-b\"]}\n{",
+    "n": 1,
+    "blocked": null,
+    "questions": [],
+    "deletes": [],
+    "mismatches": [],
+    "review": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "review_by_item": {
+      "error": "리뷰 답에서 판정(JSON)을 읽지 못했습니다"
+    },
+    "spec_check": {
+      "ready": false,
+      "questions": [],
+      "error": "명세 검사 답에서 결과(JSON)를 읽지 못했습니다"
+    },
+    "keys": [
+      ""
+    ],
+    "keyed": "- 지적\n- 지적"
   }
 ]

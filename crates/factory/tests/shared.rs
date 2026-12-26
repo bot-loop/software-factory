@@ -395,6 +395,46 @@ fn answers_match_go() {
     });
 }
 
+/// 사례 파일의 기대값과 따로 둔다. 기대값은 Go가 다시 쓸 수 있어 잘못된 승인이 그대로 적힐 수 있다.
+#[test]
+fn cut_or_nested_rejection_is_never_a_pass() {
+    let cut = r#"{"verdict":"approve","issues":[]}
+{"verdict":"request_changes","issues":["비밀값 노출""#;
+    assert_eq!(answer::parse_review(cut), Err(AnswerError::NoVerdict));
+
+    let nested = r#"{"verdict":"request_changes","issues":["비밀값 노출"],"example":{"verdict":"approve","issues":[]}}"#;
+    let review = answer::parse_review(nested).expect("판정을 읽지 못함");
+    assert_eq!(review.verdict.as_str(), "request_changes");
+    assert_eq!(review.issues, ["비밀값 노출"]);
+    // 안쪽 승인의 바로 뒤에서 잘림
+    let cut = &nested[..nested.len() - 1];
+    assert_eq!(answer::parse_review(cut), Err(AnswerError::NoVerdict));
+
+    let cut = r#"{"ready":true,"questions":[]}
+{"ready":false,"questions":["무엇을"#;
+    assert_eq!(answer::parse_spec_check(cut), Err(AnswerError::NoSpecCheck));
+
+    let cut = r#"{"keys":["old-key"]} {"keys":["new-"#;
+    assert_eq!(answer::parse_keys(cut, 1), [""]);
+}
+
+#[test]
+fn cut_right_after_brace_is_never_a_pass() {
+    for tail in ["\n{", "\n{ \n```", "\n{ {", "\n```json\n{"] {
+        let review = answer::parse_review(&format!(r#"{{"verdict":"approve","issues":[]}}{tail}"#));
+        assert_eq!(review, Err(AnswerError::NoVerdict), "{tail:?}");
+        let spec = answer::parse_spec_check(&format!(r#"{{"ready":true,"questions":[]}}{tail}"#));
+        assert_eq!(spec, Err(AnswerError::NoSpecCheck), "{tail:?}");
+        let keys = answer::parse_keys(&format!(r#"{{"keys":["a-b"]}}{tail}"#), 1);
+        assert_eq!(keys, [""], "{tail:?}");
+    }
+    for before in ["{중괄호}를 봄\n", "`if x {`를 봄\n"] {
+        let review = answer::parse_review(&format!(r#"{before}{{"verdict":"approve"}}"#));
+        let review = review.expect("설명 글 뒤의 판정을 읽지 못함");
+        assert_eq!(review.verdict.as_str(), "approve", "{before:?}");
+    }
+}
+
 fn patterns(sources: &[&str]) -> Vec<Regex> {
     let compile = |s: &&str| Regex::new(s).expect("기본 패턴이 틀림");
     sources.iter().map(compile).collect()

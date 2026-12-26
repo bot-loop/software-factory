@@ -60,23 +60,18 @@ func KeysPrompt(issues, known []string) string {
 	return b.String()
 }
 
-// ParseKeys는 답의 마지막 JSON에서 지문을 읽어 지적 n개에 맞춘다.
+// ParseKeys는 답을 끝맺는 JSON 객체 하나(lastObject)에서 지문을 읽어 지적 n개에 맞춘다. 읽지 못하면 모두 빈 값이다.
 // 지문 수가 n과 다르면 어느 지적의 지문인지 알 수 없어 모두 빈 값이다. 꼴이 틀린 지문도 그 자리만 빈 값이다.
 func ParseKeys(answer string, n int) []string {
 	keys := make([]string, n)
-	for start := strings.LastIndex(answer, "{"); start >= 0; start = strings.LastIndex(answer[:start], "{") {
-		var r struct {
-			Keys []string `json:"keys"`
-		}
-		if err := json.NewDecoder(strings.NewReader(answer[start:])).Decode(&r); err != nil || r.Keys == nil {
-			continue
-		}
-		if len(r.Keys) == n {
-			for i, k := range r.Keys {
-				keys[i] = NormalizeKey(k)
-			}
-		}
+	var r struct {
+		Keys []string `json:"keys"`
+	}
+	if err := json.Unmarshal([]byte(lastObject(answer)), &r); err != nil || len(r.Keys) != n {
 		return keys
+	}
+	for i, k := range r.Keys {
+		keys[i] = NormalizeKey(k)
 	}
 	return keys
 }
