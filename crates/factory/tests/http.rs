@@ -25,7 +25,7 @@ use factory::judge::markup::to_markdown;
 use factory::judge::outgoing::{Masked, Masker, Secrets};
 use factory::judge::spec;
 use factory::roles::{
-    Cancel, ChangeRequest, Notifier, Publisher, ReviewEnd, RoleError, Stop, Tracker,
+    Cancel, ChangeRequest, CheckReader, Notifier, Publisher, ReviewEnd, RoleError, Stop, Tracker,
 };
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
@@ -528,6 +528,7 @@ fn github_requests_match_go() {
             client: client.clone(),
             reviewers: s.reviewers.clone(),
             closes_issue: s.closes_issue,
+            masker: Arc::new(Masker::new(&Secrets::default())),
         };
         let tracker = github::Tracker {
             client,
@@ -1053,4 +1054,56 @@ fn a_failed_heartbeat_does_not_stop_the_others() {
         ]
     );
     assert_eq!((bad.got().len(), multiple.got().len()), (1, 1));
+}
+
+/// check의 글은 가린 뒤에 자른다. 먼저 자르면 자르는 자리에 걸린 비밀값의 앞 조각이 남는다.
+/// Go `TestPublisher_FailedChecksRedactsBeforeCut`.
+#[test]
+fn check_body_is_masked_before_cut() {
+    const SECRET: &str = "Zq7!Xv9#Kp2$Lm4&Rt6*"; // 채우는 글자와 겹치지 않는 가짜 값
+    const MAX: usize = 2000;
+    let secrets: Secrets = [("KEY".to_string(), SECRET.to_string())]
+        .into_iter()
+        .collect();
+    let masker = Arc::new(Masker::new(&secrets));
+    // 먼저 자르면 비밀값의 앞 `keep`글자가 남는 글
+    let straddling =
+        |keep: usize| format!("{}{SECRET}{}", "가".repeat(MAX - keep), "나".repeat(100));
+    let cut = |s: String| s.chars().take(MAX).collect::<String>();
+    let mut rows = vec![
+        (format!("실패 {SECRET} 끝"), "실패 *** 끝".to_string()),
+        ("가".repeat(MAX + 100), "가".repeat(MAX)),
+    ];
+    // 경계가 값의 앞, 가운데, 뒤
+    for keep in [1, SECRET.len() / 2, SECRET.len() - 1] {
+        let summary = straddling(keep);
+        let want = cut(summary.replace(SECRET, "***"));
+        rows.push((summary, want));
+    }
+    for (summary, want) in rows {
+        let run = serde_json::json!({
+            "name": "test", "status": "completed", "conclusion": "failure",
+            "output": {"title": "", "summary": summary},
+        });
+        let server = Server::answers(vec![
+            answer(200, &[], r#"[{"number":5,"head":{"sha":"abc"}}]"#),
+            answer(
+                200,
+                &[],
+                &serde_json::json!({"check_runs": [run]}).to_string(),
+            ),
+        ]);
+        let publisher = github::Publisher {
+            client: github("", &server.url("")),
+            reviewers: Vec::new(),
+            closes_issue: false,
+            masker: Arc::clone(&masker),
+        };
+        let found = CheckReader::failed_checks(&publisher, &Cancel::new(), "factory/7");
+        let failed = found.unwrap().expect("열린 PR").failed;
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].body, want);
+        let body = &failed[0].body;
+        assert!(!body.contains(|c| "ZqXvKpLmRt!#$&".contains(c)));
+    }
 }

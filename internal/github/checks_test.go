@@ -43,3 +43,37 @@ func TestPublisher_FailedChecks(t *testing.T) {
 	}
 	var _ core.CheckReader = Publisher{}
 }
+
+// check의 글은 가린 뒤에 자른다. 먼저 자르면 자르는 자리에 걸린 비밀값의 앞 조각이 남는다.
+func TestPublisher_FailedChecksRedactsBeforeCut(t *testing.T) {
+	const secret = "Zq7!Xv9#Kp2$Lm4&Rt6*" // 채우는 글자와 겹치지 않는 가짜 값
+	redact := func(s string) string { return strings.ReplaceAll(s, secret, "***") }
+	// straddling은 먼저 자르면 비밀값의 앞 keep글자가 남는 글이다
+	straddling := func(keep int) string {
+		return strings.Repeat("가", checkBodyMax-keep) + secret + strings.Repeat("나", 100)
+	}
+	cut := func(s string) string { return string([]rune(s)[:min(len([]rune(s)), checkBodyMax)]) }
+	cases := []struct{ name, summary, want string }{
+		{"상한보다 짧은 글", "실패 " + secret + " 끝", "실패 *** 끝"},
+		{"비밀값이 없는 긴 글", strings.Repeat("가", checkBodyMax+100), strings.Repeat("가", checkBodyMax)},
+		{"경계가 값의 앞", straddling(1), cut(redact(straddling(1)))},
+		{"경계가 값의 가운데", straddling(len(secret) / 2), cut(redact(straddling(len(secret) / 2)))},
+		{"경계가 값의 뒤", straddling(len(secret) - 1), cut(redact(straddling(len(secret) - 1)))},
+	}
+	for _, c := range cases {
+		f := &fakeAPI{t: t, responses: map[string]string{
+			"GET /pulls":                  `[{"number":5,"head":{"sha":"abc"}}]`,
+			"GET /commits/abc/check-runs": `{"check_runs":[{"name":"test","status":"completed","conclusion":"failure","output":{"title":"","summary":"` + c.summary + `"}}]}`,
+		}}
+		_, failed, err := Publisher{Client: f.client(), Redact: redact}.FailedChecks(context.Background(), "factory/7")
+		if err != nil || len(failed) != 1 {
+			t.Fatalf("%s: 실패 = %+v, 오류 = %v", c.name, failed, err)
+		}
+		if failed[0].Body != c.want {
+			t.Errorf("%s: 글의 끝 = %q", c.name, failed[0].Body[max(0, len(failed[0].Body)-60):])
+		}
+		if strings.ContainsAny(failed[0].Body, "ZqXvKpLmRt!#$&") {
+			t.Errorf("%s: 비밀값의 조각이 남았습니다", c.name)
+		}
+	}
+}

@@ -4,7 +4,7 @@
 //! `status:in-progress`, `status:review`, 닫힘은 done. 선행 일감은 본문의 "Blocked by #12" 줄에서 읽는다.
 
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use gocompat::gofmt::quote;
 use jiff::tz::TimeZone;
@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use super::http::{self, decode, query, segment, Auth, Method, Request, Url};
 use super::re;
 use crate::core::{priority_rank, Feedback, Status, Task};
-use crate::judge::outgoing::Masked;
+use crate::judge::outgoing::{Masked, Masker};
 use crate::roles::{
     self, Cancel, ChangeRequest, Created, FailedChecks, MergeCommit, ReviewEnd, ReviewedChange,
     RoleError, Settled,
@@ -371,7 +371,7 @@ pub const REWORK_MARKER: &str = "/rework";
 /// `git revert`가 커밋 메시지에 넣는 기본 문구다. 뒤에 되돌린 커밋의 전체 SHA가 온다.
 const REVERT_NOTE: &str = "This reverts commit ";
 
-/// 실패한 check 하나의 글(제목과 요약)을 지적으로 넘길 때의 글자 수 상한이다.
+/// 실패한 check 하나의 글(제목과 요약)을 지적으로 넘길 때의 글자 수 상한이다. 가린 글에 건다.
 const CHECK_BODY_MAX: usize = 2000;
 
 #[derive(Default, Deserialize)]
@@ -476,6 +476,8 @@ pub struct Publisher {
     pub reviewers: Vec<String>,
     /// 참이면 일감 ID가 이 레포의 이슈 번호다. PR 본문에 `Closes #<번호>`를 넣는다
     pub closes_issue: bool,
+    /// 실패한 check의 글은 이것으로 가린 뒤에 자른다. 뒤에서 가리면 자르는 자리에 걸린 값의 조각이 남는다
+    pub masker: Arc<Masker>,
 }
 
 impl Publisher {
@@ -636,9 +638,10 @@ impl roles::CheckReader for Publisher {
             .filter(|r| matches!(r.conclusion.as_str(), "failure" | "timed_out"));
         let failed = failed.map(|r| {
             let body = format!("{}\n{}", r.output.title, r.output.summary);
+            let body = self.masker.text(&body);
             Feedback {
                 author: format!("CI {}", r.name),
-                body: body.trim().chars().take(CHECK_BODY_MAX).collect(),
+                body: body.as_str().trim().chars().take(CHECK_BODY_MAX).collect(),
                 ..Feedback::default()
             }
         });

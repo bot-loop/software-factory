@@ -16,6 +16,7 @@ use factory::io::proc::{self, CallError, EnvPlan, ProcError, Spawn, Streams};
 use factory::io::runner::{docker_args, home_dir, host_env, Docker, Egress, Host, OFFLINE_ENV};
 use factory::io::{git, Log};
 use factory::judge::answer::{DEFAULT_LIMIT_PATTERNS, DEFAULT_TRANSIENT_PATTERNS};
+use factory::judge::outgoing::{Masker, Secrets};
 use factory::roles::{Agent, AgentError, Cancel, Phase, Ran, Runner, RunnerError, Stop};
 use regex::Regex;
 use serde::Deserialize;
@@ -293,6 +294,7 @@ fn agent(runner: Arc<dyn Runner>, retries: u32, delay: Duration) -> AgentCommand
         retry_delay: delay,
         transient_patterns: compile(DEFAULT_TRANSIENT_PATTERNS),
         log: None,
+        masker: Arc::new(Masker::new(&Secrets::default())),
     }
 }
 
@@ -1017,4 +1019,57 @@ fn verify_container_cannot_reach_the_network() {
     let argv = words(&["docker", "ps", "-aq", "--filter", &filter]);
     let left = Host::default().run(&Cancel::new(), &tree, Phase::Verify, &argv, "");
     assert_eq!(left.unwrap().output, "");
+}
+
+/// 오류에 싣는 출력은 가린 뒤에 자른다. 먼저 자르면 자르는 자리에 걸린 비밀값의 뒤 조각이 남는다. Go `TestRun_ErrorTailIsRedactedBeforeCut`.
+#[test]
+fn agent_error_tail_is_masked_before_cut() {
+    const SECRET: &str = "Zq7!Xv9#Kp2$Lm4&Rt6*"; // 채우는 글자와 겹치지 않는 가짜 값
+    const TAIL: usize = 2000;
+    let secrets: Secrets = [("KEY".to_string(), SECRET.to_string())]
+        .into_iter()
+        .collect();
+    let masker = Arc::new(Masker::new(&secrets));
+    // 먼저 자르면 비밀값의 뒤 `keep`바이트가 남는 출력
+    let straddling =
+        |keep: usize| format!("{}{SECRET}{}", "x".repeat(100), "y".repeat(TAIL - keep));
+    let cut = |s: String| s[s.len().saturating_sub(TAIL)..].to_string();
+    let masked = |s: &str| s.replace(SECRET, "***");
+    let mut rows = vec![
+        (format!("실패 {SECRET} 끝"), "실패 *** 끝".to_string()),
+        (
+            format!(" {}{}\n", "x".repeat(100), "y".repeat(TAIL)),
+            "y".repeat(TAIL),
+        ),
+    ];
+    // 경계가 값의 앞, 가운데, 뒤
+    for keep in [SECRET.len() - 1, SECRET.len() / 2, 1] {
+        let out = straddling(keep);
+        let want = cut(masked(&out));
+        rows.push((out, want));
+    }
+    for (output, want) in rows {
+        let runs = vec![ScriptedRun {
+            output,
+            exit: 1,
+            fail: String::new(),
+        }];
+        let mut command = agent(
+            Arc::new(Scripted {
+                runs,
+                calls: AtomicUsize::new(0),
+            }),
+            0,
+            Duration::ZERO,
+        );
+        command.masker = Arc::clone(&masker);
+        let ended = command.run(&Cancel::new(), Path::new("/"), "지시");
+        let Err(error) = ended else {
+            panic!("실패한 명령이 성공으로 끝남");
+        };
+        let error = error.to_string();
+        let got = error.split_once("끝났습니다: ").expect(&error).1;
+        assert_eq!(got, want);
+        assert!(!got.contains(|c| "ZqXvKpLmRt!#$&".contains(c)), "{got}");
+    }
 }

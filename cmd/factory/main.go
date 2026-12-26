@@ -364,6 +364,8 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		Reported:       state.File{Path: filepath.Join(stateDir(cfg, root), "state.json")},
 	}
 	d.Logf = pipeline.RedactLogf(d.Secrets, d.Logf)
+	// 글을 먼저 자르는 창구와 에이전트 명령에 넘긴다
+	redact := func(s string) string { return pipeline.Redact(d.Secrets, s) }
 	if cfg.mode.quiet {
 		d.Logf = func(string, ...any) {}
 	}
@@ -541,7 +543,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 		if len(reviewers) == 0 {
 			return d, errors.New("publisher.kind가 github면 publisher.reviewers가 필요합니다 (이 GitHub 계정들의 수정 요청만 반영합니다. 일감 창구도 github면 tracker.allowed_authors로 갈음합니다)")
 		}
-		d.Publisher = github.Publisher{Client: gh, Reviewers: reviewers, ClosesIssue: cfg.Tracker.Kind == "github"}
+		d.Publisher = github.Publisher{Client: gh, Reviewers: reviewers, ClosesIssue: cfg.Tracker.Kind == "github", Redact: redact}
 	default:
 		return d, fmt.Errorf("publisher.kind %q를 모릅니다 (local, github)", cfg.Publisher.Kind)
 	}
@@ -575,7 +577,7 @@ func build(cfg config, root string, j *journal.Journal, logPrefix string) (pipel
 	}
 	command := func(argv []string) agent.Command {
 		return agent.Command{Argv: argv, Runner: d.Runner, LimitPatterns: limits,
-			Retries: cfg.Agent.Retries, RetryDelay: delay, TransientPatterns: transient, Logf: d.Logf}
+			Retries: cfg.Agent.Retries, RetryDelay: delay, TransientPatterns: transient, Logf: d.Logf, Redact: redact}
 	}
 	d.Agent = command(cfg.Agent.Command)
 	info, _ := debug.ReadBuildInfo()
