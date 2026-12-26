@@ -1035,6 +1035,33 @@ fn a_bad_allowed_path_stops_before_the_agent() {
     assert_eq!(lab.end(), ["published||1", "blocked|blocked|0"]);
 }
 
+/// 화면에 보이는 범위 절이 숨은 글과 함께 지워지면 범위 검사가 꺼진 채 돌지 않게 새 일감과 재작업을 모두 멈춘다.
+#[test]
+fn a_lost_scope_stops_before_the_agent() {
+    let scope = "## 범위\n\n- 고쳐도 되는 경로: `hello.txt`\n";
+    let lost = format!("{BODY}\n설명 <!-- 뒤\n\n{scope}");
+    let why_lost = "숨은 글을 지우면 달라집니다";
+    let lab = Lab::plain();
+    let agent = writes("ok\n");
+    let mut d = lab.deps(&agent, &[]);
+    // 둘째 글은 완료 조건까지 지워진다. 화면에 있는 완료 조건이 없다고 적지 않는다
+    for body in [&lost, &format!("설명 <!-- 뒤\n\n{BODY}\n{scope}")] {
+        lab.edit(|t| t.body.clone_from(body));
+        let why = ended(&d, Outcome::Skipped);
+        assert!(why.contains(why_lost), "{why}");
+        assert!(agent.prompts().is_empty());
+    }
+
+    lab.edit(|t| t.body = format!("{BODY}\n{scope}"));
+    ended(&d, Outcome::Published);
+    lab.edit(|t| t.body = lost.clone());
+    lab.ask("고쳐 주세요");
+    let gone = Bot::new(|_, _, _, _| panic!("에이전트를 부름"));
+    d.agent = Arc::clone(&gone) as Arc<dyn Agent>;
+    let r = polled(&d).remove("T-1").unwrap();
+    assert_eq!(r.outcome, Some(Outcome::Blocked), "{r:?}");
+}
+
 /// 결함 일감은 바뀐 테스트가 고치기 전 코드에서 실패해야 올린다.
 #[test]
 fn a_bug_needs_a_test_that_fails_before_the_fix() {

@@ -32,6 +32,8 @@ type blockReader struct {
 	paragraph bool           // 앞줄이 문단이다
 	columns   int            // 그 문단의 마지막 줄을 표의 머리로 볼 때의 칸 수
 	table     bool           // 앞줄이 표다. 문단과 달리 들여쓴 줄이 이어지지 않는다
+	raw       bool           // 방금 읽은 줄이 HTML 블록의 줄이다
+	join      bool           // 방금 읽은 줄이 앞줄의 문단이나 HTML 블록에 이어진다
 }
 
 var (
@@ -59,6 +61,7 @@ var (
 // next는 다음 줄을 읽는다.
 func (b *blockReader) next(line string) lineKind {
 	rest := expandTabs(strings.TrimSuffix(line, "\r"))
+	b.raw, b.join = false, false
 	depth := 0
 	for ; depth < len(b.nest); depth++ {
 		inner, ok := b.inside(rest, b.nest[depth], b.empty && depth == len(b.nest)-1)
@@ -78,6 +81,7 @@ func (b *blockReader) next(line string) lineKind {
 	case b.fence != "":
 		return lineCode
 	case b.html != nil:
+		b.raw, b.join = true, true
 		kind := lineProse
 		if b.pre {
 			kind = lineCode
@@ -121,7 +125,7 @@ func (b *blockReader) next(line string) lineKind {
 			return lineOpens
 		}
 		if b.opensHTML(body, interrupts) {
-			b.nest = b.nest[:depth]
+			b.nest, b.raw = b.nest[:depth], true
 			return lineProse
 		}
 		if interrupts && setextLine.MatchString(body) {
@@ -165,12 +169,15 @@ func (b *blockReader) next(line string) lineKind {
 	if !paragraph {
 		b.nest = b.nest[:depth]
 	}
-	b.paragraph, b.columns = true, columns(rest)
+	b.join, b.paragraph, b.columns = paragraph, true, columns(rest)
 	return lineProse
 }
 
-// columns는 표의 한 줄로 볼 때의 칸 수다.
+// columns는 표의 한 줄로 볼 때의 칸 수다. `|` 하나뿐인 줄은 표의 머리가 되지 못한다.
 func columns(line string) int {
+	if strings.TrimSpace(line) == "|" {
+		return 0
+	}
 	line = strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(line), `\|`, ""), "|")
 	return strings.Count(strings.TrimSuffix(line, "|"), "|") + 1
 }
@@ -253,14 +260,10 @@ func keepInCode(raw string, removed []bool, clean string) string {
 	if raw == clean {
 		return clean
 	}
-	var kinds []lineKind
-	var reader blockReader
 	text := normalizeNewlines(raw)
-	for line := range strings.SplitSeq(text, "\n") {
-		kinds = append(kinds, reader.next(line))
-	}
-	// 지운 뒤의 줄마다 원래 글의 코드 블록 안과 여는 줄에서 온 글자가 있는지
-	type origin struct{ code, opens bool }
+	shown := readLines(text)
+	// 지운 뒤의 줄마다 원래 글의 코드 블록 안, 여는 줄, HTML 블록에서 온 글자가 있는지
+	type origin struct{ code, opens, raw bool }
 	from, line := []origin{{}}, 0
 	for i, r := range raw {
 		last := &from[len(from)-1]
@@ -269,22 +272,23 @@ func keepInCode(raw string, removed []bool, clean string) string {
 		case r == '\n':
 			from = append(from, origin{})
 		case r != ' ' && r != '\t' && !invisible(r):
-			last.code = last.code || kinds[line] == lineCode
-			last.opens = last.opens || kinds[line] == lineOpens
+			last.code = last.code || shown[line].kind == lineCode
+			last.opens = last.opens || shown[line].kind == lineOpens
+			last.raw = last.raw || shown[line].raw
 		}
 		if text[i] == '\n' {
 			line++
 		}
 	}
 	lines := strings.Split(clean, "\n")
-	reader = blockReader{}
+	var reader blockReader
 	for i, line := range lines {
 		before := reader
 		before.nest = slices.Clone(reader.nest)
 		kind := reader.next(line)
-		pre := reader.html != nil && reader.pre && before.html == nil
+		pre := reader.raw && !reader.join && reader.html != nil && reader.pre // 이 줄이 <pre>를 열었다
 		code := from[i].code && (kind == lineCloses || pre || kind == lineProse && grants(line))
-		if code || kind == lineOpens && !from[i].opens {
+		if code || kind == lineOpens && !from[i].opens || pre && !from[i].raw {
 			reader, lines[i] = before, codeMark+line
 			reader.next(lines[i])
 		}

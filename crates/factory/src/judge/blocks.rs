@@ -13,7 +13,7 @@ use super::spec::grants;
 
 /// GitHub 화면에서 그 줄이 코드 블록과 어떤 사이인지다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LineKind {
+pub(super) enum LineKind {
     /// 코드 블록 밖
     Prose,
     /// 코드 블록 안
@@ -57,6 +57,38 @@ struct BlockReader {
     paragraph: Option<usize>,
     /// 앞줄이 표다. 문단과 달리 들여쓴 줄이 이어지지 않는다
     table: bool,
+    /// 방금 읽은 줄이 HTML 블록의 줄이다
+    raw: bool,
+    /// 방금 읽은 줄이 앞줄의 문단이나 HTML 블록에 이어진다
+    join: bool,
+}
+
+/// 원래 글의 한 줄이다. 줄바꿈은 넣지 않는다.
+pub(super) struct TextLine {
+    pub span: Range<usize>,
+    pub kind: LineKind,
+    /// HTML 블록의 줄이다. 적은 HTML이 그대로 화면의 HTML이 된다
+    pub raw: bool,
+    /// 앞줄과 같은 문단이나 HTML 블록에 든다
+    pub join: bool,
+}
+
+/// 줄바꿈을 LF로 맞춘 글의 줄마다 블록을 읽는다.
+pub(super) fn read_lines(text: &str) -> Vec<TextLine> {
+    let mut reader = BlockReader::default();
+    let mut at = 0;
+    let lines = text.split('\n').map(|line| {
+        let kind = reader.next(line);
+        let span = at..at + line.len();
+        at = span.end + 1;
+        TextLine {
+            span,
+            kind,
+            raw: reader.raw,
+            join: reader.join,
+        }
+    });
+    lines.collect()
 }
 
 static ATX_HEADING: LazyLock<Regex> = LazyLock::new(|| re(r"^#{1,6}(?: |$)"));
@@ -107,6 +139,7 @@ impl BlockReader {
     fn next(&mut self, line: &str) -> LineKind {
         let expanded = expand_tabs(line.strip_suffix('\r').unwrap_or(line));
         let mut rest = Cow::Borrowed(expanded.as_ref());
+        (self.raw, self.join) = (false, false);
         let mut depth = 0;
         while let Some(&nest) = self.nest.get(depth) {
             let empty = self.empty && depth + 1 == self.nest.len();
@@ -131,6 +164,7 @@ impl BlockReader {
             return LineKind::Code;
         }
         if let Some(html) = self.html {
+            (self.raw, self.join) = (true, true);
             if html.end.is_match(&rest) {
                 self.html = None;
             }
@@ -169,6 +203,7 @@ impl BlockReader {
                 return LineKind::Opens;
             } else if self.opens_html(body, interrupts.is_some()) {
                 self.nest.truncate(depth);
+                self.raw = true;
                 return LineKind::Prose;
             } else if interrupts.is_some() && SETEXT_LINE.is_match(body) {
                 return LineKind::Prose;
@@ -199,6 +234,7 @@ impl BlockReader {
         if paragraph.is_none() {
             self.nest.truncate(depth);
         }
+        self.join = paragraph.is_some();
         self.paragraph = Some(columns(&rest));
         LineKind::Prose
     }
@@ -260,8 +296,11 @@ fn list_item(body: &str, interrupts: bool) -> Option<(usize, String)> {
     Some((whole - spaces + 1, left + inner))
 }
 
-/// 표의 한 줄로 볼 때의 칸 수다.
+/// 표의 한 줄로 볼 때의 칸 수다. `|` 하나뿐인 줄은 표의 머리가 되지 못한다.
 fn columns(line: &str) -> usize {
+    if line.trim() == "|" {
+        return 0;
+    }
     let line = line.trim().replace(r"\|", "");
     let line = line.strip_prefix('|').unwrap_or(&line);
     line.strip_suffix('|').unwrap_or(line).matches('|').count() + 1
@@ -302,6 +341,7 @@ const CODE_MARK: &str = "| ";
 struct Origin {
     code: bool,
     opens: bool,
+    raw: bool,
 }
 
 /// 숨은 글을 지우기 전에 코드 블록 안이던 줄이 지운 뒤 밖으로 나왔으면 앞에 `CODE_MARK`를 붙인다.
@@ -316,16 +356,16 @@ pub(super) fn keep_in_code(raw: &str, spans: &[Range<usize>], clean: String) -> 
         removed[span.clone()].fill(true);
     }
     let text = normalize_newlines(raw);
-    let mut reader = BlockReader::default();
-    let kinds: Vec<LineKind> = text.split('\n').map(|line| reader.next(line)).collect();
+    let shown = read_lines(&text);
     let (mut from, mut last, mut line) = (Vec::new(), Origin::default(), 0);
     for (i, c) in raw.char_indices() {
         if removed[i] {
         } else if c == '\n' {
             from.push(std::mem::take(&mut last));
         } else if c != ' ' && c != '\t' && !strip_hidden(c.encode_utf8(&mut [0; 4])).is_empty() {
-            last.code |= kinds[line] == LineKind::Code;
-            last.opens |= kinds[line] == LineKind::Opens;
+            last.code |= shown[line].kind == LineKind::Code;
+            last.opens |= shown[line].kind == LineKind::Opens;
+            last.raw |= shown[line].raw;
         }
         if text.as_bytes()[i] == b'\n' {
             line += 1;
@@ -337,11 +377,12 @@ pub(super) fn keep_in_code(raw: &str, spans: &[Range<usize>], clean: String) -> 
     let lines = clean.split('\n').zip(from).map(|(line, from)| {
         let before = reader.clone();
         let kind = reader.next(line);
-        let pre = reader.in_pre() && !before.in_pre();
+        // 이 줄이 `<pre>`를 열었다
+        let pre = reader.raw && !reader.join && reader.in_pre();
         let escapes = match kind {
             LineKind::Closes => from.code,
             LineKind::Opens => !from.opens,
-            LineKind::Prose => from.code && (pre || grants(line)),
+            LineKind::Prose => pre && !from.raw || from.code && (pre || grants(line)),
             LineKind::Code => false,
         };
         if !escapes {

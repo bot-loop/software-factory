@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,6 +28,8 @@ var (
 func SpecProblem(body string, required []string) string {
 	criteria, titles, found := readCriteria(body)
 	switch {
+	case strings.HasPrefix(body, lostScopeSection):
+		return AllowedPathProblem(body)
 	case !found:
 		return "설명에 `## 완료 조건` 절이 없습니다."
 	case len(criteria) == 0:
@@ -101,8 +104,13 @@ func AllowedPathProblem(body string) string {
 }
 
 func readAllowedPaths(body string) (paths []string, problem string) {
+	return scopeOf(proseLines(body))
+}
+
+// scopeOf는 코드 블록 밖의 줄에서 고쳐도 되는 경로와 그 문제를 읽는다.
+func scopeOf(lines iter.Seq[string]) (paths []string, problem string) {
 	inSection, n := false, 0
-	for line := range proseLines(body) {
+	for line := range lines {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
 			inSection = strings.Contains(title, "범위") || strings.Contains(title, "scope")
@@ -110,6 +118,10 @@ func readAllowedPaths(body string) (paths []string, problem string) {
 		}
 		m := listItem.FindStringSubmatch(line)
 		if !inSection || m == nil || !allowedItem.MatchString(m[1]) {
+			continue
+		}
+		if m[1] == lostScopeItem {
+			problem = cmp.Or(problem, "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요.")
 			continue
 		}
 		values := backticked.FindAllStringSubmatch(m[1], -1)

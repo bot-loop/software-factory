@@ -5,10 +5,11 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use gocompat::gofmt::to_lower;
-use redact::hidden::{comments, cut, strip_spans};
+use redact::hidden::{cut, strip_spans};
 use regex::Regex;
 
-use super::blocks::keep_in_code;
+use super::blocks::{keep_in_code, read_lines};
+use super::comments::markdown_comments;
 use super::{blank, re};
 
 /// 줄 앞의 들여쓰기, 인용 표시, 목록 기호, 각주 머리. 링크 정의는 이 안쪽에서도 화면에 나오지 않는다.
@@ -46,11 +47,14 @@ fn quoted(open: &str, marks: &str, end: &str) -> String {
 /// 사람 눈에 보이지 않는 글을 지운다. `strip_hidden`이 지우는 것에 더해 화면에 나오지 않는 링크 정의를 지운다.
 /// 일감 화면에서 안 보이는 글이 에이전트에게만 읽히는 일을 막는다.
 ///
+/// 코드 블록과 인라인 코드 안의 `<!--`는 화면에 나오므로 주석으로 보지 않는다(`markdown_comments`).
 /// 화면에서 코드 블록 안이던 줄은 지운 뒤에도 코드 블록 밖의 글로 읽히지 않는다(`keep_in_code`).
 /// 주석과 링크 정의는 둘 다 원래 글에서 찾아 함께 지운다. 하나를 먼저 지우면 겹친 자리에서 나머지의 모양이 깨져 숨은 글이 남는다.
 pub fn sanitize(s: &str) -> String {
-    let mut spans = comments(s);
-    spans.extend(hidden_definitions(s, &spans));
+    let text = normalize_newlines(s);
+    let comments = markdown_comments(&text, &read_lines(&text));
+    let mut spans: Vec<Range<usize>> = comments.into_iter().map(|c| c.span).collect();
+    spans.extend(hidden_definitions(&text, &spans));
     let clean = strip_spans(s, spans.clone());
     keep_in_code(s, &spans, clean)
 }
@@ -65,14 +69,14 @@ struct Definition {
 
 /// 링크 정의에서 화면에 나오지 않는 구간이다.
 /// 다른 곳에서 쓰는 이름의 첫 정의는 주소까지 남기고 제목만 지운다. 나머지 정의는 통째로 지운다.
-fn hidden_definitions(s: &str, comments: &[Range<usize>]) -> Vec<Range<usize>> {
-    let text = normalize_newlines(s);
-    let defs = definitions(&text, comments);
+/// `text`는 줄바꿈을 LF로 맞춘 글이다.
+fn hidden_definitions(text: &str, comments: &[Range<usize>]) -> Vec<Range<usize>> {
+    let defs = definitions(text, comments);
     if defs.is_empty() {
         return Vec::new();
     }
     let whole = comments.iter().chain(defs.iter().map(|d| &d.span));
-    let rest = cut(&text, whole.cloned().collect());
+    let rest = cut(text, whole.cloned().collect());
     let labels = REFERENCE.captures_iter(&rest).filter_map(|c| c.get(1));
     let mut used: HashSet<String> = labels.map(|l| fold_label(l.as_str())).collect();
     let spans = defs.into_iter().map(|d| {

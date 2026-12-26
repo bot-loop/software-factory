@@ -7,6 +7,7 @@ use redact::hidden::strip_hidden;
 use regex::Regex;
 
 use super::blocks::prose_lines;
+use super::comments::{keep_scope, LOST_SCOPE_ITEM, LOST_SCOPE_SECTION};
 use super::hidden::sanitize;
 use super::re;
 use crate::core::Task;
@@ -81,6 +82,9 @@ fn read_criteria(body: &str) -> Criteria<'_> {
 /// `required`는 대상 레포가 정한 절 제목이다. 제목 줄에 그 낱말이 들어 있으면 있는 것으로 본다(대소문자 무시, 부분 일치).
 /// 절 안의 항목 수는 보지 않는다.
 pub fn spec_problem(body: &str, required: &[String]) -> Option<String> {
+    if body.starts_with(LOST_SCOPE_SECTION) {
+        return allowed_path_problem(body);
+    }
     let criteria = read_criteria(body);
     if !criteria.found {
         return Some("설명에 `## 완료 조건` 절이 없습니다.".to_string());
@@ -119,11 +123,19 @@ pub fn allowed_path_problem(body: &str) -> Option<String> {
     read_allowed_paths(body).1
 }
 
-fn read_allowed_paths(body: &str) -> (Vec<String>, Option<String>) {
+pub(super) fn read_allowed_paths(body: &str) -> (Vec<String>, Option<String>) {
+    scope_of(prose_lines(body))
+}
+
+/// 코드 블록 밖의 줄에서 고쳐도 되는 경로와 그 문제를 읽는다.
+pub(super) fn scope_of<S: AsRef<str>>(
+    lines: impl Iterator<Item = S>,
+) -> (Vec<String>, Option<String>) {
     let (mut paths, mut problem) = (Vec::new(), None);
     let mut n = 0;
     let mut in_section = false;
-    for line in prose_lines(body) {
+    for line in lines {
+        let line = line.as_ref();
         if let Some(title) = heading(line) {
             in_section = title.contains("범위") || title.contains("scope");
             continue;
@@ -131,6 +143,12 @@ fn read_allowed_paths(body: &str) -> (Vec<String>, Option<String>) {
         let Some(item) = list_item(line).filter(|i| in_section && ALLOWED_ITEM.is_match(i)) else {
             continue;
         };
+        if item == LOST_SCOPE_ITEM {
+            problem.get_or_insert_with(|| {
+                "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요.".to_string()
+            });
+            continue;
+        }
         let mut values = BACKTICKED
             .captures_iter(item)
             .filter_map(|c| c.get(1))
@@ -184,10 +202,11 @@ pub fn allows_test_deletion(body: &str) -> bool {
 
 /// 일감에서 사람 눈에 안 보이는 글을 지운다. 관문과 지시가 사람이 본 것과 같은 글을 보게 한다.
 /// 제목은 Markdown으로 그리지 않아 링크 정의 꼴의 글도 화면에 나오므로 남긴다.
+/// 화면에 보이는 범위 절을 지키지 못한 일감은 `allowed_path_problem`이 멈추게 표시를 남긴다(`keep_scope`).
 pub fn visible(task: &Task) -> Task {
     Task {
         title: strip_hidden(&task.title),
-        body: sanitize(&task.body),
+        body: keep_scope(&task.body, sanitize(&task.body)),
         ..task.clone()
     }
 }

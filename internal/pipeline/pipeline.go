@@ -179,8 +179,9 @@ func (d Deps) requiredSections(ctx context.Context, task core.Task) []string {
 
 // visible은 일감에서 사람 눈에 안 보이는 글을 지운다. 관문과 지시가 사람이 본 것과 같은 글을 보게 한다.
 // 제목은 Markdown으로 그리지 않아 링크 정의 꼴의 글도 화면에 나오므로 남긴다.
+// 화면에 보이는 범위 절을 지키지 못한 일감은 AllowedPathProblem이 멈추게 표시를 남긴다(keepScope).
 func visible(task core.Task) core.Task {
-	task.Title, task.Body = StripHidden(task.Title), Sanitize(task.Body)
+	task.Title, task.Body = StripHidden(task.Title), keepScope(task.Body, Sanitize(task.Body))
 	return task
 }
 

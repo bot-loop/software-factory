@@ -16,10 +16,18 @@ static WIKI_LIST: LazyLock<Regex> = LazyLock::new(|| re(r"^([*#-]+)[\t\n\f\r ]+(
 static MD_INLINE: LazyLock<Regex> = LazyLock::new(|| re(r"`([^`\n]+)`"));
 static MD_BOLD: LazyLock<Regex> = LazyLock::new(|| re(r"\*\*([^*\n]+)\*\*"));
 static MD_HEADING: LazyLock<Regex> = LazyLock::new(|| re(r"^(#{1,6})[\t\n\f\r ]+(.*)$"));
+/// 인용, 목록 기호, 각주 머리 뒤에서 마크다운의 울타리나 HTML 블록을 여는 글. 둘째 묶음 앞에 역슬래시를 붙이면 글자가 된다.
+static MD_OPENER: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r"^((?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)|\[\^[^\] \t]+\]:))*[ \t]*)",
+        r"(```|~~~|<(?:/?[A-Za-z][A-Za-z0-9-]*(?:[ \t/>]|$)|[?]|![A-Za-z\[]))"
+    ))
+});
 
 /// Jira 위키 마크업을 마크다운으로 바꾼다. 코드 블록 안은 건드리지 않는다.
 /// 블록은 연 것과 이름이 같은 표시에서만 닫고, 마크다운의 울타리는 안에 든 백틱보다 길게 쓴다.
 /// 안의 글이 블록을 먼저 닫으면 화면의 코드가 일감의 범위나 완료 조건으로 읽힌다.
+/// 코드 블록 밖의 글은 Jira에서 글자일 뿐이라 마크다운의 울타리, HTML 블록, 주석을 열지 못하게 한다(`plain_text`).
 pub fn to_markdown(wiki: &str) -> String {
     /// 열린 코드 블록이다.
     struct Block {
@@ -32,7 +40,8 @@ pub fn to_markdown(wiki: &str) -> String {
     let mut block: Option<Block> = None;
     // 앞줄이 목록 항목이다
     let mut in_list = false;
-    for raw in wiki.replace("\r\n", "\n").split('\n') {
+    // 마크다운이 줄바꿈으로 읽는 것을 모두 LF로 맞춘다
+    for raw in wiki.replace("\r\n", "\n").replace('\r', "\n").split('\n') {
         let trimmed = raw.trim();
         if let Some(open) = &mut block {
             if trimmed == open.close {
@@ -68,9 +77,16 @@ pub fn to_markdown(wiki: &str) -> String {
         } else {
             raw.to_string()
         };
-        out.push(WIKI_INLINE.replace_all(&line, "`${1}`").into_owned());
+        out.push(plain_text(&WIKI_INLINE.replace_all(&line, "`${1}`")));
     }
     out.join("\n")
+}
+
+/// 코드 블록 밖의 한 줄이 마크다운의 블록이나 주석을 열지 못하게 한다.
+/// 숨은 글 지우기는 역슬래시를 붙인 주석도 지우므로 `<!--`는 점검 출력처럼 빈칸으로 끊는다.
+fn plain_text(line: &str) -> String {
+    let line = line.replace("<!--", "<! --");
+    MD_OPENER.replace_all(&line, r"${1}\${2}").into_owned()
 }
 
 /// 팩토리가 쓰는 마크다운(코멘트, 점검 일감 본문)을 Jira 위키 마크업으로 바꾼다.
