@@ -172,13 +172,14 @@ func (x extractor) draft(ctx context.Context, row journal.ExtractRow) (picked bo
 // files는 초안 폴더에 쓸 파일이다. holdout과 expect의 판단은 사람이 한다.
 func (x extractor) files(row journal.ExtractRow, change core.ReviewedChange, task core.Task) (map[string][]byte, error) {
 	clean := func(s string) string { return pipeline.Redact(x.secrets, pipeline.Sanitize(s)) }
+	line := func(s string) string { return pipeline.Redact(x.secrets, pipeline.StripHidden(s)) } // Markdown으로 그리지 않는 글
 
 	caseYAML, err := yaml.Marshal(draftCase{Draft: true, Source: change.URL, Repo: x.repo, BaseSHA: row.BaseSHA,
 		Expect: expectPublished, Split: splitDev, Holdout: []string{}})
 	if err != nil {
 		return nil, err
 	}
-	front := draftTask{Title: clean(task.Title), Status: string(core.StatusDraft)}
+	front := draftTask{Title: line(task.Title), Status: string(core.StatusDraft)}
 	if task.Bug {
 		front.Kind = "bug"
 	}
@@ -195,7 +196,7 @@ func (x extractor) files(row journal.ExtractRow, change core.ReviewedChange, tas
 		}
 		where := "리뷰"
 		if f.Path != "" {
-			where = fmt.Sprintf("%s:%d", clean(f.Path), f.Line)
+			where = fmt.Sprintf("%s:%d", line(f.Path), f.Line)
 		}
 		fmt.Fprintf(&review, "\n## %s\n\n%s\n", where, body)
 	}

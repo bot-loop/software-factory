@@ -160,10 +160,10 @@ func Redact(secrets map[string]string, s string) string {
 var lfNewlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 // secretForms는 비밀값 하나가 글에 나타날 수 있는 꼴이다.
-//   - 원래 값과 Sanitize한 값. Sanitize를 거친 글에는 비밀값도 CR 같은 제어 문자가 빠진 꼴로 남는다.
+//   - 원래 값과 StripHidden한 값. StripHidden을 거친 글에는 비밀값도 CR 같은 제어 문자가 빠진 꼴로 남는다.
 //   - 그 둘의 줄바꿈을 LF나 CRLF로 통일한 값. 모델이 다른 줄바꿈으로 옮겨 적을 수 있다.
 //   - 앞의 모든 값에서 끝 공백을 뗀 값. 파일을 그대로 읽은 값의 끝 줄바꿈은 옮겨 적을 때 빠지기 쉽다.
-//   - 원래 값과 Sanitize한 값의 줄 하나하나. 올릴 내용에서 찾는 조각(secretPieces)과 같다.
+//   - 원래 값과 StripHidden한 값의 줄 하나하나. 올릴 내용에서 찾는 조각(secretPieces)과 같다.
 //   - 앞의 모든 꼴을 JSON 문자열 안에 적은 것. 줄바꿈이 글자 \n이 된다.
 //
 // 빈 값은 뺀다. 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다.
@@ -174,7 +174,7 @@ func secretForms(secret string) []string {
 			forms = append(forms, form)
 		}
 	}
-	for _, v := range []string{secret, Sanitize(secret)} {
+	for _, v := range []string{secret, StripHidden(secret)} {
 		lf := lfNewlines.Replace(v)
 		for _, form := range []string{v, lf, strings.ReplaceAll(lf, "\n", "\r\n")} {
 			add(form)

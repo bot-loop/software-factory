@@ -99,7 +99,7 @@ func TestInstructions_NamesFollowOptions(t *testing.T) {
 		t.Errorf("명세 검사: %v", got)
 	}
 	full := Instructions(InstructionOptions{AskQuestions: true})[0].Text
-	for _, part := range []string{"견본 문맥", "견본 사유", QuestionMarker, "고쳐도 되는 경로 밖", ".github/"} {
+	for _, part := range []string{"견본 문맥", "견본 사유", QuestionMarker, "allowed-paths 태그 안의 경로 패턴에 맞지 않는 파일", ".github/"} {
 		if !strings.Contains(full, part) {
 			t.Errorf("구현 지시에 %q가 없습니다", part)
 		}

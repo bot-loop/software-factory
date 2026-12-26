@@ -30,7 +30,9 @@ use crate::judge::outgoing::{context_note, Masked};
 use crate::judge::paths::{inside, outside, Rules, CONFIG_PATH};
 use crate::judge::plan::{judge_shadow, ShadowInput, ShadowVerdict};
 use crate::judge::prompt::{self, Implement, ReviewInput, SECURITY_MARK};
-use crate::judge::spec::{allowed_paths, allows_test_deletion, criteria, spec_problem, visible};
+use crate::judge::spec::{
+    allowed_path_problem, allowed_paths, allows_test_deletion, criteria, spec_problem, visible,
+};
 use crate::roles::{Agent, AgentError, Cancel, Context, Phase, Stop};
 
 /// 사람과 지시에 보이는 명령 출력의 끝. 바이트
@@ -144,6 +146,15 @@ impl Exit {
             outcome: Outcome::Escalated,
             cause: Some(cause),
             headline: HEAD_ESCALATED,
+            detail,
+        })
+    }
+
+    fn blocked(detail: String) -> Exit {
+        Exit::Halt(Halt {
+            outcome: Outcome::Blocked,
+            cause: Some(Cause::Blocked),
+            headline: HEAD_BLOCKED,
             detail,
         })
     }
@@ -638,6 +649,10 @@ impl<'a> Making<'a> {
         if let Some(checker) = d.spec_checker.as_ref().filter(|_| self.human.is_none()) {
             self.spec_check(checker, &ws)?;
         }
+        // 새 일감은 앞의 관문들이 먼저 거른다. 재작업과 처음부터 다시 하는 실행은 그 관문을 지나지 않아 여기서 멈춘다
+        if let Some(detail) = allowed_path_problem(&self.task.body) {
+            return Err(Exit::blocked(detail));
+        }
 
         let started = (d.now)();
         let ran = ws.run_setup(self.cx)?;
@@ -864,12 +879,8 @@ impl<'a> Making<'a> {
         }
         self.agent_step(&call, answer, true, self.mismatch.as_str());
         if let Some(reason) = blocked_reason(&answer.text) {
-            return Err(Exit::Halt(Halt {
-                outcome: Outcome::Blocked,
-                cause: Some(Cause::Blocked),
-                headline: HEAD_BLOCKED,
-                detail: format!("에이전트가 요구사항을 충족할 수 없다고 알렸습니다: {reason}"),
-            }));
+            let detail = format!("에이전트가 요구사항을 충족할 수 없다고 알렸습니다: {reason}");
+            return Err(Exit::blocked(detail));
         }
         let asked = questions(&answer.text);
         if ask && !asked.is_empty() {

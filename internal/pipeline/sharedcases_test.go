@@ -77,6 +77,7 @@ type specCase struct {
 	Allowed   []string `json:"allowed_paths"`
 	MayDelete bool     `json:"allows_test_deletion"`
 	Sanitized string   `json:"sanitized"`
+	Title     string   `json:"title"` // 같은 글을 제목으로 넣었을 때
 }
 
 func list(s []string) []string { return append([]string{}, s...) }
@@ -84,6 +85,27 @@ func list(s []string) []string { return append([]string{}, s...) }
 type hiddenRange struct {
 	First rune `json:"first"`
 	Last  rune `json:"last"`
+}
+
+type hiddenCase struct {
+	Ranges []hiddenRange `json:"ranges"`
+	Emoji  []hiddenRange `json:"emoji"`
+}
+
+// runeRanges는 found가 참인 글자를 이어진 구간으로 묶는다.
+func runeRanges(found func(rune) bool) []hiddenRange {
+	var ranges []hiddenRange
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if !utf8.ValidRune(r) || !found(r) {
+			continue
+		}
+		if n := len(ranges); n > 0 && ranges[n-1].Last == r-1 {
+			ranges[n-1].Last = r
+		} else {
+			ranges = append(ranges, hiddenRange{r, r})
+		}
+	}
+	return ranges
 }
 
 type wordCase struct {
@@ -297,31 +319,18 @@ func TestJudge_SharedCases(t *testing.T) {
 		sharedCases(t, "spec.json", 25, func(_ *testing.T, c specCase) specCase {
 			c.Problem, c.Criteria = SpecProblem(c.Body, c.Required), list(Criteria(c.Body))
 			c.Allowed, c.MayDelete = list(AllowedPaths(c.Body)), AllowsTestDeletion(c.Body)
-			c.Sanitized = Sanitize(c.Body)
+			seen := visible(core.Task{Title: c.Body, Body: c.Body})
+			c.Sanitized, c.Title = seen.Body, seen.Title
 			return c
 		})
 	})
-	// 글자 하나씩 넣어 Sanitize가 지우는 글자의 구간을 모두 적는다. 사례의 칸은 결과뿐이다.
+	// 글자 하나씩 넣어 Sanitize가 지우는 글자와, 뒤에 이모지 모양 문자를 남기는 글자의 구간을 모두 적는다. 사례의 칸은 결과뿐이다.
 	t.Run("hidden", func(t *testing.T) {
-		var ranges []hiddenRange
-		for r := rune(0); r <= utf8.MaxRune; r++ {
-			if !utf8.ValidRune(r) || Sanitize(string(r)) != "" {
-				continue
+		sharedCases(t, "hidden.json", 1, func(_ *testing.T, _ hiddenCase) hiddenCase {
+			return hiddenCase{
+				Ranges: runeRanges(func(r rune) bool { return Sanitize(string(r)) == "" }),
+				Emoji:  runeRanges(func(r rune) bool { return strings.HasSuffix(Sanitize(string(r)+"\uFE0F"), "\uFE0F") }),
 			}
-			if n := len(ranges); n > 0 && ranges[n-1].Last == r-1 {
-				ranges[n-1].Last = r
-			} else {
-				ranges = append(ranges, hiddenRange{r, r})
-			}
-		}
-		sharedCases(t, "hidden.json", 1, func(_ *testing.T, _ struct {
-			Ranges []hiddenRange `json:"ranges"`
-		}) struct {
-			Ranges []hiddenRange `json:"ranges"`
-		} {
-			return struct {
-				Ranges []hiddenRange `json:"ranges"`
-			}{ranges}
 		})
 	})
 	t.Run("words", func(t *testing.T) {

@@ -35,7 +35,7 @@ func TestRework_AppliesRequestedChangesOnSameBranch(t *testing.T) {
 		t.Fatalf("수정 요청이 없는데 처리함: %+v %v", results, err)
 	}
 
-	f.feedback = []core.Feedback{{Author: "me", Body: "두 번 적어 주세요<!-- 숨김 -->", Path: "hello.txt", Line: 1}}
+	f.feedback = []core.Feedback{{Author: "me", Body: "두 번 적어 주세요<!-- 숨김 -->\n\n[//]: # (숨김)", Path: "hello.txt", Line: 1}}
 	results, err := Poll(ctx, d, 0)
 	if err != nil || results["T-1"].Outcome != core.OutcomePublished {
 		t.Fatalf("재작업 = %+v, 오류 = %v", results, err)
