@@ -528,10 +528,12 @@ pub const JIRA_EMAIL_ENV: &str = "JIRA_EMAIL";
 pub const JIRA_TOKEN_ENV: &str = "JIRA_API_TOKEN";
 /// Claude Code의 인증 환경변수. `claude -p`는 API 키가 있으면 구독 토큰을 쓰지 않는다.
 pub const API_KEY_ENV: &str = "ANTHROPIC_API_KEY";
+const AUTH_TOKEN_ENV: &str = "ANTHROPIC_AUTH_TOKEN";
 pub const OAUTH_TOKEN_ENV: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 /// 에이전트의 인증. host 방식의 에이전트 단계에만 남긴다.
 pub const AGENT_AUTH_ENVS: &[&str] = &[
     API_KEY_ENV,
+    AUTH_TOKEN_ENV,
     OAUTH_TOKEN_ENV,
     "OPENAI_API_KEY",
     "CODEX_API_KEY",
@@ -545,7 +547,7 @@ const SUBSCRIPTION: &str = "subscription";
 /// 인증 우선순위는 <https://code.claude.com/docs/en/authentication>과 <https://learn.chatgpt.com/docs/auth>.
 pub const ROUTE_ENVS: &[&str] = &[
     API_KEY_ENV,
-    "ANTHROPIC_AUTH_TOKEN",
+    AUTH_TOKEN_ENV,
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_PROFILE",
     "CLAUDE_CODE_USE_BEDROCK",

@@ -928,7 +928,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
   - `GITHUB_TOKEN`
   - gh CLI가 읽는 `GH_TOKEN`·`GH_ENTERPRISE_TOKEN`·`GITHUB_ENTERPRISE_TOKEN`
   - `JIRA_API_TOKEN`
-  - `ANTHROPIC_API_KEY`
+  - `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`
   - `CLAUDE_CODE_OAUTH_TOKEN`
   - `OPENAI_API_KEY`, `CODEX_API_KEY`
   - `FACTORYD_TOKEN`(§9의 데몬 토큰)
@@ -943,7 +943,7 @@ Docker Runner는 명령마다 새 컨테이너를 씀.
 ### 호스트 Runner
 
 - 호스트 Runner(격리 없음)는 이 프로세스의 환경변수에서 위 비밀값 이름(대소문자 구분)을 지우고 넘김.
-  - 에이전트·리뷰어 단계는 에이전트 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`)만 남김.
+  - 에이전트·리뷰어 단계는 에이전트 인증(`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`)만 남김.
   - `agent.auth: subscription`이면 아래대로 `CLAUDE_CODE_OAUTH_TOKEN`만 남김.
 - `agent.auth: subscription`이면 `claude`가 구독을 두고 다른 인증이나 주소로 가게 하는 환경변수를 모든 단계에서 지움.
   - 지우는 환경변수: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_USE_BEDROCK`·`_VERTEX`·`_FOUNDRY`.

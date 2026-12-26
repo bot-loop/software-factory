@@ -565,10 +565,10 @@ agent:
 - Docker 방식은 반대로 넘길 이름만 적는 허용 목록임(검증 단계는 환경변수 없음, 에이전트는 `agent_env`만)
 
 - 준비·검증 단계
-  - 지우는 이름: `GITHUB_TOKEN`, gh CLI가 읽는 `GH_TOKEN`·`GH_ENTERPRISE_TOKEN`·`GITHUB_ENTERPRISE_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `FACTORYD_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름
+  - 지우는 이름: `GITHUB_TOKEN`, gh CLI가 읽는 `GH_TOKEN`·`GH_ENTERPRISE_TOKEN`·`GITHUB_ENTERPRISE_TOKEN`, `JIRA_API_TOKEN`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `FACTORYD_TOKEN`, `notifier.url_env`·`heartbeat.url_env`에 적은 이름
   - 가림과 올릴 내용 검사에 쓰는 비밀값 이름과 같은 목록임
 - 에이전트·리뷰어 단계
-  - 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘김
+  - 위 이름 중 Claude 인증(`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`)만 셸에 있으면 그대로 넘김
   - `agent.auth: subscription`이면 `CLAUDE_CODE_OAUTH_TOKEN`만 넘김
 - git push
   - 팩토리 프로세스가 직접 하므로 `GITHUB_TOKEN`은 셸에 그대로 둠
