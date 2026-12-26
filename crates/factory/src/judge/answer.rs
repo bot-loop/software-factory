@@ -179,6 +179,8 @@ fn last_object(answer: &str) -> Option<&str> {
             last = None;
             rest = &rest[closing_brace(rest)?..];
         } else {
+            // `{` 바로 뒤에서 잘린 객체일 수 있어 앞에서 읽은 것을 버린다
+            last = None;
             rest = &rest[1..];
         }
     }

@@ -28,7 +28,8 @@ func lastObject(answer string) string {
 			continue
 		}
 		if !keyedBrace.MatchString(rest) {
-			rest = rest[1:]
+			// `{` 바로 뒤에서 잘린 객체일 수 있어 앞에서 읽은 것을 버린다
+			last, rest = "", rest[1:]
 			continue
 		}
 		end := closingBrace(rest)

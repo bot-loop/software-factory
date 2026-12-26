@@ -30,3 +30,24 @@ func TestLastObject_CutOrNestedRejectionIsNeverAPass(t *testing.T) {
 		t.Errorf("ParseKeys(%q) = %q, 기대 빈 지문", cut, keys)
 	}
 }
+
+func TestLastObject_CutRightAfterBraceIsNeverAPass(t *testing.T) {
+	t.Parallel()
+	for _, tail := range []string{"\n{", "\n{ \n```", "\n{ {", "\n```json\n{"} {
+		if r, err := ParseReview(`{"verdict":"approve","issues":[]}` + tail); err == nil {
+			t.Errorf("승인 뒤에 %q: ParseReview = %+v, 기대 오류", tail, r)
+		}
+		if s, err := ParseSpecCheck(`{"ready":true,"questions":[]}` + tail); err == nil {
+			t.Errorf("통과 뒤에 %q: ParseSpecCheck = %+v, 기대 오류", tail, s)
+		}
+		if keys := ParseKeys(`{"keys":["a-b"]}`+tail, 1); !slices.Equal(keys, []string{""}) {
+			t.Errorf("지문 뒤에 %q: ParseKeys = %q, 기대 빈 지문", tail, keys)
+		}
+	}
+	for _, before := range []string{"{중괄호}를 봄\n", "`if x {`를 봄\n"} {
+		r, err := ParseReview(before + `{"verdict":"approve","issues":[]}`)
+		if err != nil || r.Verdict != VerdictApprove {
+			t.Errorf("설명 %q 뒤의 승인: ParseReview = %+v, %v", before, r, err)
+		}
+	}
+}
