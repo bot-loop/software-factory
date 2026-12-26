@@ -86,10 +86,11 @@ type specGrants struct {
 	Criteria  []string `json:"criteria"`
 	Allowed   []string `json:"allowed_paths"`
 	MayDelete bool     `json:"allows_test_deletion"`
+	Problem   string   `json:"problem,omitempty"` // 고쳐도 되는 경로의 문제
 }
 
 func grantsOf(body string) specGrants {
-	return specGrants{list(Criteria(body)), list(AllowedPaths(body)), AllowsTestDeletion(body)}
+	return specGrants{list(Criteria(body)), list(AllowedPaths(body)), AllowsTestDeletion(body), AllowedPathProblem(body)}
 }
 
 func list(s []string) []string { return append([]string{}, s...) }

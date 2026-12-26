@@ -252,3 +252,33 @@ func TestRun_LostScopeStopsBeforeAgent(t *testing.T) {
 		t.Fatalf("재작업 = %+v, 오류 = %v, 에이전트 %d번", results, err, len(f.prompts))
 	}
 }
+
+// 각주에 범위를 적은 일감은 범위 검사 없이 돌지 않게 구현 전에 멈춘다. 본문에 범위가 있어도, 지우는 글이 각주를 삼켜도 같다.
+func TestRun_NoteScopeStopsBeforeAgent(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t, scoped("T-1", "`hello.txt`"))
+	d.Agent = filesAgent(f, map[string]string{"hello.txt": "ok\n"})
+	task := f.tracker.tasks["T-1"]
+	shown := task.Body
+	plain := ready("T-1").Body
+	const note = "\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `hello.txt`\n"
+	for _, body := range []string{
+		"본문[^x]\n\n" + plain + note,
+		plain + "\n## 범위\n\n[^x]: - 고쳐도 되는 경로: `hello.txt`\n",
+		"본문[^x]\n\n" + shown + note,
+		"본문[^x] 글 <!--\n" + note + "\n끝 -->\n\n" + plain,
+	} {
+		task.Body, task.Status = body, core.StatusReady
+		f.tracker.tasks["T-1"] = task
+		res, err := Run(t.Context(), d, "T-1")
+		if err != nil || res.Outcome != core.OutcomeSkipped || !strings.Contains(res.Detail, "각주 밖의 본문에") || len(f.prompts) != 0 {
+			t.Fatalf("%q: 결과 = %+v, 오류 = %v, 에이전트 %d번", body, res, err, len(f.prompts))
+		}
+	}
+
+	task.Body, task.Status = shown+"\n[^x]: 설명\n", core.StatusReady
+	f.tracker.tasks["T-1"] = task
+	if res, err := Run(t.Context(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("각주에 경로 항목이 없는 실행 = %+v, 오류 = %v", res, err)
+	}
+}

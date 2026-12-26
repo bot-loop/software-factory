@@ -562,7 +562,8 @@ fn jira_code_blocks_grant_nothing() {
     let mut seen = 0;
     for case in &cases {
         let name = case["name"].as_str().unwrap();
-        if !name.starts_with("코드 블록의 권한: ") {
+        if !name.starts_with("코드 블록의 권한: ") && !name.starts_with("중첩 목록의 권한: ")
+        {
             continue;
         }
         seen += 1;
@@ -571,10 +572,16 @@ fn jira_code_blocks_grant_nothing() {
         let wiki = answer["fields"]["description"].as_str().unwrap();
         let body = sanitize(&to_markdown(wiki));
         assert_eq!(spec::allowed_paths(&body), ["docs/"], "{name}");
-        assert_eq!(spec::criteria(&body), ["a"], "{name}");
+        // 앞 항목의 가로줄도 줄 단위로는 항목이다
+        let criteria: &[&str] = if name.starts_with("중첩 목록의 권한: ") {
+            &["---", "a"]
+        } else {
+            &["a"]
+        };
+        assert_eq!(spec::criteria(&body), criteria, "{name}");
         assert!(!spec::allows_test_deletion(&body), "{name}");
     }
-    assert!(seen >= 36, "{seen}");
+    assert!(seen >= 45, "{seen}");
 }
 
 fn jira_tracker(site: &str, s: &JiraSetup) -> jira::Tracker {

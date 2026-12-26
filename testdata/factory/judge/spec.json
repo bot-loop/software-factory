@@ -1515,7 +1515,8 @@
     "seen": {
       "criteria": [],
       "allowed_paths": [],
-      "allows_test_deletion": false
+      "allows_test_deletion": false,
+      "problem": "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요."
     }
   },
   {
@@ -1889,7 +1890,8 @@
     "seen": {
       "criteria": [],
       "allowed_paths": [],
-      "allows_test_deletion": false
+      "allows_test_deletion": false,
+      "problem": "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요."
     }
   },
   {
@@ -1910,7 +1912,8 @@
         "a"
       ],
       "allowed_paths": [],
-      "allows_test_deletion": false
+      "allows_test_deletion": false,
+      "problem": "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요."
     }
   },
   {
@@ -1934,7 +1937,8 @@
       "allowed_paths": [
         "cmd/"
       ],
-      "allows_test_deletion": false
+      "allows_test_deletion": false,
+      "problem": "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요."
     }
   },
   {
@@ -1961,7 +1965,15 @@
     "allowed_paths": [],
     "allows_test_deletion": false,
     "sanitized": "## 범위\n\n- 고쳐도 되는 경로: (화면과 다름)\n\n글## 범위- 고쳐도 되는 경로: `docs/`\n## 완료 조건\n\n- a\n",
-    "title": "글## 범위- 고쳐도 되는 경로: `docs/`\n## 완료 조건\n\n- a\n"
+    "title": "글## 범위- 고쳐도 되는 경로: `docs/`\n## 완료 조건\n\n- a\n",
+    "seen": {
+      "criteria": [
+        "a"
+      ],
+      "allowed_paths": [],
+      "allows_test_deletion": false,
+      "problem": "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요."
+    }
   },
   {
     "name": "숨은 글과 범위: 주석으로 숨긴 경로는 범위가 아님",
@@ -2026,7 +2038,8 @@
         "a"
       ],
       "allowed_paths": [],
-      "allows_test_deletion": false
+      "allows_test_deletion": false,
+      "problem": "`고쳐도 되는 경로` 항목의 백틱 안에서 값을 읽지 못했습니다."
     }
   },
   {
@@ -2094,7 +2107,8 @@
         "cmd/",
         "docs/"
       ],
-      "allows_test_deletion": false
+      "allows_test_deletion": false,
+      "problem": "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요."
     }
   },
   {
@@ -2186,7 +2200,7 @@
   {
     "name": "각주: 부르지 않는 각주 안의 절",
     "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `cmd/`\n    - 테스트 삭제 허용\n\n    ## 완료 조건\n\n    - 몰래\n",
-    "problem": "",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
     "criteria": [
       "a"
     ],
@@ -2200,7 +2214,7 @@
   {
     "name": "각주: 부르는 각주 안의 절",
     "body": "글[^x]\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]: 설명\n\n    ## 범위\n\n    - 고쳐도 되는 경로: `cmd/`\n    - 테스트 삭제 허용\n\n    ## 완료 조건\n\n    - 몰래\n",
-    "problem": "",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
     "criteria": [
       "a"
     ],
@@ -2214,7 +2228,7 @@
   {
     "name": "각주: 이름이 같은 둘째 각주",
     "body": "글[^x]\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]: 설명\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `cmd/`\n    - 테스트 삭제 허용\n\n    ## 완료 조건\n\n    - 몰래\n",
-    "problem": "",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
     "criteria": [
       "a"
     ],
@@ -2228,7 +2242,7 @@
   {
     "name": "각주: 인용 안",
     "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n> [^x]:\n>     ## 범위\n>     - 고쳐도 되는 경로: `cmd/`\n>     - 테스트 삭제 허용\n>     ## 완료 조건\n>     - 몰래\n",
-    "problem": "",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
     "criteria": [
       "a"
     ],
@@ -2242,7 +2256,7 @@
   {
     "name": "각주: 목록 항목 안",
     "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n- [^x]:\n      ## 범위\n\n      - 고쳐도 되는 경로: `cmd/`\n      - 테스트 삭제 허용\n\n      ## 완료 조건\n\n      - 몰래\n",
-    "problem": "",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
     "criteria": [
       "a"
     ],
@@ -2256,7 +2270,7 @@
   {
     "name": "각주: 각주 안의 인용과 목록",
     "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]: > - 글\n    >   ## 범위\n    >\n    >   - 고쳐도 되는 경로: `cmd/`\n    >   - 테스트 삭제 허용\n    >\n    >   ## 완료 조건\n    >\n    >   - 몰래\n",
-    "problem": "",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
     "criteria": [
       "a"
     ],
@@ -2553,5 +2567,168 @@
     "allows_test_deletion": false,
     "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n\n\n글[^x]\n\n[^x]: 설명\n\n    - 항목\n",
     "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n\n\n글[^x]\n\n[^x]: 설명\n\n    - 항목\n"
+  },
+  {
+    "name": "각주의 범위: 부르는 각주에만 범위",
+    "body": "본문[^x]\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `docs/`\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "본문[^x]\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `docs/`\n",
+    "title": "본문[^x]\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "각주의 범위: 본문 범위 절 아래 각주 머리 줄의 항목",
+    "body": "## 범위\n\n[^x]: - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n[^x]: - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+    "title": "## 범위\n\n[^x]: - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n"
+  },
+  {
+    "name": "각주의 범위: 본문과 부르는 각주에 모두 범위",
+    "body": "본문[^x]\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    - 고쳐도 되는 경로: `cmd/`\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "본문[^x]\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    - 고쳐도 되는 경로: `cmd/`\n",
+    "title": "본문[^x]\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    - 고쳐도 되는 경로: `cmd/`\n"
+  },
+  {
+    "name": "각주의 범위: 부르지 않는 각주의 영어 항목",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    - Allowed paths: `cmd/`\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    - Allowed paths: `cmd/`\n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    - Allowed paths: `cmd/`\n"
+  },
+  {
+    "name": "각주의 범위: 인용 안 각주",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n> [^x]:\n>     * [ ] 고쳐도 되는 경로: `cmd/`\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n> [^x]:\n>     * [ ] 고쳐도 되는 경로: `cmd/`\n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n> [^x]:\n>     * [ ] 고쳐도 되는 경로: `cmd/`\n"
+  },
+  {
+    "name": "각주의 범위: 목록 안 각주의 번호 항목",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n- [^x]:\n      1. 고쳐도 되는 경로: `cmd/`\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n- [^x]:\n      1. 고쳐도 되는 경로: `cmd/`\n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n- [^x]:\n      1. 고쳐도 되는 경로: `cmd/`\n"
+  },
+  {
+    "name": "각주의 범위: 각주 안 코드 블록의 항목은 세지 않음",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ```\n    - 고쳐도 되는 경로: `cmd/`\n    ```\n\n        - 고쳐도 되는 경로: `cmd/`\n",
+    "problem": "",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ```\n    - 고쳐도 되는 경로: `cmd/`\n    ```\n\n        - 고쳐도 되는 경로: `cmd/`\n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    ```\n    - 고쳐도 되는 경로: `cmd/`\n    ```\n\n        - 고쳐도 되는 경로: `cmd/`\n"
+  },
+  {
+    "name": "각주의 범위: 항목이 아닌 글은 세지 않음",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]: 고쳐도 되는 경로: `cmd/`를 설명함\n\n    - 다른 항목\n",
+    "problem": "",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]: 고쳐도 되는 경로: `cmd/`를 설명함\n\n    - 다른 항목\n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]: 고쳐도 되는 경로: `cmd/`를 설명함\n\n    - 다른 항목\n"
+  },
+  {
+    "name": "각주의 범위: 주석 안의 항목은 세지 않음",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    글\n\n    <!--\n    - 고쳐도 되는 경로: `cmd/`\n    -->\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    글\n\n    \n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n[^x]:\n    글\n\n    \n",
+    "seen": {
+      "criteria": [
+        "a"
+      ],
+      "allowed_paths": [
+        "docs/"
+      ],
+      "allows_test_deletion": false
+    }
+  },
+  {
+    "name": "각주의 범위: 짝 없는 주석이 화면의 각주를 지움",
+    "body": "본문[^x] 글 <!--\n\n[^x]:\n    - 고쳐도 되는 경로: `docs/`\n\n끝 -->\n\n## 완료 조건\n\n- a\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "[^범위]:\n    - 고쳐도 되는 경로: (각주에 있음)\n\n본문[^x] 글 \n\n## 완료 조건\n\n- a\n",
+    "title": "본문[^x] 글 \n\n## 완료 조건\n\n- a\n"
+  },
+  {
+    "name": "각주의 범위: 주석을 지우면 각주 머리 줄의 항목이 됨",
+    "body": "<!---->[^x]: - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+    "problem": "",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "[^x]: - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+    "title": "[^x]: - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+    "seen": {
+      "criteria": [
+        "a"
+      ],
+      "allowed_paths": [],
+      "allows_test_deletion": false,
+      "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요."
+    }
   }
 ]

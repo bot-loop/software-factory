@@ -6,7 +6,7 @@ use gocompat::gofmt::to_lower;
 use redact::hidden::strip_hidden;
 use regex::Regex;
 
-use super::blocks::prose_lines;
+use super::blocks::{after_note_head, note_lines, prose_lines};
 use super::comments::{keep_scope, LOST_SCOPE_ITEM, LOST_SCOPE_SECTION};
 use super::hidden::sanitize;
 use super::re;
@@ -124,7 +124,34 @@ pub fn allowed_path_problem(body: &str) -> Option<String> {
 }
 
 pub(super) fn read_allowed_paths(body: &str) -> (Vec<String>, Option<String>) {
-    scope_of(prose_lines(body))
+    let (paths, mut problem) = scope_of(prose_lines(body));
+    if scope_in_note(note_lines(body)) {
+        problem = Some(NOTE_SCOPE_PROBLEM.to_string());
+    }
+    (paths, problem)
+}
+
+/// 각주에 범위를 적은 일감을 멈추는 사유다.
+const NOTE_SCOPE_PROBLEM: &str =
+    "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.";
+
+/// 각주의 줄에 고쳐도 되는 경로 항목이 있는지다. 어느 절인지와 부르는 각주인지는 보지 않는다.
+/// 각주의 범위를 말없이 버리면 사람이 화면에서 본 제한이 풀린 채로 구현이 돈다.
+pub(super) fn scope_in_note<S: AsRef<str>>(mut lines: impl Iterator<Item = S>) -> bool {
+    lines.any(|line| {
+        // 인용, 각주 머리, 목록 기호를 바깥부터 뗀다
+        let (mut rest, mut item) = (line.as_ref(), false);
+        loop {
+            rest = rest.trim_start_matches([' ', '\t']);
+            if let Some(inner) = rest.strip_prefix('>').or_else(|| after_note_head(rest)) {
+                rest = inner;
+            } else if let Some(inner) = list_item(rest) {
+                (rest, item) = (inner, true);
+            } else {
+                return item && ALLOWED_ITEM.is_match(rest);
+            }
+        }
+    })
 }
 
 /// 코드 블록 밖의 줄에서 고쳐도 되는 경로와 그 문제를 읽는다.

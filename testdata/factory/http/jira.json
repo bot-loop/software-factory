@@ -1795,7 +1795,7 @@
     "result": {
       "author": "",
       "blocked_by": [],
-      "body": "## 완료 조건\n\n- 하나\n      - 둘\n\n1. 셋",
+      "body": "## 완료 조건\n\n- 하나\n   - 둘\n\n1. 셋",
       "bug": false,
       "id": "PROJ-1",
       "milestone": "",
@@ -4124,7 +4124,403 @@
     "result": {
       "author": "",
       "blocked_by": [],
-      "body": "## 범위\n\n- \\[^x]:\n      - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+      "body": "## 범위\n\n- \\[^x]:\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* # x` 뒤 별 2개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* # x\\n** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- # x\n  - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n  - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* # x` 뒤 별 3개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* # x\\n*** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n*** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- # x\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* # x` 뒤 별 4개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* # x\\n**** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n**** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- # x\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* # x` 뒤 별 5개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* # x\\n***** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n***** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- # x\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* ---` 뒤 별 2개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* ---\\n** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- ---\n  - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n  - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* ---` 뒤 별 3개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* ---\\n*** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n*** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- ---\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* ---` 뒤 별 4개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* ---\\n**** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n**** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- ---\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: `* ---` 뒤 별 5개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* ---\\n***** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n***** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- ---\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "중첩 목록의 권한: 보통 글 뒤 별 4개",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 범위\\n* 경로\\n** 둘\\n*** 셋\\n**** 고쳐도 되는 경로: {{docs/}}\\n\\nh2. 완료 조건\\n* ---\\n**** a\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 범위\n- 경로\n  - 둘\n   - 셋\n   - 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n- ---\n   - a",
       "bug": false,
       "id": "PROJ-1",
       "milestone": "",

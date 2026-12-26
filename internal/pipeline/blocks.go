@@ -267,6 +267,18 @@ func proseLines(body string) iter.Seq[string] {
 	}
 }
 
+// noteLines는 각주 안의 줄에서 코드 블록을 뺀 것이다. 권한은 읽지 않고, 범위를 적었는지만 본다(scopeInNote).
+func noteLines(body string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		var b blockReader
+		for line := range strings.SplitSeq(body, "\n") {
+			if b.next(line) == lineProse && b.inNote() && !yield(line) {
+				return
+			}
+		}
+	}
+}
+
 // codeMark는 숨은 글을 지워 코드 블록이나 각주 밖으로 나온 줄의 머리다. 제목, 목록 항목, 울타리, 「테스트 삭제 허용」 줄로 읽히지 않게 한다.
 const codeMark = "| "
 

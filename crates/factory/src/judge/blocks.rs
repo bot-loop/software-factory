@@ -356,6 +356,18 @@ pub(super) fn prose_lines(body: &str) -> impl Iterator<Item = &str> {
         .filter(move |line| reader.next(line) == LineKind::Prose && !reader.in_note())
 }
 
+/// 각주 안의 줄에서 코드 블록을 뺀 것이다. 권한은 읽지 않고, 범위를 적었는지만 본다(`scope_in_note`).
+pub(super) fn note_lines(body: &str) -> impl Iterator<Item = &str> {
+    let mut reader = BlockReader::default();
+    body.split('\n')
+        .filter(move |line| reader.next(line) == LineKind::Prose && reader.in_note())
+}
+
+/// 각주 머리를 뗀 뒤의 글이다. 각주 머리가 아니면 `None`이다.
+pub(super) fn after_note_head(line: &str) -> Option<&str> {
+    FOOTNOTE_HEAD.find(line).map(|head| &line[head.end()..])
+}
+
 /// 숨은 글을 지워 코드 블록이나 각주 밖으로 나온 줄의 머리다. 제목, 목록 항목, 울타리, 「테스트 삭제 허용」 줄로 읽히지 않게 한다.
 const CODE_MARK: &str = "| ";
 

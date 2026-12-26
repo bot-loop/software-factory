@@ -137,11 +137,16 @@ fn task(case: &Json) -> Task {
 fn spec_gate_matches_go() {
     check("spec.json", |case| {
         let read = |body: &str| {
-            json!({
+            let mut grants = json!({
                 "criteria": spec::criteria(body),
                 "allowed_paths": spec::allowed_paths(body),
                 "allows_test_deletion": spec::allows_test_deletion(body),
-            })
+            });
+            // 고쳐도 되는 경로의 문제
+            if let Some(problem) = spec::allowed_path_problem(body) {
+                grants["problem"] = problem.into();
+            }
+            grants
         };
         let body = text(case, "body");
         let mut want = read(body);

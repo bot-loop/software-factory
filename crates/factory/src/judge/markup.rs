@@ -24,6 +24,9 @@ static MD_OPENER: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+/// 마크다운에서 코드 블록이 되지 않는 가장 깊은 들여쓰기다.
+const MAX_INDENT: usize = 3;
+
 /// Jira 위키 마크업을 마크다운으로 바꾼다. 코드 블록 안은 건드리지 않는다.
 /// 블록은 연 것과 이름이 같은 표시에서만 닫고, 마크다운의 울타리는 안에 든 백틱보다 길게 쓴다.
 /// 안의 글이 블록을 먼저 닫으면 화면의 코드가 일감의 범위나 완료 조건으로 읽힌다.
@@ -71,9 +74,14 @@ pub fn to_markdown(wiki: &str) -> String {
             in_list = true;
             // 표시를 겹쳐 쓴 것이 중첩이다(`**`, `##`, `*#`). 그대로 두면 `##`가 마크다운 제목으로 읽힌다
             let marker = if m[1].ends_with('#') { "1." } else { "-" };
-            // 감쌀 항목이 앞에 없으면 들여 쓰지 않는다. 네 칸부터는 마크다운의 코드 블록이다
-            let depth = if after_item { m[1].len() - 1 } else { 0 };
-            format!("{}{marker} {}", "  ".repeat(depth), &m[2])
+            // 네 칸부터는 마크다운의 코드 블록이라 세 칸까지만 들여 쓴다. 앞 항목의 글이 제목이나 가로줄이면 문단이 이어지지 않는다.
+            // 감쌀 항목이 앞에 없으면 들여 쓰지 않는다
+            let indent = if after_item {
+                (2 * (m[1].len() - 1)).min(MAX_INDENT)
+            } else {
+                0
+            };
+            format!("{}{marker} {}", " ".repeat(indent), &m[2])
         } else {
             raw.to_string()
         };

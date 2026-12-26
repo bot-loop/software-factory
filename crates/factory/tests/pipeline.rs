@@ -1062,6 +1062,30 @@ fn a_lost_scope_stops_before_the_agent() {
     assert_eq!(r.outcome, Some(Outcome::Blocked), "{r:?}");
 }
 
+/// 각주에 범위를 적은 일감은 범위 검사 없이 돌지 않게 구현 전에 멈춘다. 본문에 범위가 있어도, 지우는 글이 각주를 삼켜도 같다.
+#[test]
+fn a_note_scope_stops_before_the_agent() {
+    let scope = "## 범위\n\n- 고쳐도 되는 경로: `hello.txt`\n";
+    let note = "\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `hello.txt`\n";
+    let lab = Lab::plain();
+    let agent = writes("ok\n");
+    let d = lab.deps(&agent, &[]);
+    for body in [
+        format!("본문[^x]\n\n{BODY}\n{note}"),
+        format!("{BODY}\n## 범위\n\n[^x]: - 고쳐도 되는 경로: `hello.txt`\n"),
+        format!("본문[^x]\n\n{BODY}\n{scope}{note}"),
+        format!("본문[^x] 글 <!--\n{note}\n끝 -->\n\n{BODY}"),
+    ] {
+        lab.edit(|t| t.body.clone_from(&body));
+        let why = ended(&d, Outcome::Skipped);
+        assert!(why.contains("각주 밖의 본문에"), "{body:?}: {why}");
+        assert!(agent.prompts().is_empty());
+    }
+
+    lab.edit(|t| t.body = format!("{BODY}\n{scope}\n[^x]: 설명\n"));
+    ended(&d, Outcome::Published);
+}
+
 /// 결함 일감은 바뀐 테스트가 고치기 전 코드에서 실패해야 올린다.
 #[test]
 fn a_bug_needs_a_test_that_fails_before_the_fix() {

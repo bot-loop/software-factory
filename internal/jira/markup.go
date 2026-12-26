@@ -21,6 +21,9 @@ var (
 		"(```|~~~|\\[\\^[^\\] \t]+\\]:|<(?:/?[A-Za-z][A-Za-z0-9-]*(?:[ \t/>]|$)|[?]|![A-Za-z\\[]))")
 )
 
+// maxIndent는 마크다운에서 코드 블록이 되지 않는 가장 깊은 들여쓰기다.
+const maxIndent = 3
+
 // toMarkdown은 Jira 위키 마크업을 마크다운으로 바꾼다. 코드 블록 안은 건드리지 않는다.
 // 블록은 연 것과 이름이 같은 표시에서만 닫고, 마크다운의 울타리는 안에 든 백틱보다 길게 쓴다.
 // 안의 글이 블록을 먼저 닫으면 화면의 코드가 일감의 범위나 완료 조건으로 읽힌다.
@@ -56,9 +59,10 @@ func toMarkdown(wiki string) string {
 				if strings.HasSuffix(list[1], "#") {
 					marker = "1. "
 				}
-				// 감쌀 항목이 앞에 없으면 들여 쓰지 않는다. 네 칸부터는 마크다운의 코드 블록이다.
+				// 네 칸부터는 마크다운의 코드 블록이라 세 칸까지만 들여 쓴다. 앞 항목의 글이 제목이나 가로줄이면 문단이 이어지지 않는다.
+				// 감쌀 항목이 앞에 없으면 들여 쓰지 않는다.
 				if afterItem {
-					marker = strings.Repeat("  ", len(list[1])-1) + marker
+					marker = strings.Repeat(" ", min(2*(len(list[1])-1), maxIndent)) + marker
 				}
 				line = marker + list[2]
 			}

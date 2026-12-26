@@ -230,25 +230,32 @@ func codeSize(s string, n int) int {
 const (
 	lostScopeItem    = "고쳐도 되는 경로: (화면과 다름)"
 	lostScopeSection = "## 범위\n\n- " + lostScopeItem + "\n\n"
+	// noteScopeSection은 지운 글에 각주의 범위가 남지 않았을 때 앞에 붙여 scopeInNote가 알아보게 한다.
+	noteScopeSection = "[^범위]:\n    - 고쳐도 되는 경로: (각주에 있음)\n\n"
 )
 
 // keepScope는 clean의 범위가 화면에 보이는 것과 다르면 lostScopeSection을 앞에 붙인다.
 // 허용 경로가 사라지면 범위를 검사하지 않으므로, 사람이 본 제한이 풀린 채로 구현이 돌게 된다.
 func keepScope(raw, clean string) string {
-	shown, problem := scopeOf(shownLines(normalizeNewlines(raw)))
+	text := normalizeNewlines(raw)
+	// 화면의 각주에 있던 범위가 지운 뒤에는 각주 밖의 `| ` 줄이 되어도 멈춘다
+	if scopeInNote(shownLines(text, true)) && !scopeInNote(noteLines(clean)) {
+		return noteScopeSection + clean
+	}
+	shown, problem := scopeOf(shownLines(text, false))
 	if len(shown) == 0 && problem == "" {
 		return clean
 	}
-	paths, after := readAllowedPaths(clean)
+	paths, after := scopeOf(proseLines(clean))
 	if slices.Equal(paths, shown) && after == problem {
 		return clean
 	}
 	return lostScopeSection + clean
 }
 
-// shownLines는 화면에서 코드 블록과 각주 밖에 있는 줄이다. 화면에서 지워지는 것이 확실한 주석만 뺀다.
+// shownLines는 화면에서 코드 블록 밖에 있는 줄이다. inNote면 각주 안의 줄만, 아니면 각주 밖의 줄만이다. 화면에서 지워지는 것이 확실한 주석만 뺀다.
 // 제목과 목록 항목은 문장 안의 주석을 끊으므로 짝이 없는 `<!--` 뒤에서도 화면에 나온다.
-func shownLines(text string) iter.Seq[string] {
+func shownLines(text string, inNote bool) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		lines := readLines(text)
 		var cuts []span
@@ -265,7 +272,7 @@ func shownLines(text string) iter.Seq[string] {
 					end = lines[n].end
 				}
 			}
-			if first.kind != lineProse || first.note {
+			if first.kind != lineProse || first.note != inNote {
 				continue
 			}
 			var here []span
