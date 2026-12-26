@@ -129,15 +129,18 @@ fn definitions(text: &str, comments: &[Range<usize>]) -> Vec<Definition> {
             }
         };
         let opens = body.starts_with('[');
-        if comments.iter().any(|c| c.contains(&start)) {
-            if opens {
-                // 주석으로 보인 것이 주석이 아니면 정의가 주석 밖까지 이어질 수 있다
-                read();
-            }
-            continue;
-        }
         let marked = !prefix.trim_matches([' ', '\t']).is_empty();
         nested = nested || marked;
+        let fenced = FENCE_LINE.captures(body);
+        if let Some(comment) = comments.iter().find(|c| c.contains(&start)) {
+            // 주석으로 보인 것이 GitHub에서는 주석이 아닐 수 있다(`<!-->`, 문장 뒤의 `<!--`).
+            // 그러면 정의가 주석 밖까지 이어지고, 여기서 열린 울타리나 HTML 블록이 뒤쪽 울타리의 짝을 바꾼다
+            if opens {
+                read();
+            }
+            unsure = unsure || fenced.is_some() || body.starts_with('<') && comment.start < start;
+            continue;
+        }
         let in_paragraph = in_paragraph && !marked;
         if blank(body) {
             continue;
@@ -146,7 +149,7 @@ fn definitions(text: &str, comments: &[Range<usize>]) -> Vec<Definition> {
             paragraph = in_paragraph && !body.contains('>');
             continue;
         }
-        if let Some(open) = FENCE_LINE.captures(body) {
+        if let Some(open) = fenced {
             // 들여쓴 울타리는 목록이나 HTML 안의 것일 수 있어 어디서 닫히는지 알 수 없다
             unsure = unsure || !prefix.is_empty();
             if !unsure {

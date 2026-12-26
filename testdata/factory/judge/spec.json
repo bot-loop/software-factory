@@ -988,5 +988,65 @@
     "allows_test_deletion": false,
     "sanitized": "[a\n\nb]: # (보임)\n",
     "title": "[a\n\nb]: # (보임)\n"
+  },
+  {
+    "name": "숨은 글: 주석 모양 글 안에서 열린 울타리",
+    "body": "본문\n\n<!-->\n```\n-->\n```\n\n[//]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "본문\n\n\n```\n\n\n",
+    "title": "본문\n\n\n```\n\n[//]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 문장 뒤 주석 모양 글 안에서 열린 울타리",
+    "body": "본문 <!--\n```\n-->\n```\n\n[//]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "본문 \n```\n\n\n",
+    "title": "본문 \n```\n\n[//]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 주석 모양 글이 울타리 줄에서 끝남",
+    "body": "본문 <!--\n~~~ --> 끝\n~~~\n\n[//]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "본문  끝\n~~~\n\n\n",
+    "title": "본문  끝\n~~~\n\n[//]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 주석 모양 글 안에서 열린 HTML 블록",
+    "body": "본문\n\n<!-->\n<pre>\n-->\n```\n</pre>\n\n[//]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "본문\n\n\n```\n</pre>\n\n\n",
+    "title": "본문\n\n\n```\n</pre>\n\n[//]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 목록 안의 주석 뒤에 들여쓴 정의",
+    "body": "- <!-- 주석 -->\n    [a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "- \n    \n",
+    "title": "- \n    [a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 주석 뒤의 코드 블록은 보임",
+    "body": "<!-- 주석 -->\n```\n[//]: # (보임)\n```\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n```\n[//]: # (보임)\n```\n",
+    "title": "\n```\n[//]: # (보임)\n```\n"
   }
 ]

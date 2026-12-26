@@ -207,14 +207,18 @@ func definitions(text string, comments []span) []linkDefinition {
 			}
 		}
 		opens := strings.HasPrefix(body, "[")
-		if slices.ContainsFunc(comments, func(c span) bool { return c.start <= start && start < c.end }) {
-			if opens {
-				read() // 주석으로 보인 것이 주석이 아니면 정의가 주석 밖까지 이어질 수 있다
-			}
-			continue
-		}
 		marked := strings.Trim(prefix, " \t") != ""
 		nested = nested || marked
+		fenced := fenceLine.FindStringSubmatch(body)
+		if i := slices.IndexFunc(comments, func(c span) bool { return c.start <= start && start < c.end }); i >= 0 {
+			// 주석으로 보인 것이 GitHub에서는 주석이 아닐 수 있다(`<!-->`, 문장 뒤의 `<!--`).
+			// 그러면 정의가 주석 밖까지 이어지고, 여기서 열린 울타리나 HTML 블록이 뒤쪽 울타리의 짝을 바꾼다.
+			if opens {
+				read()
+			}
+			unsure = unsure || fenced != nil || strings.HasPrefix(body, "<") && comments[i].start < start
+			continue
+		}
 		inParagraph = inParagraph && !marked
 		if blank(body) {
 			continue
@@ -223,11 +227,11 @@ func definitions(text string, comments []span) []linkDefinition {
 			paragraph = inParagraph && !strings.Contains(body, ">")
 			continue
 		}
-		if m := fenceLine.FindStringSubmatch(body); m != nil {
+		if fenced != nil {
 			// 들여쓴 울타리는 목록이나 HTML 안의 것일 수 있어 어디서 닫히는지 알 수 없다.
 			unsure = unsure || prefix != ""
 			if !unsure {
-				fence = m[1] + m[2]
+				fence = fenced[1] + fenced[2]
 			}
 			continue
 		}
