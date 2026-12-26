@@ -6,10 +6,11 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use redact::hidden::strip_hidden;
 use redact::Redactor;
 use regex::Regex;
 
-use super::{re, spec};
+use super::re;
 
 /// 팩토리가 아는 비밀값의 이름과 값. 값을 들고 있으므로 `Debug`를 구현하지 않는다.
 #[derive(Clone, Default)]
@@ -78,7 +79,7 @@ impl Masker {
     /// 모델이 쓴 글을 검토 요청 본문에 넣을 한 줄로 만든다. Go `bodyLine`.
     /// 숨은 글이 비밀값을 갈라놓을 수 있어 먼저 지운 뒤에 가린다.
     pub fn body_line(&self, s: &str) -> Masked {
-        let cut = self.cut_refs(&self.text(&spec::sanitize(s)));
+        let cut = self.cut_refs(&self.text(&strip_hidden(s)));
         let words: Vec<&str> = cut.0.split_whitespace().collect();
         Masked(words.join(" "))
     }

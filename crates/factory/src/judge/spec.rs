@@ -1,10 +1,12 @@
-//! 일감 글을 읽는 판정: 완료 조건 관문, 숨은 글 지우기, 고쳐도 되는 경로.
+//! 일감 글을 읽는 판정: 완료 조건 관문, 고쳐도 되는 경로, 사람이 본 글.
 
 use std::sync::LazyLock;
 
 use gocompat::gofmt::to_lower;
+use redact::hidden::strip_hidden;
 use regex::Regex;
 
+use super::hidden::sanitize;
 use super::re;
 use crate::core::Task;
 
@@ -20,11 +22,12 @@ static UNDECIDED: LazyLock<Regex> =
 static ALLOWED_ITEM: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?i)^(고쳐도 되는 경로|allowed paths)"));
 static BACKTICKED: LazyLock<Regex> = LazyLock::new(|| re("`([^`]+)`"));
-static HTML_COMMENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<!--.*?(-->|\z)"));
-static HIDDEN: LazyLock<Regex> = LazyLock::new(|| re(r"[\p{Cf}\p{Cc}--\n\t]"));
 
 /// 일감 본문에서 테스트 삭제와 건너뛰기 추가를 허용하는 줄의 첫머리다.
 pub const ALLOW_TEST_DELETION: &str = "테스트 삭제 허용";
+
+/// 경로 패턴 하나의 글자 수 상한이다.
+const MAX_PATH_PATTERN: usize = 256;
 
 /// 제목 줄이면 `#`을 뗀 제목을 소문자로 준다.
 fn heading(line: &str) -> Option<String> {
@@ -65,7 +68,7 @@ fn read_criteria(body: &str) -> Criteria<'_> {
 }
 
 /// 일감 설명이 맡길 만한지 본다. 문제가 없으면 `None`이다.
-/// 완료 조건 절이 있고, 항목이 하나 이상이며, 미정 표시가 남아 있지 않아야 한다.
+/// 완료 조건 절이 있고, 항목이 하나 이상이며, 미정 표시가 남아 있지 않아야 한다. 고쳐도 되는 경로를 적었으면 모두 경로 패턴이어야 한다.
 /// `required`는 대상 레포가 정한 절 제목이다. 제목 줄에 그 낱말이 들어 있으면 있는 것으로 본다(대소문자 무시, 부분 일치).
 /// 절 안의 항목 수는 보지 않는다.
 pub fn spec_problem(body: &str, required: &[String]) -> Option<String> {
@@ -78,6 +81,9 @@ pub fn spec_problem(body: &str, required: &[String]) -> Option<String> {
     }
     if let Some(item) = criteria.items.iter().find(|c| UNDECIDED.is_match(c)) {
         return Some(format!("완료 조건에 미정 표시가 남아 있습니다: {item}"));
+    }
+    if let Some(problem) = allowed_path_problem(body) {
+        return Some(problem);
     }
     let missing = required.iter().find(|r| {
         let want = to_lower(r);
@@ -94,8 +100,19 @@ pub fn criteria(body: &str) -> Vec<String> {
 
 /// 일감 글의 범위 절(제목에 「범위」나 scope, 대소문자 무시)에서 「고쳐도 되는 경로」나 allowed paths로 시작하는
 /// 목록 항목을 찾아 그 줄의 백틱 안 값을 경로 패턴으로 돌려준다. 규칙은 보호 경로와 같다. 비어 있으면 범위를 검사하지 않는다.
+/// 패턴으로 볼 수 없는 값도 빼지 않는다. 그런 값이 있는 일감은 `allowed_path_problem`이 구현 전에 멈춘다.
 pub fn allowed_paths(body: &str) -> Vec<String> {
-    let mut paths = Vec::new();
+    read_allowed_paths(body).0
+}
+
+/// 고쳐도 되는 경로에 패턴으로 볼 수 없는 값이 있으면 그 사유다. 값은 옮겨 적지 않고 몇 번째인지만 적는다.
+pub fn allowed_path_problem(body: &str) -> Option<String> {
+    read_allowed_paths(body).1
+}
+
+fn read_allowed_paths(body: &str) -> (Vec<String>, Option<String>) {
+    let (mut paths, mut problem) = (Vec::new(), None);
+    let mut n = 0;
     let mut in_section = false;
     for line in body.split('\n') {
         if let Some(title) = heading(line) {
@@ -105,15 +122,44 @@ pub fn allowed_paths(body: &str) -> Vec<String> {
         let Some(item) = list_item(line).filter(|i| in_section && ALLOWED_ITEM.is_match(i)) else {
             continue;
         };
-        let quoted = BACKTICKED.captures_iter(item).filter_map(|c| c.get(1));
-        paths.extend(
-            quoted
-                .map(|m| m.as_str().trim())
-                .filter(|p| !p.is_empty())
-                .map(str::to_string),
-        );
+        let mut values = BACKTICKED
+            .captures_iter(item)
+            .filter_map(|c| c.get(1))
+            .peekable();
+        if values.peek().is_none() && item.contains('`') {
+            problem.get_or_insert_with(|| {
+                "`고쳐도 되는 경로` 항목의 백틱 안에서 값을 읽지 못했습니다.".to_string()
+            });
+        }
+        for value in values {
+            n += 1;
+            let value = value.as_str().trim();
+            if let Some(why) = pattern_problem(value) {
+                problem.get_or_insert_with(|| {
+                    format!("`고쳐도 되는 경로`의 {n}번째 값은 경로 패턴으로 볼 수 없습니다({why}). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.")
+                });
+            }
+            if !value.is_empty() {
+                paths.push(value.to_string());
+            }
+        }
     }
-    paths
+    (paths, problem)
+}
+
+/// 값이 경로 패턴일 수 없는 까닭이다. 패턴의 문법은 보지 않는다. 문법이 틀린 패턴은 아무것도 허용하지 않는다.
+fn pattern_problem(value: &str) -> Option<String> {
+    if value.is_empty() {
+        Some("빈 값".to_string())
+    } else if value.contains(char::is_control) {
+        Some("제어 문자가 있음".to_string())
+    } else if value.contains(char::is_whitespace) {
+        Some("공백이 있음".to_string())
+    } else if value.chars().count() > MAX_PATH_PATTERN {
+        Some(format!("{MAX_PATH_PATTERN}자를 넘음"))
+    } else {
+        None
+    }
 }
 
 /// 일감 본문에 「테스트 삭제 허용」으로 시작하는 줄이 있는지다. 목록 항목이어도 되고 어느 절에 있어도 된다.
@@ -127,18 +173,11 @@ pub fn allows_test_deletion(body: &str) -> bool {
     })
 }
 
-/// 사람 눈에 보이지 않는 글을 지운다: HTML 주석, 폭 없는 문자·방향 제어 같은 서식 문자, 제어 문자.
-/// 일감 화면에서 안 보이는 글이 에이전트에게만 읽히는 일을 막는다.
-pub fn sanitize(s: &str) -> String {
-    HIDDEN
-        .replace_all(&HTML_COMMENT.replace_all(s, ""), "")
-        .into_owned()
-}
-
 /// 일감에서 사람 눈에 안 보이는 글을 지운다. 관문과 지시가 사람이 본 것과 같은 글을 보게 한다.
+/// 제목은 Markdown으로 그리지 않아 링크 정의 꼴의 글도 화면에 나오므로 남긴다.
 pub fn visible(task: &Task) -> Task {
     Task {
-        title: sanitize(&task.title),
+        title: strip_hidden(&task.title),
         body: sanitize(&task.body),
         ..task.clone()
     }

@@ -6,6 +6,7 @@
 
 pub mod answer;
 pub mod diff;
+pub mod hidden;
 pub mod markup;
 pub mod outgoing;
 pub mod paths;

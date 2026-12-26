@@ -11,14 +11,16 @@ use gocompat::gofmt::{quote, sprint_float};
 use gocompat::yaml::{self, Decoder, Doc, Kind, Node};
 use gocompat::{json, yaml_out};
 use jiff::civil::Date;
+use redact::hidden::strip_hidden;
 use regex::Regex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::hidden::sanitize;
 use super::outgoing::Masker;
 use super::paths::DEFAULT_PROTECTED;
 use super::prompt::{self, InstructionOptions, RejectedKey};
-use super::{re, spec};
+use super::re;
 use crate::core::{Feedback, Status, Task};
 
 pub const PUBLISHED: &str = "published";
@@ -96,7 +98,9 @@ pub struct Draft {
 /// 창구에서 읽은 글은 숨은 글을 지운 뒤 비밀값을 가린다. 숨은 글이 비밀값을 갈라놓을 수 있어 이 차례다.
 pub fn draft(masker: &Masker, from: &Rejected) -> Draft {
     let masked = |s: &str| masker.text(s).as_str().to_string();
-    let clean = |s: &str| masked(&spec::sanitize(s));
+    let clean = |s: &str| masked(&sanitize(s));
+    // Markdown으로 그리지 않는 글
+    let line = |s: &str| masked(&strip_hidden(s));
     let write = |pairs: Vec<(&str, yaml_out::Value)>| {
         let pairs = pairs.into_iter().map(|(k, v)| (k.to_string(), v));
         yaml_out::marshal(&yaml_out::Value::Map(pairs.collect()))
@@ -112,7 +116,7 @@ pub fn draft(masker: &Masker, from: &Rejected) -> Draft {
         ("holdout", yaml_out::Value::Seq(Vec::new())),
     ]);
     let mut front = vec![
-        ("title", text(&clean(&from.task.title))),
+        ("title", text(&line(&from.task.title))),
         ("status", text(Status::Draft.as_str())),
     ];
     if from.task.bug {
@@ -128,7 +132,7 @@ pub fn draft(masker: &Masker, from: &Rejected) -> Draft {
         }
         let at = match f.path.as_str() {
             "" => "리뷰".to_string(),
-            path => format!("{}:{}", clean(path), f.line),
+            path => format!("{}:{}", line(path), f.line),
         };
         review += &format!("\n## {at}\n\n{body}\n");
     }

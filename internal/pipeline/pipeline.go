@@ -178,8 +178,9 @@ func (d Deps) requiredSections(ctx context.Context, task core.Task) []string {
 }
 
 // visible은 일감에서 사람 눈에 안 보이는 글을 지운다. 관문과 지시가 사람이 본 것과 같은 글을 보게 한다.
+// 제목은 Markdown으로 그리지 않아 링크 정의 꼴의 글도 화면에 나오므로 남긴다.
 func visible(task core.Task) core.Task {
-	task.Title, task.Body = Sanitize(task.Title), Sanitize(task.Body)
+	task.Title, task.Body = StripHidden(task.Title), Sanitize(task.Body)
 	return task
 }
 
@@ -352,6 +353,10 @@ func (d Deps) implement(ctx context.Context, task core.Task, run int64, human st
 		if halt, err := d.specCheck(ctx, task, run, ws); err != nil || halt.outcome != "" {
 			return halt, err
 		}
+	}
+	// 새 일감은 위의 관문들이 먼저 거른다. 재작업과 처음부터 다시 하는 실행은 그 관문을 지나지 않아 여기서 멈춘다.
+	if problem := AllowedPathProblem(task.Body); problem != "" {
+		return halted(0, core.OutcomeBlocked, core.CauseBlocked, headBlocked, problem), nil
 	}
 	started := d.Now()
 	ok, failed, output, err := ws.RunSetup(ctx)
@@ -733,7 +738,7 @@ func cutRefs(s string) string {
 // bodyLine은 모델이 쓴 글을 검토 요청 본문에 넣을 한 줄로 만든다. 숨은 글을 지우고, 비밀값을 가리고, 언급과 이슈 참조를 끊는다.
 // 숨은 글이 비밀값을 갈라놓을 수 있어 먼저 지운 뒤에 가린다.
 func (d Deps) bodyLine(s string) string {
-	return strings.Join(strings.Fields(cutRefs(d.redact(Sanitize(s)))), " ")
+	return strings.Join(strings.Fields(cutRefs(d.redact(StripHidden(s)))), " ")
 }
 
 // reviewPass는 리뷰 한 번이다. 첫 리뷰어와 두 번째 리뷰어가 같은 길로 돈다.

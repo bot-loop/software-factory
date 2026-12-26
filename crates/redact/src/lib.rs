@@ -3,12 +3,12 @@
 //! 두 층이다. 아는 값은 값으로 찾고(Go `pipeline.Redact`와 같다), 모르는 값은 모양으로 찾는다(`shapes`).
 //! `Redactor::values_only`는 앞 층만 쓴다. `factory`가 Go와 같은 글을 남겨야 하는 동안 쓴다.
 
+pub mod hidden;
 mod shapes;
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::ops::Range;
-use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -161,7 +161,7 @@ fn add_forms(value: &str, out: &mut BTreeSet<String>) {
 /// 앞의 모든 값에서 끝 공백을 뗀 값, 원래 값과 숨은 글을 지운 값의 줄 하나하나, 앞의 모든 꼴을 JSON 문자열 안에 적은 것.
 fn go_forms(value: &str) -> Vec<String> {
     let mut forms = Vec::new();
-    for v in [value.to_string(), sanitize(value)] {
+    for v in [value.to_string(), hidden::strip_hidden(value)] {
         let lf = to_lf(&v);
         let crlf = lf.replace('\n', "\r\n");
         let lines = lf.split('\n').map(str::trim);
@@ -179,16 +179,6 @@ fn go_forms(value: &str) -> Vec<String> {
 
 fn to_lf(s: &str) -> String {
     s.replace("\r\n", "\n").replace('\r', "\n")
-}
-
-/// Go `Sanitize`와 같다: HTML 주석, 서식 문자, 줄바꿈과 탭을 뺀 제어 문자를 지운다.
-/// 이것을 거친 글이 저널에 남으므로 비밀값도 같은 꼴로 남는다.
-fn sanitize(s: &str) -> String {
-    static COMMENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<!--.*?(?:-->|\z)"));
-    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| re(r"[\p{Cf}\p{Cc}--\n\t]"));
-    HIDDEN
-        .replace_all(&COMMENT.replace_all(s, ""), "")
-        .into_owned()
 }
 
 /// `-----BEGIN …-----`, `-----END …-----` 줄. 키마다 같은 글이라 비밀이 아니다.

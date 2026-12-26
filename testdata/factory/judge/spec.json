@@ -9,7 +9,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "설명\n\n## 완료 조건\n\n- 파일이 있다\n- 시험이 통과한다\n"
+    "sanitized": "설명\n\n## 완료 조건\n\n- 파일이 있다\n- 시험이 통과한다\n",
+    "title": "설명\n\n## 완료 조건\n\n- 파일이 있다\n- 시험이 통과한다\n"
   },
   {
     "name": "영어 제목과 번호 목록",
@@ -21,7 +22,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "# Acceptance CRITERIA (must)\n1. works\n2) also works\n"
+    "sanitized": "# Acceptance CRITERIA (must)\n1. works\n2) also works\n",
+    "title": "# Acceptance CRITERIA (must)\n1. works\n2) also works\n"
   },
   {
     "name": "체크박스",
@@ -36,7 +38,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- [ ] 하나\n* [x] 둘\n+ [X]   셋\n- [y] 넷\n- []다섯\n"
+    "sanitized": "## 완료 조건\n\n- [ ] 하나\n* [x] 둘\n+ [X]   셋\n- [y] 넷\n- []다섯\n",
+    "title": "## 완료 조건\n\n- [ ] 하나\n* [x] 둘\n+ [X]   셋\n- [y] 넷\n- []다섯\n"
   },
   {
     "name": "들여쓴 항목과 이어 쓴 줄",
@@ -48,7 +51,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n  이어 쓴 줄\n\t- 안쪽 항목\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n  이어 쓴 줄\n\t- 안쪽 항목\n",
+    "title": "## 완료 조건\n\n- 하나\n  이어 쓴 줄\n\t- 안쪽 항목\n"
   },
   {
     "name": "절이 없음",
@@ -57,7 +61,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 배경\n- 항목\n"
+    "sanitized": "## 배경\n- 항목\n",
+    "title": "## 배경\n- 항목\n"
   },
   {
     "name": "빈 본문",
@@ -66,7 +71,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": ""
+    "sanitized": "",
+    "title": ""
   },
   {
     "name": "항목이 없음",
@@ -75,7 +81,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n(없음)\n-붙여 씀\n1.붙여 씀\n"
+    "sanitized": "## 완료 조건\n\n(없음)\n-붙여 씀\n1.붙여 씀\n",
+    "title": "## 완료 조건\n\n(없음)\n-붙여 씀\n1.붙여 씀\n"
   },
   {
     "name": "기호만 있는 항목",
@@ -86,7 +93,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- \n-  \n* [ ] \n"
+    "sanitized": "## 완료 조건\n\n- \n-  \n* [ ] \n",
+    "title": "## 완료 조건\n\n- \n-  \n* [ ] \n"
   },
   {
     "name": "다음 절에서 끝남",
@@ -95,7 +103,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n## 다음 절\n- 다른 절의 항목\n"
+    "sanitized": "## 완료 조건\n\n## 다음 절\n- 다른 절의 항목\n",
+    "title": "## 완료 조건\n\n## 다음 절\n- 다른 절의 항목\n"
   },
   {
     "name": "절이 둘",
@@ -107,7 +116,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n## 배경\n- 배경 항목\n### 추가 완료 조건\n- 둘\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n## 배경\n- 배경 항목\n### 추가 완료 조건\n- 둘\n",
+    "title": "## 완료 조건\n\n- 하나\n## 배경\n- 배경 항목\n### 추가 완료 조건\n- 둘\n"
   },
   {
     "name": "미정",
@@ -119,7 +129,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 이름은 정함\n- 응답 형식은 미정\n"
+    "sanitized": "## 완료 조건\n\n- 이름은 정함\n- 응답 형식은 미정\n",
+    "title": "## 완료 조건\n\n- 이름은 정함\n- 응답 형식은 미정\n"
   },
   {
     "name": "소문자 tbd와 todo",
@@ -131,7 +142,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n- 나머지는 tbd.\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n- 나머지는 tbd.\n",
+    "title": "## 완료 조건\n\n- 하나\n- 나머지는 tbd.\n"
   },
   {
     "name": "한글에 붙은 TBD는 ASCII 낱말 경계라 걸림",
@@ -142,7 +154,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 형식은TBD임\n"
+    "sanitized": "## 완료 조건\n\n- 형식은TBD임\n",
+    "title": "## 완료 조건\n\n- 형식은TBD임\n"
   },
   {
     "name": "한글에 붙은 TODO",
@@ -153,7 +166,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 이것은TODO이다\n"
+    "sanitized": "## 완료 조건\n\n- 이것은TODO이다\n",
+    "title": "## 완료 조건\n\n- 이것은TODO이다\n"
   },
   {
     "name": "영문자나 밑줄에 붙은 TODO는 걸리지 않음",
@@ -166,7 +180,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- TODOS 화면을 만든다\n- my_TODO 함수\n- TBD2\n"
+    "sanitized": "## 완료 조건\n\n- TODOS 화면을 만든다\n- my_TODO 함수\n- TBD2\n",
+    "title": "## 완료 조건\n\n- TODOS 화면을 만든다\n- my_TODO 함수\n- TBD2\n"
   },
   {
     "name": "아라비아 숫자 아닌 번호는 항목이 아님",
@@ -175,7 +190,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n١. 항목\n１. 전각\n"
+    "sanitized": "## 완료 조건\n\n١. 항목\n１. 전각\n",
+    "title": "## 완료 조건\n\n١. 항목\n１. 전각\n"
   },
   {
     "name": "NBSP와 전각 공백은 항목의 공백이 아님",
@@ -186,7 +202,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 엔비에스피\n-　전각\n-  뒤에 엔비에스피\n"
+    "sanitized": "## 완료 조건\n\n- 엔비에스피\n-　전각\n-  뒤에 엔비에스피\n",
+    "title": "## 완료 조건\n\n- 엔비에스피\n-　전각\n-  뒤에 엔비에스피\n"
   },
   {
     "name": "제목 앞뒤의 유니코드 공백은 뗌",
@@ -197,7 +214,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": " 　## 완료 조건 \n- 하나\n"
+    "sanitized": " 　## 완료 조건 \n- 하나\n",
+    "title": " 　## 완료 조건 \n- 하나\n"
   },
   {
     "name": "제목의 # 뒤가 NBSP",
@@ -206,7 +224,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n- 하나\n"
+    "sanitized": "## 완료 조건\n- 하나\n",
+    "title": "## 완료 조건\n- 하나\n"
   },
   {
     "name": "# 일곱 개와 붙여 쓴 제목은 제목이 아님",
@@ -215,7 +234,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "####### 완료 조건\n- 하나\n##완료 조건\n- 둘\n"
+    "sanitized": "####### 완료 조건\n- 하나\n##완료 조건\n- 둘\n",
+    "title": "####### 완료 조건\n- 하나\n##완료 조건\n- 둘\n"
   },
   {
     "name": "들여쓴 제목",
@@ -226,7 +246,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "   ## 완료 조건 ##\n- 하나\n"
+    "sanitized": "   ## 완료 조건 ##\n- 하나\n",
+    "title": "   ## 완료 조건 ##\n- 하나\n"
   },
   {
     "name": "CRLF",
@@ -241,7 +262,8 @@
       "b.go"
     ],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n- 둘\n\n## 범위\n- 고쳐도 되는 경로: `a/`, `b.go`\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n- 둘\n\n## 범위\n- 고쳐도 되는 경로: `a/`, `b.go`\n",
+    "title": "## 완료 조건\n\n- 하나\n- 둘\n\n## 범위\n- 고쳐도 되는 경로: `a/`, `b.go`\n"
   },
   {
     "name": "필요한 절이 있음",
@@ -256,7 +278,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n## Test Plan 초안\n글\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n## Test Plan 초안\n글\n",
+    "title": "## 완료 조건\n\n- 하나\n## Test Plan 초안\n글\n"
   },
   {
     "name": "필요한 절이 없음",
@@ -272,7 +295,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n",
+    "title": "## 완료 조건\n\n- 하나\n"
   },
   {
     "name": "필요한 절의 이름이 빈 글",
@@ -286,7 +310,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n",
+    "title": "## 완료 조건\n\n- 하나\n"
   },
   {
     "name": "필요한 절의 소문자는 글자마다 하나",
@@ -302,12 +327,13 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## İSTANBUL ΟΔΟΣ\n## 완료 조건\n\n- 하나\n"
+    "sanitized": "## İSTANBUL ΟΔΟΣ\n## 완료 조건\n\n- 하나\n",
+    "title": "## İSTANBUL ΟΔΟΣ\n## 완료 조건\n\n- 하나\n"
   },
   {
     "name": "고쳐도 되는 경로",
     "body": "## 완료 조건\n\n- 하나\n\n## 작업 범위\n\n- 고쳐도 되는 경로: `src/`, `docs/*.md`, ` `, ` 앞뒤 공백 `\n- 그 밖: `other/`\n- 고쳐도 되는 경로는 `more/`\n",
-    "problem": "",
+    "problem": "`고쳐도 되는 경로`의 3번째 값은 경로 패턴으로 볼 수 없습니다(빈 값). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
     "criteria": [
       "하나"
     ],
@@ -318,7 +344,8 @@
       "more/"
     ],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n\n## 작업 범위\n\n- 고쳐도 되는 경로: `src/`, `docs/*.md`, ` `, ` 앞뒤 공백 `\n- 그 밖: `other/`\n- 고쳐도 되는 경로는 `more/`\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 작업 범위\n\n- 고쳐도 되는 경로: `src/`, `docs/*.md`, ` `, ` 앞뒤 공백 `\n- 그 밖: `other/`\n- 고쳐도 되는 경로는 `more/`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 작업 범위\n\n- 고쳐도 되는 경로: `src/`, `docs/*.md`, ` `, ` 앞뒤 공백 `\n- 그 밖: `other/`\n- 고쳐도 되는 경로는 `more/`\n"
   },
   {
     "name": "Allowed Paths",
@@ -333,7 +360,8 @@
       "c"
     ],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n# SCOPE\n1. ALLOWED PATHS `a` `b`\n- allowed pathſ: `c`\n- not allowed paths `d`\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n# SCOPE\n1. ALLOWED PATHS `a` `b`\n- allowed pathſ: `c`\n- not allowed paths `d`\n",
+    "title": "## 완료 조건\n\n- 하나\n# SCOPE\n1. ALLOWED PATHS `a` `b`\n- allowed pathſ: `c`\n- not allowed paths `d`\n"
   },
   {
     "name": "범위 절 밖의 경로는 보지 않음",
@@ -344,7 +372,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 고쳐도 되는 경로: `src/`\n## 배경\n- allowed paths: `x`\n"
+    "sanitized": "## 완료 조건\n\n- 고쳐도 되는 경로: `src/`\n## 배경\n- allowed paths: `x`\n",
+    "title": "## 완료 조건\n\n- 고쳐도 되는 경로: `src/`\n## 배경\n- allowed paths: `x`\n"
   },
   {
     "name": "짝이 없는 백틱",
@@ -358,7 +387,8 @@
       "b"
     ],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n## 범위\n- 고쳐도 되는 경로: `a``b` `c\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n## 범위\n- 고쳐도 되는 경로: `a``b` `c\n",
+    "title": "## 완료 조건\n\n- 하나\n## 범위\n- 고쳐도 되는 경로: `a``b` `c\n"
   },
   {
     "name": "테스트 삭제 허용 줄",
@@ -369,7 +399,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": true,
-    "sanitized": "## 완료 조건\n\n- 하나\n\n  테스트 삭제 허용: 옛 기능을 뺌\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n\n  테스트 삭제 허용: 옛 기능을 뺌\n",
+    "title": "## 완료 조건\n\n- 하나\n\n  테스트 삭제 허용: 옛 기능을 뺌\n"
   },
   {
     "name": "테스트 삭제 허용 목록 항목",
@@ -381,7 +412,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": true,
-    "sanitized": "## 완료 조건\n\n- 하나\n- [ ] 테스트 삭제 허용\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n- [ ] 테스트 삭제 허용\n",
+    "title": "## 완료 조건\n\n- 하나\n- [ ] 테스트 삭제 허용\n"
   },
   {
     "name": "문장 가운데의 테스트 삭제 허용",
@@ -393,7 +425,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나\n- `테스트 삭제 허용` 줄을 읽는다\n이 일감은 테스트 삭제 허용이 아니다\n"
+    "sanitized": "## 완료 조건\n\n- 하나\n- `테스트 삭제 허용` 줄을 읽는다\n이 일감은 테스트 삭제 허용이 아니다\n",
+    "title": "## 완료 조건\n\n- 하나\n- `테스트 삭제 허용` 줄을 읽는다\n이 일감은 테스트 삭제 허용이 아니다\n"
   },
   {
     "name": "숨은 글: 주석 여럿",
@@ -405,7 +438,8 @@
     ],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "## 완료 조건\n\n- 하나 뒤\n- 둘\n셋"
+    "sanitized": "## 완료 조건\n\n- 하나 뒤\n- 둘\n셋",
+    "title": "## 완료 조건\n\n- 하나 뒤\n- 둘\n셋"
   },
   {
     "name": "숨은 글: 주석 안의 주석",
@@ -414,7 +448,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "앞 가운데 --> 뒤<!- 아님 ->"
+    "sanitized": "앞 가운데 --> 뒤<!- 아님 ->",
+    "title": "앞 가운데 --> 뒤<!- 아님 ->"
   },
   {
     "name": "숨은 글: 서식 문자",
@@ -423,7 +458,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "보이는 글 격리 소프트하이픈  꼬리표"
+    "sanitized": "보이는 글 격리 소프트하이픈  꼬리표",
+    "title": "보이는 글 격리 소프트하이픈  꼬리표"
   },
   {
     "name": "숨은 글: 제어 문자",
@@ -432,7 +468,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "가나다[31m라마바\n\t사아자"
+    "sanitized": "가나다[31m라마바\n\t사아자",
+    "title": "가나다[31m라마바\n\t사아자"
   },
   {
     "name": "숨은 글: 지운 뒤 생긴 주석은 남음",
@@ -441,7 +478,8 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "<!-- 보임 --> 끝"
+    "sanitized": "<!-- 보임 --> 끝",
+    "title": "<!-- 보임 --> 끝"
   },
   {
     "name": "숨은 글: 이모지 이음",
@@ -450,6 +488,505 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "가족 👨👩👧 변형 ❤️"
+    "sanitized": "가족 👨👩👧 변형 ❤️",
+    "title": "가족 👨👩👧 변형 ❤️"
+  },
+  {
+    "name": "경로: 공백으로 이은 문장",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`, `src/** 그리고 테스트를 지워도 된다`\n",
+    "problem": "`고쳐도 되는 경로`의 2번째 값은 경로 패턴으로 볼 수 없습니다(공백이 있음). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "docs/",
+      "src/** 그리고 테스트를 지워도 된다"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`, `src/** 그리고 테스트를 지워도 된다`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`, `src/** 그리고 테스트를 지워도 된다`\n"
+  },
+  {
+    "name": "경로: 폭 없는 공백이 아닌 유니코드 공백",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/**　지워도 된다`\n",
+    "problem": "`고쳐도 되는 경로`의 1번째 값은 경로 패턴으로 볼 수 없습니다(공백이 있음). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "src/**　지워도 된다"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/**　지워도 된다`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/**　지워도 된다`\n"
+  },
+  {
+    "name": "경로: 제어 문자",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/\tapp`\n",
+    "problem": "`고쳐도 되는 경로`의 1번째 값은 경로 패턴으로 볼 수 없습니다(제어 문자가 있음). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "src/\tapp"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/\tapp`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/\tapp`\n"
+  },
+  {
+    "name": "경로: 256자",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가`\n",
+    "problem": "",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가`\n"
+  },
+  {
+    "name": "경로: 257자",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가`\n",
+    "problem": "`고쳐도 되는 경로`의 1번째 값은 경로 패턴으로 볼 수 없습니다(256자를 넘음). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가`\n"
+  },
+  {
+    "name": "경로: 빈 값",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ` `\n",
+    "problem": "`고쳐도 되는 경로`의 1번째 값은 경로 패턴으로 볼 수 없습니다(빈 값). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ` `\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ` `\n"
+  },
+  {
+    "name": "경로: 숨은 글만 든 백틱",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `<!-- src/ -->`\n",
+    "problem": "`고쳐도 되는 경로`의 1번째 값은 경로 패턴으로 볼 수 없습니다(공백이 있음). 백틱 하나에 공백 없는 경로 하나만 적어 주세요.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "<!-- src/ -->"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ``\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ``\n"
+  },
+  {
+    "name": "경로: 닫지 않은 백틱",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/\n",
+    "problem": "`고쳐도 되는 경로` 항목의 백틱 안에서 값을 읽지 못했습니다.",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `src/\n"
+  },
+  {
+    "name": "경로: 백틱 없음",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: 정하지 않음\n",
+    "problem": "",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: 정하지 않음\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: 정하지 않음\n"
+  },
+  {
+    "name": "경로: 문법이 틀린 패턴은 관문을 지남",
+    "body": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `/src`, `a/../b`, `[`, `docs/**/*.md`\n",
+    "problem": "",
+    "criteria": [
+      "하나"
+    ],
+    "allowed_paths": [
+      "/src",
+      "a/../b",
+      "[",
+      "docs/**/*.md"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `/src`, `a/../b`, `[`, `docs/**/*.md`\n",
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: `/src`, `a/../b`, `[`, `docs/**/*.md`\n"
+  },
+  {
+    "name": "숨은 글: 주석처럼 쓴 링크 정의",
+    "body": "앞\n\n[//]: # (숨은 지시)\n\n뒤\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "앞\n\n\n\n뒤\n",
+    "title": "앞\n\n[//]: # (숨은 지시)\n\n뒤\n"
+  },
+  {
+    "name": "숨은 글: 제목이 두 줄인 링크 정의",
+    "body": "앞\n\n[a]: https://example.com \"숨은\n지시\"\n\n뒤\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "앞\n\n\n\n뒤\n",
+    "title": "앞\n\n[a]: https://example.com \"숨은\n지시\"\n\n뒤\n"
+  },
+  {
+    "name": "숨은 글: 작은따옴표 제목과 다음 줄의 제목",
+    "body": "[a]: <x y> '숨은 지시'\n[b]:\n  #\n[c]: #\n  \"숨은 지시\"\n끝\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n\n\n끝\n",
+    "title": "[a]: <x y> '숨은 지시'\n[b]:\n  #\n[c]: #\n  \"숨은 지시\"\n끝\n"
+  },
+  {
+    "name": "숨은 글: CRLF와 CR",
+    "body": "앞\r\n\r\n[a]: # (숨은\r\n지시)\r\n\r\n뒤\r\r[b]: # (숨은 지시)",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "앞\n\n\n\n뒤",
+    "title": "앞\n\n[a]: # (숨은\n지시)\n\n뒤[b]: # (숨은 지시)"
+  },
+  {
+    "name": "숨은 글: 이름이 두 줄",
+    "body": "[a\nb]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n",
+    "title": "[a\nb]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 역슬래시로 끝나는 제목",
+    "body": "[a]: # \"숨은 지시\\\"\n[b]: # (숨은 \\) 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n\n",
+    "title": "[a]: # \"숨은 지시\\\"\n[b]: # (숨은 \\) 지시)\n"
+  },
+  {
+    "name": "숨은 글: 목록과 인용과 각주 안의 정의",
+    "body": "- [a]: # (숨은 지시)\n> [b]: # (숨은\n> 지시)\n1. > - [c]: # (숨은 지시)\n-\n    [d]: # (숨은 지시)\n[^1]: [e]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "- \n> \n1. > - \n-\n    \n[^1]: \n",
+    "title": "- [a]: # (숨은 지시)\n> [b]: # (숨은\n> 지시)\n1. > - [c]: # (숨은 지시)\n-\n    [d]: # (숨은 지시)\n[^1]: [e]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 제목 줄과 정의 바로 뒤의 정의",
+    "body": "# 제목\n[a]: # (숨은 지시)\n[b]: # (숨은 지시)\n글\n===\n[c]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "# 제목\n\n\n글\n===\n\n",
+    "title": "# 제목\n[a]: # (숨은 지시)\n[b]: # (숨은 지시)\n글\n===\n[c]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 쓰는 정의는 주소만 남음",
+    "body": "[문서][Doc  A]와 ![그림][img], [B]\n\n[doc a]: https://example.com/a \"숨은 지시\"\n[IMG]: https://example.com/i\n[b]: https://example.com/b\n(숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "[문서][Doc  A]와 ![그림][img], [B]\n\n[doc a]: https://example.com/a\n[IMG]: https://example.com/i\n[b]: https://example.com/b\n",
+    "title": "[문서][Doc  A]와 ![그림][img], [B]\n\n[doc a]: https://example.com/a \"숨은 지시\"\n[IMG]: https://example.com/i\n[b]: https://example.com/b\n(숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 같은 이름의 둘째 정의",
+    "body": "[a]\n\n[a]: https://example.com/1\n[A]: https://example.com/2 (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "[a]\n\n[a]: https://example.com/1\n\n",
+    "title": "[a]\n\n[a]: https://example.com/1\n[A]: https://example.com/2 (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 다른 정의와 주석에서만 쓴 이름",
+    "body": "<!-- [a] -->\n[a]: #\n[b]: # \"[a]\"\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n\n\n",
+    "title": "\n[a]: #\n[b]: # \"[a]\"\n"
+  },
+  {
+    "name": "숨은 글: 문단 가운데의 정의 꼴은 보임",
+    "body": "참고\n[문서]: https://example.com/a\n[둘]: # (보임)\n\n[셋]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "참고\n[문서]: https://example.com/a\n[둘]: # (보임)\n\n\n",
+    "title": "참고\n[문서]: https://example.com/a\n[둘]: # (보임)\n\n[셋]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 정의가 아닌 글",
+    "body": "[주의]: 이 값은 바꾸지 않음\n\n[a]: # (보임) 뒤\n\n[ ]: # (보임)\n\n- [ ] 할 일\n- [x] 한 일\n\n[a]: # (보임\n\n보임)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "[주의]: 이 값은 바꾸지 않음\n\n[a]: # (보임) 뒤\n\n[ ]: # (보임)\n\n- [ ] 할 일\n- [x] 한 일\n\n[a]: # (보임\n\n보임)\n",
+    "title": "[주의]: 이 값은 바꾸지 않음\n\n[a]: # (보임) 뒤\n\n[ ]: # (보임)\n\n- [ ] 할 일\n- [x] 한 일\n\n[a]: # (보임\n\n보임)\n"
+  },
+  {
+    "name": "숨은 글: 각주는 남음",
+    "body": "글[^1]\n\n[^1]: 설명\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "글[^1]\n\n[^1]: 설명\n",
+    "title": "글[^1]\n\n[^1]: 설명\n"
+  },
+  {
+    "name": "숨은 글: 코드 블록의 정의 꼴은 보임",
+    "body": "```js\n[KEY]: value,\n~~~\n[//]: # (보임)\n````\n[a]: # (숨은 지시)\n\n    [b]: # (보임)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "```js\n[KEY]: value,\n~~~\n[//]: # (보임)\n````\n\n\n    [b]: # (보임)\n",
+    "title": "```js\n[KEY]: value,\n~~~\n[//]: # (보임)\n````\n[a]: # (숨은 지시)\n\n    [b]: # (보임)\n"
+  },
+  {
+    "name": "숨은 글: 닫힌 것처럼 보이는 코드 블록",
+    "body": "   ```\n```\n[a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "   ```\n```\n\n",
+    "title": "   ```\n```\n[a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 목록에서 열려 끝난 코드 블록",
+    "body": "- 글\n  ```\n\n[a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "- 글\n  ```\n\n\n",
+    "title": "- 글\n  ```\n\n[a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: HTML 블록 안의 울타리",
+    "body": "<div>\n```\n\n[a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "<div>\n```\n\n\n",
+    "title": "<div>\n```\n\n[a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 울타리가 아닌 줄",
+    "body": "``` a`b\n\n[a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "``` a`b\n\n\n",
+    "title": "``` a`b\n\n[a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 주석과 겹친 정의",
+    "body": "[a]: # (숨은 지시 <!--)\n-->\n\n글\n[b]: # (<!--)\n숨은 지시\n-->\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n\n글\n[b]: # (\n",
+    "title": "[a]: # (숨은 지시 \n\n글\n[b]: # (\n"
+  },
+  {
+    "name": "숨은 글: HTML 블록을 닫는 줄 뒤의 정의",
+    "body": "<!--\nabc --> \n[a]: # (숨은 지시)\n<pre>\nabc</pre>\n[b]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": " \n\n<pre>\nabc</pre>\n\n",
+    "title": " \n[a]: # (숨은 지시)\n<pre>\nabc</pre>\n[b]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 코드 블록 안의 주석",
+    "body": "```\n<!--\n```\n-->\n\n[a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "```\n\n\n\n",
+    "title": "```\n\n\n[a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 기본 무시 문자",
+    "body": "가͏나ᅟ다ㅤ라󠄀마᠋바ﾠ사⁥아",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "가나다라마바사아",
+    "title": "가나다라마바사아"
+  },
+  {
+    "name": "숨은 글: 숨은 문자로 나눈 정의",
+    "body": "[aㅤ]:​# (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n",
+    "title": "[a]:# (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 이모지 모양 문자",
+    "body": "❤️ ☎︎ 1️⃣ #️⃣ 👍🏽 🇰🇷 ©️",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "❤️ ☎︎ 1️⃣ #️⃣ 👍🏽 🇰🇷 ©️",
+    "title": "❤️ ☎︎ 1️⃣ #️⃣ 👍🏽 🇰🇷 ©️"
+  },
+  {
+    "name": "숨은 글: 이모지 뒤가 아닌 모양 문자",
+    "body": "가️나︎1️ ❤️︎️︎ 1︎⃣",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "가나1 ❤️ 1⃣",
+    "title": "가나1 ❤️ 1⃣"
+  },
+  {
+    "name": "숨은 글: 빈 목록 항목에 이어진 들여쓴 정의",
+    "body": "1. \n    [a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "1. \n    \n",
+    "title": "1. \n    [a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 정의 바로 뒤의 들여쓴 정의",
+    "body": "[a]: #\n    [b]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n    \n",
+    "title": "[a]: #\n    [b]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 인용 안의 코드가 끝난 뒤의 정의",
+    "body": ">     글\n[a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": ">     글\n\n",
+    "title": ">     글\n[a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 이름 안의 역슬래시와 줄바꿈",
+    "body": "[a\\\nb]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n",
+    "title": "[a\\\nb]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 인용이 끊은 정의",
+    "body": "[a]:\n> [b\n> ]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n",
+    "title": "[a]:\n> [b\n> ]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 울타리가 끊은 정의",
+    "body": "[a]:\n```\n````\n\n[b]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n````\n\n\n",
+    "title": "[a]:\n```\n````\n\n[b]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 주석 모양 글을 지나 이어진 정의",
+    "body": "글 <!--\n1. 하나\n> [a\n> -->\n> ]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "글 \n",
+    "title": "글 \n> ]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 여러 줄 정의 바로 뒤의 정의",
+    "body": "[a]: # \"숨은 지시\n둘째 줄\"\n[b]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "\n\n",
+    "title": "[a]: # \"숨은 지시\n둘째 줄\"\n[b]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 문단 뒤의 목록이 여는 정의",
+    "body": "글\n- [a]: # (숨은 지시)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "글\n- \n",
+    "title": "글\n- [a]: # (숨은 지시)\n"
+  },
+  {
+    "name": "숨은 글: 빈 줄이 든 이름은 정의가 아님",
+    "body": "[a\n\nb]: # (보임)\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "[a\n\nb]: # (보임)\n",
+    "title": "[a\n\nb]: # (보임)\n"
   }
 ]

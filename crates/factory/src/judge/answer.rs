@@ -7,10 +7,11 @@ use std::sync::LazyLock;
 
 use gocompat::gofmt::{format_float_f, to_lower};
 use gocompat::json::compact;
+use redact::hidden::strip_hidden;
 use regex::Regex;
 use serde_json::value::RawValue;
 
-use super::spec::{list_item, sanitize};
+use super::spec::list_item;
 use super::{blank, re};
 use json::{whole_members, whole_object};
 
@@ -61,7 +62,7 @@ pub fn deletes(answer: &str) -> Vec<String> {
 pub fn doc_mismatches(answer: &str) -> Vec<String> {
     static QUOTE: LazyLock<Regex> = LazyLock::new(|| re(r"^[\t\n\f\r ]*(?:>[\t\n\f\r ]*)+"));
     let lines = answer.split('\n').map(|line| {
-        let line = sanitize(line);
+        let line = strip_hidden(line);
         let line = QUOTE.replace(&line, "");
         unbold_marker(list_item(&line).unwrap_or(&line).trim())
     });

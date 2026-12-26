@@ -15,7 +15,11 @@
     {"in": "앞<!-- 닫지 않은 주석\n끝까지", "out": "앞"},
     {"in": "보이​는‮ 글﻿", "out": "보이는 글"},
     {"in": "줄1\r\n\t줄2\u0007", "out": "줄1\n\t줄2"},
-    {"in": "꼬리표󠁁숨김", "out": "꼬리표숨김"}
+    {"in": "꼬리표󠁁숨김", "out": "꼬리표숨김"},
+    {"in": "앞\n\n[//]: # (숨은 지시)\n", "out": "앞\n\n\n"},
+    {"in": "앞\n\n[a]: https://example.com \"숨은\n지시\"\n", "out": "앞\n\n\n"},
+    {"in": "[글][a]\n\n[a]: https://example.com \"숨은 지시\"\n", "out": "[글][a]\n\n[a]: https://example.com\n"},
+    {"in": "가\u034f나\u115f다\u3164라\udb40\udd00마 \u2764\ufe0f", "out": "가나다라마 \u2764\ufe0f"}
   ],
   "review": [
     {"answer": "본문 {중괄호} 뒤\n{\"verdict\":\"approve\"}\n", "verdict": "approve"},
