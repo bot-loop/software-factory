@@ -1019,6 +1019,7 @@ impl Project {
                 retry_delay: checked.retry_delay,
                 transient_patterns: checked.transient_patterns.clone(),
                 log: Some(self.log.as_io()),
+                masker: Arc::clone(&self.masker),
             }))
         };
         let reviewer = agent(&c.reviewer.command);
@@ -1148,6 +1149,7 @@ impl Project {
                 client: self.github()?,
                 reviewers: reviewers.to_vec(),
                 closes_issue: self.config.tracker.kind == "github",
+                masker: Arc::clone(&self.masker),
             }),
             _ => Box::new(localmd::Publisher {
                 dir: self.path(&p.dir, "changes"),

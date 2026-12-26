@@ -319,6 +319,9 @@ type Publisher struct {
 	Reviewers []string
 	// ClosesIssue면 일감 ID가 이 레포의 이슈 번호다. PR 본문에 "Closes #<번호>"를 넣는다.
 	ClosesIssue bool
+	// Redact는 글에 든 비밀값을 가린다. 실패한 check의 글은 가린 뒤에 자른다. 뒤에서 가리면 자르는 자리에 걸린 값의 조각이 남는다.
+	// nil이면 가리지 않는다
+	Redact func(string) string
 }
 
 type review struct {
@@ -508,7 +511,7 @@ type checkRun struct {
 	} `json:"output"`
 }
 
-// checkBodyMax는 실패한 check 하나의 글(제목과 요약)을 지적으로 넘길 때의 상한(글자)이다.
+// checkBodyMax는 실패한 check 하나의 글(제목과 요약)을 지적으로 넘길 때의 상한(글자)이다. 가린 글에 건다.
 const checkBodyMax = 2000
 
 // FailedChecks는 그 브랜치의 열린 PR head 커밋의 check-runs 첫 쪽(perPage개)에서 failure나 timed_out으로 끝난 것이다.
@@ -531,7 +534,11 @@ func (p Publisher) FailedChecks(ctx context.Context, branch string) (head string
 			return head, nil, nil
 		}
 		if r.Conclusion == "failure" || r.Conclusion == "timed_out" {
-			body := []rune(strings.TrimSpace(r.Output.Title + "\n" + r.Output.Summary))
+			text := r.Output.Title + "\n" + r.Output.Summary
+			if p.Redact != nil {
+				text = p.Redact(text)
+			}
+			body := []rune(strings.TrimSpace(text))
 			if len(body) > checkBodyMax {
 				body = body[:checkBodyMax]
 			}

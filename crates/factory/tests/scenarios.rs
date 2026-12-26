@@ -587,6 +587,7 @@ fn github_deps(at: &Path, base: &str, log: Arc<Mutex<Vec<String>>>) -> Deps {
             client: github::Client::new("", "o", "r").unwrap().at(base),
             reviewers: vec!["kim".into()],
             closes_issue: false,
+            masker: Arc::clone(&masker),
         }),
         notifier: Box::new(notify::LogFile {
             path: state.join("notify.log"),
@@ -601,6 +602,7 @@ fn github_deps(at: &Path, base: &str, log: Arc<Mutex<Vec<String>>>) -> Deps {
             retry_delay: Duration::ZERO,
             transient_patterns: Vec::new(),
             log: None,
+            masker: Arc::clone(&masker),
         }),
         reviewer: None,
         second_reviewer: None,
@@ -830,4 +832,63 @@ fn github_polls_match_go() {
     println!("GitHub: poll {}번, 저널 {rows}줄", go.len());
     assert!(rows > 0);
     assert_same(&found, "GitHub");
+}
+
+/// `run`이 만든 에이전트 명령은 프로젝트의 비밀값으로 가린 뒤에 자른다. 저널과 상태 폴더에도 조각이 남지 않는다.
+#[test]
+fn run_masks_agent_output_before_cut() {
+    const SECRET: &str = "Zq7!Xv9#Kp2$Lm4&Rt6*";
+    let dir = Dir::new();
+    let at = &dir.0;
+    let source = at.join("source");
+    fs::create_dir_all(&source).unwrap();
+    fs::create_dir_all(at.join("home")).unwrap();
+    fs::create_dir_all(at.join("tasks")).unwrap();
+    let checks = "verify:\n  - \"true\"\n";
+    fs::write(source.join(".factory.yaml"), checks).unwrap();
+    for args in [
+        &["init", "--quiet", "-b", "main"][..],
+        &["add", "-A"],
+        &["commit", "--quiet", "-m", "init"],
+    ] {
+        git(&source, args).unwrap();
+    }
+    fs::write(
+        at.join("tasks/T-1.md"),
+        "---\ntitle: 헬로\nstatus: ready\n---\n설명\n\n## 완료 조건\n\n- 파일이 있다\n",
+    )
+    .unwrap();
+    // 먼저 자르면 비밀값의 뒤 10바이트가 남는다
+    let output = format!("{}{SECRET}{}", "x".repeat(100), "y".repeat(2000 - 10));
+    fs::write(at.join("out.txt"), output).unwrap();
+    let config = format!(
+        "repo: {{url: {}, base: main}}\ntracker: {{kind: localmd}}\npublisher: {{kind: local}}\n\
+         notifier: {{kind: log}}\nsandbox: {{kind: host}}\nagent: {{command: [sh, -c, 'cat >/dev/null; cat {}; exit 1']}}\n",
+        source.display(),
+        at.join("out.txt").display(),
+    );
+    fs::write(at.join("factory.yaml"), config).unwrap();
+    let out = command(OsStr::new(RUST), at)
+        .env("GITHUB_TOKEN", SECRET)
+        .args(["-c", "factory.yaml", "run", "T-1"])
+        .output()
+        .unwrap();
+    let mut all = said(&out);
+    let mut folders = vec![at.join(".factory")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                all.push_str(&String::from_utf8_lossy(&fs::read(path).unwrap()));
+            }
+        }
+    }
+    assert!(all.contains("끝났습니다: "), "{}", said(&out));
+    assert!(
+        !all.contains(&SECRET[SECRET.len() - 10..]),
+        "{}",
+        said(&out)
+    );
 }

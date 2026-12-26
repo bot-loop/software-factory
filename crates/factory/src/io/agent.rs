@@ -10,6 +10,7 @@ use regex::Regex;
 use super::Log;
 use crate::judge::answer::{limit_line, parse_agent_output, transient_line, with_earlier};
 use crate::judge::answer::{SUBTYPE_MAX_BUDGET, SUBTYPE_MAX_TURNS};
+use crate::judge::outgoing::Masker;
 use crate::roles::{Agent, AgentAnswer, AgentError, Cancel, Phase, Ran, Runner, RunnerError};
 
 /// 오류에 싣는 출력의 끝. 바이트
@@ -31,6 +32,8 @@ pub struct AgentCommand {
     pub transient_patterns: Vec<Regex>,
     /// 다시 부를 때 남길 진행 로그
     pub log: Option<Log>,
+    /// 오류에 싣는 출력은 이것으로 가린 뒤에 자른다. 뒤에서 가리면 자르는 자리에 걸린 값의 조각이 남는다
+    pub masker: Arc<Masker>,
 }
 
 impl Agent for AgentCommand {
@@ -75,7 +78,8 @@ impl Agent for AgentCommand {
                     0 => String::new(),
                     n => format!(" (일시 오류로 {n}번 다시 불렀음)"),
                 };
-                let tail = tail(&out);
+                let masked = self.masker.text(&out);
+                let tail = tail(masked.as_str());
                 let message = format!("에이전트 명령이 코드 {code}로 끝났습니다{note}: {tail}");
                 return Err(AgentError::Failed { message, answer });
             };

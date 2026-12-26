@@ -35,6 +35,9 @@ type Command struct {
 	TransientPatterns []*regexp.Regexp
 	Sleep             func(ctx context.Context, d time.Duration) error // 기다리는 방법. nil이면 타이머로 기다린다
 	Logf              func(format string, args ...any)                 // 다시 부를 때 남길 진행 로그. nil이면 남기지 않는다
+	// Redact는 글에 든 비밀값을 가린다. 오류에 싣는 출력은 가린 뒤에 자른다. 뒤에서 가리면 자르는 자리에 걸린 값의 조각이 남는다.
+	// nil이면 가리지 않는다
+	Redact func(string) string
 }
 
 // DefaultTransientPatterns는 agent.transient_patterns를 적지 않았을 때 쓰는 일시 오류 패턴이다: 과부하, API 5xx, 연결 끊김.
@@ -101,7 +104,11 @@ func (c Command) Run(ctx context.Context, dir, prompt string) (string, error) {
 		}
 		line := transientLine(out, c.TransientPatterns)
 		if line == "" || retried >= c.Retries {
-			msg := strings.TrimSpace(out)
+			msg := out
+			if c.Redact != nil {
+				msg = c.Redact(msg)
+			}
+			msg = strings.TrimSpace(msg)
 			if len(msg) > errTail {
 				cut := len(msg) - errTail
 				for cut < len(msg) && !utf8.RuneStart(msg[cut]) {
