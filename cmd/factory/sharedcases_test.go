@@ -17,6 +17,7 @@ import (
 	"software-factory/internal/agent"
 	"software-factory/internal/core"
 	"software-factory/internal/github"
+	"software-factory/internal/gitx"
 	"software-factory/internal/journal"
 	"software-factory/internal/runner"
 )
@@ -307,6 +308,23 @@ func (c repoURLCase) judge(*testing.T) repoURLCase {
 
 func TestRepoURL_SharedCases(t *testing.T) {
 	sharedCases(t, "../../testdata/factory/judge/repo-url.json", 20, repoURLCase.judge)
+}
+
+// addressCase는 글 속 주소의 사용자 정보를 지운 글과, 글을 주소로 읽었을 때의 비밀번호다.
+type addressCase struct {
+	Name        string   `json:"name"`
+	Text        string   `json:"text"`
+	Clean       string   `json:"clean"`
+	Credentials []string `json:"credentials"`
+}
+
+func (c addressCase) judge(*testing.T) addressCase {
+	c.Clean, c.Credentials = gitx.StripUserinfo(c.Text), append([]string{}, gitx.Credentials(c.Text)...)
+	return c
+}
+
+func TestAddress_SharedCases(t *testing.T) {
+	sharedCases(t, "../../testdata/factory/judge/address.json", 25, addressCase.judge)
 }
 
 // sharedCases는 사례마다 Go의 결과를 적힌 것과 견준다. UPDATE_FACTORY_CASES=1이면 견주지 않고 다시 쓴다.

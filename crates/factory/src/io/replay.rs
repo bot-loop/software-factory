@@ -18,6 +18,7 @@ use super::host::absolute;
 use super::proc::{self, EnvPlan, ProcError, Program, Spawn, Streams};
 use super::workspace::remove_all;
 use super::{failed, make_dir, read_file, write_file};
+use crate::judge::address::strip_userinfo;
 use crate::roles::{Cancel, RoleError};
 
 type Result<T> = std::result::Result<T, RoleError>;
@@ -244,7 +245,7 @@ fn parts_of(path: &Path) -> Vec<OsString> {
 
 // --- 재생용 프로젝트 폴더 ---
 
-/// git을 이 프로세스의 폴더에서 부른다. 사례의 상대 경로 레포는 여기서 센다. 오류는 끝난 까닭과 출력이다.
+/// git을 이 프로세스의 폴더에서 부른다. 사례의 상대 경로 레포는 여기서 센다. 오류는 끝난 까닭과 주소의 사용자 정보를 지운 출력이다.
 fn git(cx: &Cancel, args: &[&dyn AsRef<std::ffi::OsStr>]) -> std::result::Result<(), String> {
     let args: Vec<&std::ffi::OsStr> = args.iter().map(|a| a.as_ref()).collect();
     let argv = proc::program(Program::Git, &args);
@@ -258,10 +259,11 @@ fn git(cx: &Cancel, args: &[&dyn AsRef<std::ffi::OsStr>]) -> std::result::Result
             streams: Streams::Merged,
         },
     );
+    let failed = |why: &str, output: &str| Err(format!("{why}: {}", strip_userinfo(output)));
     match ended {
         Ok(exit) if exit.code() == 0 => Ok(()),
-        Ok(exit) => Err(format!("{}: {}", exit.ended(), exit.output)),
-        Err(ProcError::Io { message, output }) => Err(format!("{message}: {output}")),
+        Ok(exit) => failed(&exit.ended(), &exit.output),
+        Err(ProcError::Io { message, output }) => failed(&message, &output),
         Err(e) => Err(e.to_string()),
     }
 }

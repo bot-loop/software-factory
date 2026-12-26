@@ -24,6 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"software-factory/internal/core"
+	"software-factory/internal/gitx"
 	"software-factory/internal/journal"
 	"software-factory/internal/runner"
 )
@@ -449,7 +450,7 @@ func replayOnce(ctx context.Context, o replayOpts, p replayPlan, i int) (res rep
 	// 실행마다 원격을 따로 둔다. 앞 실행이 올린 factory/R-1 브랜치가 다음 실행에 보이지 않게 한다.
 	origin := filepath.Join(proj, "origin.git")
 	if out, err := exec.CommandContext(ctx, "git", "clone", "--quiet", "--bare", p.Repo, origin).CombinedOutput(); err != nil {
-		return res, fmt.Errorf("git clone: %v: %s", err, out)
+		return res, fmt.Errorf("git clone: %v: %s", err, gitx.StripUserinfo(string(out)))
 	}
 	if out, err := replayGit(ctx, origin, "branch", "-f", replayBaseBranch, p.BaseSHA); err != nil {
 		return res, fmt.Errorf("base_sha %s: %v: %s", p.BaseSHA, err, out)

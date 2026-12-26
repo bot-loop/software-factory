@@ -158,7 +158,7 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if err := os.MkdirAll(w.Scratch, 0o755); err != nil {
 		return nil, err
 	}
-	if _, err := gitx.Run(ctx, top, "clone", "--quiet", repoURL, w.Clean); err != nil {
+	if _, err := gitx.Run(ctx, top, "clone", "--quiet", "--", repoURL, w.Clean); err != nil {
 		return nil, err
 	}
 	from := "origin/" + base

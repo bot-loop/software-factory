@@ -820,5 +820,146 @@
       "claude": [],
       "codex": []
     }
+  },
+  {
+    "name": "repo.url의 비밀번호",
+    "text": "repo: {url: \"https://user:pass-word-1@example.com/repo.git\", base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [
+        "repo.url의 비밀번호"
+      ],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "repo.url의 인코딩한 비밀번호",
+    "text": "repo: {url: \"https://user:p%40ss-word@example.com/repo.git\", base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [
+        "repo.url의 비밀번호",
+        "repo.url의 비밀번호(% 인코딩을 푼 값)"
+      ],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "repo.url의 인코딩을 풀면 짧은 비밀번호",
+    "text": "repo: {url: \"https://user:p%40sswo@example.com/repo.git\", base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [
+        "repo.url의 비밀번호"
+      ],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "repo.url의 토큰",
+    "text": "repo: {url: \"https://fake-token-0123@example.com/repo.git\", base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [
+        "repo.url의 비밀번호"
+      ],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "repo.url의 짧은 비밀번호",
+    "text": "repo: {url: \"https://user:short@example.com/repo.git\", base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
+  },
+  {
+    "name": "repo.url의 scp 꼴",
+    "text": "repo: {url: \"git@example.com:team/repo.git\", base: main}\ntracker: {kind: localmd}\npublisher: {kind: local}\nnotifier: {kind: log}\nsandbox: {kind: host}\nagent: {command: [\"true\"]}\n",
+    "error": "",
+    "built": {
+      "state_dir": "<폴더>/.factory",
+      "secrets": [],
+      "max_attempts": 3,
+      "max_duration": "1h0m0s",
+      "max_cost_micros": 0,
+      "limit_patterns": [],
+      "transient_patterns": [],
+      "retries": 0,
+      "retry_delay": "1m0s",
+      "reviewers": [],
+      "observe_until": "",
+      "memory": "",
+      "cpus": "",
+      "claude": [],
+      "codex": []
+    }
   }
 ]

@@ -1,0 +1,243 @@
+[
+  {
+    "name": "사용자와 비밀번호",
+    "text": "http://user:pass-word-1@git.example/o/r.git",
+    "clean": "http://git.example/o/r.git",
+    "credentials": [
+      "pass-word-1"
+    ]
+  },
+  {
+    "name": "인코딩한 비밀번호",
+    "text": "https://user:p%40ss%2Fword@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "p%40ss%2Fword",
+      "p@ss/word"
+    ]
+  },
+  {
+    "name": "소문자로 인코딩한 비밀번호",
+    "text": "https://user:p%c3%a9ss-word@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "p%c3%a9ss-word",
+      "péss-word"
+    ]
+  },
+  {
+    "name": "잘못 인코딩한 비밀번호",
+    "text": "https://user:p%zzword%4@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "p%zzword%4"
+    ]
+  },
+  {
+    "name": "비밀번호 안의 골뱅이",
+    "text": "https://user:p@ssword@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "p@ssword"
+    ]
+  },
+  {
+    "name": "비밀번호 안의 빗금",
+    "text": "https://user:pass/word-1@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "pass/word-1"
+    ]
+  },
+  {
+    "name": "비밀번호 안의 골뱅이와 빗금",
+    "text": "https://user:p@ss/word@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "p"
+    ]
+  },
+  {
+    "name": "숫자 뒤에 빗금이 든 비밀번호",
+    "text": "https://user:12/word@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": []
+  },
+  {
+    "name": "비밀번호 안의 빈칸과 따옴표",
+    "text": "https://user:pa ss'word@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "pa ss'word"
+    ]
+  },
+  {
+    "name": "비밀번호 안의 쌍점",
+    "text": "https://user:pa:ss@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "pa:ss"
+    ]
+  },
+  {
+    "name": "토큰만 있음",
+    "text": "https://fake-token-0123@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "fake-token-0123"
+    ]
+  },
+  {
+    "name": "인코딩한 토큰만 있음",
+    "text": "https://fake%2Dtoken@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "fake%2Dtoken",
+      "fake-token"
+    ]
+  },
+  {
+    "name": "토큰 뒤의 빈 비밀번호",
+    "text": "https://fake-token-0123:@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "fake-token-0123"
+    ]
+  },
+  {
+    "name": "x-oauth-basic",
+    "text": "https://fake-token-0123:x-oauth-basic@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "fake-token-0123"
+    ]
+  },
+  {
+    "name": "x-access-token",
+    "text": "https://x-access-token:fake-token-0123@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": [
+      "fake-token-0123"
+    ]
+  },
+  {
+    "name": "빈 사용자 정보",
+    "text": "https://@git.example/o/r",
+    "clean": "https://git.example/o/r",
+    "credentials": []
+  },
+  {
+    "name": "scp 꼴",
+    "text": "git@git.example:o/r.git",
+    "clean": "git@git.example:o/r.git",
+    "credentials": []
+  },
+  {
+    "name": "로컬 경로",
+    "text": "/srv/a@b/repo",
+    "clean": "/srv/a@b/repo",
+    "credentials": []
+  },
+  {
+    "name": "사용자 정보 없음",
+    "text": "https://git.example:8443/o/r",
+    "clean": "https://git.example:8443/o/r",
+    "credentials": []
+  },
+  {
+    "name": "경로의 골뱅이",
+    "text": "https://git.example/o/r@v1",
+    "clean": "https://git.example/o/r@v1",
+    "credentials": []
+  },
+  {
+    "name": "포트와 경로의 골뱅이",
+    "text": "https://git.example:8443/o/r@v1",
+    "clean": "https://v1",
+    "credentials": []
+  },
+  {
+    "name": "사용자 정보와 경로의 골뱅이",
+    "text": "https://user:pass-word-1@git.example/o/r@v1",
+    "clean": "https://v1",
+    "credentials": [
+      "pass-word-1"
+    ]
+  },
+  {
+    "name": "ssh의 사용자 이름",
+    "text": "ssh://git@git.example:2222/o/r",
+    "clean": "ssh://git.example:2222/o/r",
+    "credentials": []
+  },
+  {
+    "name": "ssh의 비밀번호",
+    "text": "SSH://git:pass-word-1@git.example/o/r",
+    "clean": "SSH://git.example/o/r",
+    "credentials": [
+      "pass-word-1"
+    ]
+  },
+  {
+    "name": "git+ssh의 사용자 이름",
+    "text": "git+ssh://deploy-user@git.example/o/r",
+    "clean": "git+ssh://git.example/o/r",
+    "credentials": []
+  },
+  {
+    "name": "IPv6",
+    "text": "https://user:pass-word-1@[::1]:8443/o/r",
+    "clean": "https://[::1]:8443/o/r",
+    "credentials": [
+      "pass-word-1"
+    ]
+  },
+  {
+    "name": "사용자 정보 없는 IPv6",
+    "text": "https://[::1]:8443/o/r@v1",
+    "clean": "https://v1",
+    "credentials": []
+  },
+  {
+    "name": "경로 뒤의 주소",
+    "text": "https://proxy.example/x://user:pass-word-1@git.example/r",
+    "clean": "https://proxy.example/x://git.example/r",
+    "credentials": []
+  },
+  {
+    "name": "글 속의 주소 둘",
+    "text": "fatal: 'https://user:pass-word-1@a.example/r' 대신 <http://fake-token@b.example/r>, 담당 a@b.example",
+    "clean": "fatal: 'https://a.example/r' 대신 <http://b.example/r>, 담당 a@b.example",
+    "credentials": [
+      "pass-word-1"
+    ]
+  },
+  {
+    "name": "줄마다 있는 주소",
+    "text": "remote: http://u:pw@a.example/r\nhttp://u:pw@b.example/r\t끝",
+    "clean": "remote: http://a.example/r\nhttp://b.example/r\t끝",
+    "credentials": [
+      "pw"
+    ]
+  },
+  {
+    "name": "git의 물음",
+    "text": "fatal: could not read Password for 'http://fake-token-0123@git.example:80': terminal prompts disabled",
+    "clean": "fatal: could not read Password for 'http://git.example:80': terminal prompts disabled",
+    "credentials": [
+      "fake-token-0123"
+    ]
+  },
+  {
+    "name": "주소 뒤 글의 골뱅이",
+    "text": "https://git.example:80/r 담당 a@b.example",
+    "clean": "https://b.example",
+    "credentials": []
+  },
+  {
+    "name": "빈 글",
+    "text": "",
+    "clean": "",
+    "credentials": []
+  }
+]

@@ -4,6 +4,7 @@
 //! Go는 ASCII만 보고 `regex`는 유니코드를 본다. `(?-u:\b)`, `[0-9]`, `[\t\n\f\r ]`로 적는다.
 //! 기대값은 Go가 쓴 `testdata/factory/judge/*.json`이고 `tests/shared.rs`가 견준다.
 
+pub mod address;
 pub mod answer;
 pub mod diff;
 pub mod hidden;

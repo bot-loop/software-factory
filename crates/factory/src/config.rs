@@ -11,6 +11,7 @@ use gocompat::yaml::{self, Decoder, Doc, Node};
 use jiff::civil::Date;
 use regex::Regex;
 
+use crate::judge::address::credentials;
 use crate::judge::answer::{DEFAULT_LIMIT_PATTERNS, DEFAULT_TRANSIENT_PATTERNS};
 use crate::judge::paths::{check_rule, CONFIG_PATH};
 
@@ -558,6 +559,12 @@ pub const ROUTE_ENVS: &[&str] = &[
     "OPENAI_BASE_URL",
 ];
 
+/// `repo.url`에 든 비밀번호를 부르는 이름이다: 적힌 그대로의 값, `%` 인코딩을 푼 값.
+const REPO_SECRET_NAMES: [&str; 2] = [
+    "repo.url의 비밀번호",
+    "repo.url의 비밀번호(% 인코딩을 푼 값)",
+];
+
 /// 이보다 짧은 값은 비밀값으로 치지 않는다. `1`, `true` 같은 값이 모든 글에 걸리기 때문이다.
 const MIN_SECRET_BYTES: usize = 8;
 
@@ -657,12 +664,16 @@ impl ProjectConfig {
         names
     }
 
-    /// 팩토리가 아는 비밀값이다. 비었거나 8바이트보다 짧은 값은 넣지 않는다.
+    /// 팩토리가 아는 비밀값이다: `secret_names`의 환경변수와 `repo.url`에 든 비밀번호. 비었거나 8바이트보다 짧은 값은 넣지 않는다.
     pub fn secrets(&self, env: &Env) -> impl Iterator<Item = (String, String)> {
         let found = self.secret_names().into_iter().filter_map(|name| {
-            let value = env.get(&name)?;
-            (value.len() >= MIN_SECRET_BYTES).then(|| (name, value.clone()))
+            let value = env.get(&name)?.clone();
+            Some((name, value))
         });
+        let names = REPO_SECRET_NAMES.map(String::from);
+        let in_url = names.into_iter().zip(credentials(&self.repo.url));
+        let found = found.chain(in_url);
+        let found = found.filter(|(_, value)| value.len() >= MIN_SECRET_BYTES);
         found.collect::<Vec<_>>().into_iter()
     }
 
