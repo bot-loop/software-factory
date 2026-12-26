@@ -454,3 +454,27 @@ func TestChangedSince(t *testing.T) {
 		}
 	}
 }
+
+// 원격에 이름이 origin/main인 태그가 있어도 base는 main 브랜치다. 작업 브랜치를 이어 가는 실행도 같다.
+func TestPrepare_IgnoresTagNamedLikeBase(t *testing.T) {
+	isolateGit(t)
+	src := configRepo(t, map[string]string{ConfigPath: "verify:\n  - base의 명령\n"})
+	want, err := gitx.Run(t.Context(), src, "rev-parse", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, src, "checkout", "--quiet", "-b", BranchFor("t"))
+	writeFile(t, filepath.Join(src, ConfigPath), "verify:\n  - 태그의 명령\n")
+	gitIn(t, src, "commit", "--quiet", "-a", "-m", "head")
+	gitIn(t, src, "tag", "origin/main")
+	gitIn(t, src, "checkout", "--quiet", "main")
+	for _, continued := range []bool{true, false} {
+		w, err := Prepare(context.Background(), runner.Host{}, src, "main", t.TempDir(), "t", continued)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.BaseSHA != want || !slices.Equal(w.Verify, []string{"base의 명령"}) {
+			t.Errorf("BaseSHA = %s, Verify = %q", w.BaseSHA, w.Verify)
+		}
+	}
+}

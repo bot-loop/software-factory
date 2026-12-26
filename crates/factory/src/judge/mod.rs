@@ -6,6 +6,8 @@
 
 pub mod address;
 pub mod answer;
+mod blocks;
+mod comments;
 pub mod diff;
 pub mod hidden;
 pub mod markup;

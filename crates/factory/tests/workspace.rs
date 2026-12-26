@@ -889,6 +889,24 @@ fn verify_uses_the_base_config() {
     assert_eq!((ran.ok, ran.failed.as_str()), (false, "test -f must-exist"));
 }
 
+/// 원격에 이름이 `origin/main`인 태그가 있어도 base는 `main` 브랜치다. 작업 브랜치를 이어 가는 실행도 같다.
+#[test]
+fn a_tag_named_like_the_base_is_ignored() {
+    let lab = Lab::new(&[(CONFIG_PATH, PASS)]);
+    let remote = lab.dir.join("remote.git");
+    let base = git(&remote, &["rev-parse", "main"]);
+    lab.push(
+        &branch_for("t"),
+        &[(CONFIG_PATH, "verify:\n  - 태그의 명령\n")],
+    );
+    git(&remote, &["tag", "origin/main", &branch_for("t")]);
+    for continued in [true, false] {
+        let w = lab.prepare("t", continued).unwrap();
+        assert_eq!(w.base_sha, base);
+        assert_eq!(w.config, RepoConfig::parse(PASS).unwrap());
+    }
+}
+
 /// 에이전트가 자기 저장소와 하위 폴더에 심은 훅과 설정은 이 프로그램의 git이 읽지 않는다.
 #[test]
 fn planted_hooks_do_not_run() {

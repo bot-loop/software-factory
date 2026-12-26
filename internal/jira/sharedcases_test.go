@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"software-factory/internal/core"
+	"software-factory/internal/pipeline"
 )
 
 // Rust crates/factory가 같은 파일을 읽어 같은 요청을 보내고 같은 결과를 내는지 본다(crates/factory/tests/http.rs).
@@ -166,7 +168,7 @@ func TestJira_SharedCases(t *testing.T) {
 	if err := dec.Decode(&cases); err != nil {
 		t.Fatalf("%s: %v", sharedFile, err)
 	}
-	if len(cases) < 35 {
+	if len(cases) < 91 {
 		t.Fatalf("%s: 사례가 %d개뿐임", sharedFile, len(cases))
 	}
 	got := make([]sharedCase, len(cases))
@@ -190,5 +192,25 @@ func TestJira_SharedCases(t *testing.T) {
 		if !reflect.DeepEqual(got[i], cases[i]) {
 			t.Errorf("%s\n적힌 값 %+v\nGo 결과 %+v", cases[i].Name, cases[i], got[i])
 		}
+	}
+	// 「코드 블록의 권한」과 「중첩 목록의 권한」 사례는 범위가 docs/, 완료 조건이 a인 이슈다. 코드 블록 앞에 무엇을 적어도 그대로 읽힌다.
+	seen := 0
+	for _, c := range got {
+		if !strings.HasPrefix(c.Name, "코드 블록의 권한: ") && !strings.HasPrefix(c.Name, "중첩 목록의 권한: ") {
+			continue
+		}
+		seen++
+		body := pipeline.Sanitize(c.Result.(map[string]any)["body"].(string))
+		paths, criteria := pipeline.AllowedPaths(body), pipeline.Criteria(body)
+		want := []string{"a"}
+		if strings.HasPrefix(c.Name, "중첩 목록의 권한: ") {
+			want = []string{"---", "a"} // 앞 항목의 가로줄도 줄 단위로는 항목이다
+		}
+		if !slices.Equal(paths, []string{"docs/"}) || !slices.Equal(criteria, want) || pipeline.AllowsTestDeletion(body) {
+			t.Errorf("%s: 경로 %q, 완료 조건 %q, 테스트 삭제 %v", c.Name, paths, criteria, pipeline.AllowsTestDeletion(body))
+		}
+	}
+	if seen < 45 {
+		t.Errorf("코드 블록의 권한 사례가 %d개뿐임", seen)
 	}
 }

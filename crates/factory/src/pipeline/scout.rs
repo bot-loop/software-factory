@@ -15,7 +15,6 @@ use crate::judge::plan::{
 };
 use crate::roles::Cancel;
 
-const WORK_ID: &str = "scout";
 /// 일감 창구가 방금 만든 일감을 목록에 내주기까지 걸리는 시간을 넉넉히 잡은 것이다(GitHub에서 몇 초).
 /// 이 안에 같은 점검이 또 실패하면 창구에 묻지 않고 저널에 적어 둔 일감으로 본다.
 const CHECK_GRACE: SignedDuration = SignedDuration::from_mins(10);
@@ -62,7 +61,7 @@ pub fn scout(cx: &Cancel, d: &Deps) -> (Vec<CheckResult>, Result<(), Masked>) {
 impl Deps {
     fn scout(&self, cx: &Cancel, results: &mut Vec<CheckResult>) -> Result<(), String> {
         let runner = self.runner.as_ref();
-        let ws = Workspace::prepare(cx, runner, &self.repo, &self.work_root, WORK_ID, false);
+        let ws = Workspace::prepare_scout(cx, runner, &self.repo, &self.work_root);
         let mut ws = ws.map_err(|e| e.to_string())?;
         let checks = ws.config.checks.clone();
         if checks.is_empty() {

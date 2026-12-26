@@ -33,6 +33,8 @@ const LAYERS: &[(&str, Layer)] = &[
     ("judge/mod.rs", Layer::Judge),
     ("judge/address.rs", Layer::Judge),
     ("judge/answer.rs", Layer::Judge),
+    ("judge/blocks.rs", Layer::Judge),
+    ("judge/comments.rs", Layer::Judge),
     ("judge/diff.rs", Layer::Judge),
     ("judge/hidden.rs", Layer::Judge),
     ("judge/markup.rs", Layer::Judge),

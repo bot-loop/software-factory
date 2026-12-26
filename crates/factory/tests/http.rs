@@ -20,7 +20,10 @@ use factory::io::host::stop_on_signals;
 use factory::io::http::{self, Auth, Client, Method, Request, Url};
 use factory::io::notify::{self, Format, Webhook};
 use factory::io::{github, jira};
+use factory::judge::hidden::sanitize;
+use factory::judge::markup::to_markdown;
 use factory::judge::outgoing::{Masked, Masker, Secrets};
+use factory::judge::spec;
 use factory::roles::{
     Cancel, ChangeRequest, Notifier, Publisher, ReviewEnd, RoleError, Stop, Tracker,
 };
@@ -542,13 +545,43 @@ fn github_requests_match_go() {
 
 #[test]
 fn jira_requests_match_go() {
-    check_api("jira.json", 35, |url, c: &ApiCase<JiraSetup>| {
+    check_api("jira.json", 90, |url, c: &ApiCase<JiraSetup>| {
         call_tracker(
             &jira_tracker(&format!("{url}/"), &c.setup),
             &c.call,
             &c.args,
         )
     });
+}
+
+/// 범위가 `docs/`, 완료 조건이 `a`인 Jira 이슈는 코드 블록 앞에 무엇을 적어도 그대로 읽힌다.
+#[test]
+fn jira_code_blocks_grant_nothing() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/factory/http/jira.json");
+    let cases: Vec<Json> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut seen = 0;
+    for case in &cases {
+        let name = case["name"].as_str().unwrap();
+        if !name.starts_with("코드 블록의 권한: ") && !name.starts_with("중첩 목록의 권한: ")
+        {
+            continue;
+        }
+        seen += 1;
+        let answer = case["answers"][0]["body"][0]["text"].as_str().unwrap();
+        let answer: Json = serde_json::from_str(answer).unwrap();
+        let wiki = answer["fields"]["description"].as_str().unwrap();
+        let body = sanitize(&to_markdown(wiki));
+        assert_eq!(spec::allowed_paths(&body), ["docs/"], "{name}");
+        // 앞 항목의 가로줄도 줄 단위로는 항목이다
+        let criteria: &[&str] = if name.starts_with("중첩 목록의 권한: ") {
+            &["---", "a"]
+        } else {
+            &["a"]
+        };
+        assert_eq!(spec::criteria(&body), criteria, "{name}");
+        assert!(!spec::allows_test_deletion(&body), "{name}");
+    }
+    assert!(seen >= 45, "{seen}");
 }
 
 fn jira_tracker(site: &str, s: &JiraSetup) -> jira::Tracker {

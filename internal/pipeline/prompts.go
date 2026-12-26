@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,6 +28,8 @@ var (
 func SpecProblem(body string, required []string) string {
 	criteria, titles, found := readCriteria(body)
 	switch {
+	case strings.HasPrefix(body, lostScopeSection):
+		return AllowedPathProblem(body)
 	case !found:
 		return "설명에 `## 완료 조건` 절이 없습니다."
 	case len(criteria) == 0:
@@ -56,9 +59,10 @@ func Criteria(body string) []string {
 }
 
 // readCriteria는 완료 조건 절의 목록 항목, 모든 제목 줄(소문자), 완료 조건 절이 있었는지를 읽는다.
+// 코드 블록과 각주 안의 줄은 세지 않는다(proseLines). 아래의 허용 경로와 테스트 삭제 허용도 같다.
 func readCriteria(body string) (criteria, titles []string, found bool) {
 	inSection := false
-	for _, line := range strings.Split(body, "\n") {
+	for line := range proseLines(body) {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
 			titles = append(titles, title)
@@ -100,8 +104,45 @@ func AllowedPathProblem(body string) string {
 }
 
 func readAllowedPaths(body string) (paths []string, problem string) {
+	paths, problem = scopeOf(proseLines(body))
+	if scopeInNote(noteLines(body)) {
+		problem = noteScopeProblem
+	}
+	return paths, problem
+}
+
+// noteScopeProblem은 각주에 범위를 적은 일감을 멈추는 사유다.
+const noteScopeProblem = "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요."
+
+// scopeInNote는 각주의 줄에 고쳐도 되는 경로 항목이 있는지다. 어느 절인지와 부르는 각주인지는 보지 않는다.
+// 각주의 범위를 말없이 버리면 사람이 화면에서 본 제한이 풀린 채로 구현이 돈다.
+func scopeInNote(lines iter.Seq[string]) bool {
+	for line := range lines {
+		// 인용, 각주 머리, 목록 기호를 바깥부터 뗀다
+		item := false
+		for {
+			line = strings.TrimLeft(line, " \t")
+			if rest, ok := strings.CutPrefix(line, ">"); ok {
+				line = rest
+			} else if head := footnoteHead.FindString(line); head != "" {
+				line = line[len(head):]
+			} else if m := listItem.FindStringSubmatch(line); m != nil {
+				line, item = m[1], true
+			} else {
+				break
+			}
+		}
+		if item && allowedItem.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// scopeOf는 코드 블록과 각주 밖의 줄에서 고쳐도 되는 경로와 그 문제를 읽는다.
+func scopeOf(lines iter.Seq[string]) (paths []string, problem string) {
 	inSection, n := false, 0
-	for _, line := range strings.Split(body, "\n") {
+	for line := range lines {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
 			inSection = strings.Contains(title, "범위") || strings.Contains(title, "scope")
@@ -109,6 +150,10 @@ func readAllowedPaths(body string) (paths []string, problem string) {
 		}
 		m := listItem.FindStringSubmatch(line)
 		if !inSection || m == nil || !allowedItem.MatchString(m[1]) {
+			continue
+		}
+		if m[1] == lostScopeItem {
+			problem = cmp.Or(problem, "화면에 보이는 `고쳐도 되는 경로`가 숨은 글을 지우면 달라집니다. 본문의 `<!--`와 `-->`를 지우거나 코드 블록 안에 적고, 범위 절은 HTML 태그와 링크 정의 밖에 적어 주세요.")
 			continue
 		}
 		values := backticked.FindAllStringSubmatch(m[1], -1)
@@ -150,7 +195,7 @@ const allowTestDeletion = "테스트 삭제 허용"
 // AllowsTestDeletion은 일감 본문에 「테스트 삭제 허용」으로 시작하는 줄이 있는지다. 목록 항목이어도 되고 어느 절에 있어도 된다.
 // 문장 가운데나 백틱 안에 나온 것은 세지 않는다. 그 말을 설명하는 글이 허용으로 읽히지 않게 한다.
 func AllowsTestDeletion(body string) bool {
-	for _, line := range strings.Split(body, "\n") {
+	for line := range proseLines(body) {
 		if m := listItem.FindStringSubmatch(line); m != nil {
 			line = m[1]
 		}

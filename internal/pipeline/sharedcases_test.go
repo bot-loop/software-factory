@@ -78,6 +78,19 @@ type specCase struct {
 	MayDelete bool     `json:"allows_test_deletion"`
 	Sanitized string   `json:"sanitized"`
 	Title     string   `json:"title"` // 같은 글을 제목으로 넣었을 때
+	// Seen은 숨은 글을 지운 글에서 읽은 값이다. 원래 글에서 읽은 것과 다를 때만 적는다
+	Seen *specGrants `json:"seen,omitempty"`
+}
+
+type specGrants struct {
+	Criteria  []string `json:"criteria"`
+	Allowed   []string `json:"allowed_paths"`
+	MayDelete bool     `json:"allows_test_deletion"`
+	Problem   string   `json:"problem,omitempty"` // 고쳐도 되는 경로의 문제
+}
+
+func grantsOf(body string) specGrants {
+	return specGrants{list(Criteria(body)), list(AllowedPaths(body)), AllowsTestDeletion(body), AllowedPathProblem(body)}
 }
 
 func list(s []string) []string { return append([]string{}, s...) }
@@ -316,11 +329,15 @@ func coreWords(t *testing.T, prefix string) []string {
 
 func TestJudge_SharedCases(t *testing.T) {
 	t.Run("spec", func(t *testing.T) {
-		sharedCases(t, "spec.json", 25, func(_ *testing.T, c specCase) specCase {
-			c.Problem, c.Criteria = SpecProblem(c.Body, c.Required), list(Criteria(c.Body))
-			c.Allowed, c.MayDelete = list(AllowedPaths(c.Body)), AllowsTestDeletion(c.Body)
+		sharedCases(t, "spec.json", 193, func(_ *testing.T, c specCase) specCase {
+			raw := grantsOf(c.Body)
+			c.Problem, c.Criteria = SpecProblem(c.Body, c.Required), raw.Criteria
+			c.Allowed, c.MayDelete, c.Seen = raw.Allowed, raw.MayDelete, nil
 			seen := visible(core.Task{Title: c.Body, Body: c.Body})
 			c.Sanitized, c.Title = seen.Body, seen.Title
+			if clean := grantsOf(seen.Body); !reflect.DeepEqual(clean, raw) {
+				c.Seen = &clean
+			}
 			return c
 		})
 	})
@@ -592,6 +609,22 @@ func TestCheckPlan_SharedCases(t *testing.T) {
 		case plan.skip == "":
 			c.Plan = "run"
 		}
+		return c
+	})
+}
+
+func TestCheckBody_SharedCases(t *testing.T) {
+	type bodyCase struct {
+		Name   string   `json:"name"`
+		Base   string   `json:"base"`
+		Run    string   `json:"run"`
+		Output string   `json:"output"`
+		Done   []string `json:"done"`
+		Scope  []string `json:"scope"`
+		Body   string   `json:"body"`
+	}
+	sharedCases(t, "check-body.json", 6, func(_ *testing.T, c bodyCase) bodyCase {
+		c.Body = checkBody(c.Base, workspace.Check{Run: c.Run, Done: c.Done, Scope: c.Scope}, c.Output)
 		return c
 	})
 }

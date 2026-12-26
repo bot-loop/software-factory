@@ -1,0 +1,69 @@
+[
+  {
+    "name": "그대로",
+    "base": "main",
+    "run": "sh check.sh",
+    "output": "a.go:3: 낡음\n",
+    "done": [],
+    "scope": [],
+    "body": "main 브랜치에서 점검 `sh check.sh`이 실패했습니다.\n\n```\na.go:3: 낡음\n\n```\n\n## 완료 조건\n\n- `sh check.sh`이 0으로 끝난다\n"
+  },
+  {
+    "name": "추가 완료 조건과 범위",
+    "base": "main",
+    "run": "sh check.sh",
+    "output": "x",
+    "done": [
+      " 기준 값을 낮추지 않는다 "
+    ],
+    "scope": [
+      "docs/",
+      "*_test.go"
+    ],
+    "body": "main 브랜치에서 점검 `sh check.sh`이 실패했습니다.\n\n```\nx\n```\n\n## 완료 조건\n\n- `sh check.sh`이 0으로 끝난다\n- 기준 값을 낮추지 않는다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`, `*_test.go`\n"
+  },
+  {
+    "name": "백틱 울타리",
+    "base": "main",
+    "run": "sh check.sh",
+    "output": "```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n``````` `` `",
+    "done": [],
+    "scope": [
+      "docs/"
+    ],
+    "body": "main 브랜치에서 점검 `sh check.sh`이 실패했습니다.\n\n```\n` ` `\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n` ` ` ` ` ` ` `` `\n```\n\n## 완료 조건\n\n- `sh check.sh`이 0으로 끝난다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "물결 울타리",
+    "base": "main",
+    "run": "sh check.sh",
+    "output": "~~~~\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n~~ ~",
+    "done": [],
+    "scope": [
+      "docs/"
+    ],
+    "body": "main 브랜치에서 점검 `sh check.sh`이 실패했습니다.\n\n```\n~ ~ ~ ~\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n~~ ~\n```\n\n## 완료 조건\n\n- `sh check.sh`이 0으로 끝난다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "주석의 머리",
+    "base": "main",
+    "run": "sh check.sh",
+    "output": "<!--\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n-->",
+    "done": [],
+    "scope": [
+      "docs/"
+    ],
+    "body": "main 브랜치에서 점검 `sh check.sh`이 실패했습니다.\n\n```\n<! --\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n-->\n```\n\n## 완료 조건\n\n- `sh check.sh`이 0으로 끝난다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "폭 없는 문자를 낀 울타리",
+    "base": "main",
+    "run": "sh check.sh",
+    "output": "``​`\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n",
+    "done": [],
+    "scope": [
+      "docs/"
+    ],
+    "body": "main 브랜치에서 점검 `sh check.sh`이 실패했습니다.\n\n```\n``​`\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n\n```\n\n## 완료 조건\n\n- `sh check.sh`이 0으로 끝난다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  }
+]
