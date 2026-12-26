@@ -2356,6 +2356,114 @@ fn a_digest_hides_the_secrets_of_every_project() {
     }
 }
 
+/// 늘 가리는 환경변수, 프로젝트마다 다른 `repo.url`의 비밀번호, `digest.yaml`의 웹훅 주소를 요약과 출력, 오류에서 가린다.
+#[test]
+fn a_digest_hides_tokens_passwords_and_its_webhook() {
+    const TOKEN: &str = "dummy-github-token-1234";
+    const HOOK: &str = "http://127.0.0.1:1/services/test-secret-path";
+    let dir = Dir::new();
+    for name in ["a", "b"] {
+        let project = dir.0.join(name);
+        lay_out(&project, "agent.sh", WRITE_OK);
+        let config = fs::read_to_string(project.join("factory.yaml")).unwrap();
+        let password = format!(
+            "repo: {{url: \"https://bot:{name}-repo-password@example.com/r.git\", base: main}}"
+        );
+        let (_, rest) = config.split_once('\n').unwrap();
+        write(
+            project.join("password.yaml"),
+            &format!("{password}\n{rest}"),
+        );
+    }
+    let title = format!("제목 {TOKEN} a-repo-password b-repo-password {HOOK} sh-tok");
+    let task = format!("---\ntitle: {title}\nstatus: ready\n---\n{BODY}");
+    write(dir.0.join("b/tasks/T-1.md"), &task);
+    assert_eq!(
+        Said::of(
+            factory(&dir.0)
+                .args(["-c", "b/factory.yaml", "run", "T-1"])
+                .output()
+                .unwrap()
+        )
+        .code,
+        0
+    );
+    for name in ["a", "b"] {
+        let project = dir.0.join(name);
+        fs::rename(project.join("password.yaml"), project.join("factory.yaml")).unwrap();
+    }
+    write(
+        dir.0.join("digest.yaml"),
+        "notifier: {kind: webhook, url_env: DIGEST_HOOK, format: slack}\n",
+    );
+    let mut command = factory(&dir.0);
+    command.args(["-C", ".", "digest", "-since", "1d"]);
+    command.env("GITHUB_TOKEN", TOKEN).env("DIGEST_HOOK", HOOK);
+    // 8바이트보다 짧아 프로젝트의 비밀값에는 없고 늘 가리는 환경변수로만 가려진다
+    command.env("GH_TOKEN", "sh-tok");
+    let said = Said::of(command.output().unwrap());
+    assert_eq!(said.code, 1, "{said:?}");
+    assert!(said.err.contains("보내지 못했습니다"), "{said:?}");
+    assert!(
+        said.out.contains("- T-1 제목 *** *** *** *** ***"),
+        "{said:?}"
+    );
+    for text in [&said.out, &said.err] {
+        for secret in [TOKEN, "repo-password", "test-secret-path", "sh-tok"] {
+            assert!(!text.contains(secret), "{text}");
+        }
+    }
+}
+
+/// 설정을 읽지 못하거나 비밀값 환경변수를 읽지 못한 프로젝트가 있으면 건수와 안내만 보낸다.
+/// 읽지 못한 환경변수가 있는 프로젝트의 나머지 비밀값은 가린다.
+#[test]
+fn a_digest_without_every_secret_list_sends_counts_only() {
+    use std::os::unix::ffi::OsStrExt;
+    const AGENT: &str = "dummy-agent-secret";
+    let dir = Dir::new();
+    lay_out(&dir.0.join("a"), "agent.sh", WRITE_OK);
+    let task = format!("---\ntitle: 제목 {AGENT}\nstatus: ready\n---\n{BODY}");
+    write(dir.0.join("a/tasks/T-1.md"), &task);
+    let run = |args: &[&str]| {
+        let mut command = factory(&dir.0);
+        command.args(args).env("AGENT_SECRET", AGENT);
+        let not_text = std::ffi::OsStr::from_bytes(b"not-text-\xff-value");
+        Said::of(command.env("BAD_SECRET", not_text).output().unwrap())
+    };
+    assert_eq!(run(&["-c", "a/factory.yaml", "run", "T-1"]).code, 0);
+    write(dir.0.join("digest.yaml"), "notifier: {kind: log}\n");
+    let digest = |broken: &str| {
+        write(dir.0.join("b/factory.yaml"), broken);
+        let _ = fs::remove_file(dir.0.join("digest.log"));
+        let said = run(&["-C", ".", "digest", "-since", "1d"]);
+        let log = fs::read_to_string(dir.0.join("digest.log")).unwrap();
+        assert_eq!(said.code, 1, "{said:?}");
+        for text in [&said.out, &log] {
+            for want in ["a: 올라감 1", "b: 읽지 못함", "비밀값 목록을 만들지 못한"]
+            {
+                assert!(text.contains(want), "{text}");
+            }
+            for gone in ["T-1", "changes/", "== a", AGENT] {
+                assert!(!text.contains(gone), "{gone}: {text}");
+            }
+        }
+        said
+    };
+    digest("nope: 1\n");
+    // c의 오류 글에 든 값은 b의 설정만 비밀값이라고 알려 준다
+    let config = fs::read_to_string(dir.0.join("a/factory.yaml")).unwrap();
+    let odd = config.replace(
+        "publisher: {kind: local}",
+        &format!("publisher: {{kind: {AGENT}}}"),
+    );
+    write(dir.0.join("c/factory.yaml"), &odd);
+    let said = digest("sandbox: {agent_env: [AGENT_SECRET, BAD_SECRET]}\n");
+    assert!(said.err.contains("BAD_SECRET"), "{said:?}");
+    assert!(said.err.contains("publisher.kind"), "{said:?}");
+    assert!(!said.err.contains(AGENT), "{said:?}");
+}
+
 #[test]
 fn bad_commands_are_refused_before_anything_opens() {
     let project = Project::new("agent.sh", WRITE_OK);

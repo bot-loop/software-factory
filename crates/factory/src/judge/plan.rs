@@ -425,14 +425,22 @@ pub struct ProjectNews {
     pub news: Result<News, String>,
     /// 결과물 창구가 검토 요청의 결말을 아는지. 모르면 검토 대기, 병합, 닫힘을 적지 않는다
     pub settles: bool,
+    /// 이 프로젝트의 비밀값 목록을 만들지 못했다. 하나라도 있으면 글에서 일감 목록과 오류 내용을 뺀다
+    pub unlisted: bool,
 }
 
+/// 일감 목록을 뺀 요약의 끝에 적는 안내다. 오류 내용은 명령의 오류 글에만 남는다.
+const WITHHELD_NOTE: &str = "비밀값 목록을 만들지 못한 프로젝트가 있어 일감 제목과 주소, 오류 내용을 뺐습니다 (digest를 돌린 곳의 오류를 확인합니다)";
+
 /// 요약 글을 만든다. 어느 프로젝트에도 소식이 없고 읽지 못한 프로젝트도 없으면 `None`이다.
+/// 비밀값 목록을 만들지 못한 프로젝트가 있으면 무엇을 가려야 할지 다 알 수 없어 건수와 읽지 못했다는 안내만 남긴다.
 /// 프로젝트별 건수 줄을 모두 앞에 두고 일감 목록을 뒤에 둔다. 긴 글을 나누거나 자르는 창구에서도 건수는 첫 메시지에 남는다.
 pub fn digest_message(since: &Zoned, now: Timestamp, projects: &[ProjectNews]) -> Option<String> {
     let (mut counts, mut lists) = (Vec::new(), Vec::new());
+    let withhold = projects.iter().any(|p| p.unlisted);
     for p in projects {
         match &p.news {
+            Err(_) if withhold => counts.push(format!("{}: 읽지 못함", p.name)),
             Err(e) => counts.push(format!("{}: 읽지 못함 ({e})", p.name)),
             Ok(news) => {
                 if let Some((count, list)) = project_news(news, p.settles, now) {
@@ -450,6 +458,9 @@ pub fn digest_message(since: &Zoned, now: Timestamp, projects: &[ProjectNews]) -
         since.strftime("%Y-%m-%d %H:%M"),
         projects.len()
     );
+    if withhold {
+        lists = vec![WITHHELD_NOTE.to_string()];
+    }
     let mut parts = vec![head, counts.join("\n")];
     parts.append(&mut lists);
     Some(parts.join("\n\n"))

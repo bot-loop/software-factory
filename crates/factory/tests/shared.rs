@@ -946,6 +946,7 @@ fn digest_message_has_counts_before_lists() {
         closed: Vec::new(),
     };
     let project = |name: &str, news: Result<News, String>, settles: bool| ProjectNews {
+        unlisted: false,
         name: name.to_string(),
         news,
         settles,
