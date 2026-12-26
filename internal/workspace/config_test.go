@@ -26,9 +26,7 @@ func configRepo(t *testing.T, files map[string]string) string {
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "--quiet", "-b", "main")
 	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeFile(t, filepath.Join(dir, name), body)
 	}
 	gitIn(t, dir, "add", "-A")
 	gitIn(t, dir, "commit", "--quiet", "--allow-empty", "-m", "init")

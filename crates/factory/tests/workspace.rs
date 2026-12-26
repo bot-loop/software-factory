@@ -757,6 +757,134 @@ refresh_setup_on: [deps.txt, go.sum]
     assert_eq!(read(&victim), "keep");
 }
 
+/// base의 파일로 작업 폴더를 만들어 준비한 뒤, 에이전트가 `edit`로 고친 내용을 모아 준비를 다시 돌린다.
+fn refresh_after(
+    lab: &Lab,
+    edit: impl Fn(&Path),
+) -> (Workspace<'static>, Result<Refreshed, WorkspaceError>) {
+    let mut w = lab.prepare("T-1", false).unwrap();
+    passed(w.run_setup(&cx()));
+    edit(&w.tree);
+    let files = collect(&w).files;
+    let got = w.refresh_setup(&cx(), &files);
+    (w, got)
+}
+
+/// 다시 돌린 준비 명령이 폴더를 밖으로 가는 링크로 바꾸면, 그 너머의 같은 이름 파일을 에이전트의 폴더로 가져오지 않는다.
+/// Go `TestRefreshSetup_StopsAtLinkedFolderInSetup`.
+#[test]
+fn a_linked_folder_in_setup_stops_the_run() {
+    let outside = Dir::new();
+    write(outside.join("package.json"), "밖의 내용\n");
+    let config = format!(
+        "setup:\n  - if grep -qx v2 deps.txt; then rm -rf web && ln -s '{}' web; fi\n{PASS}refresh_setup_on: [deps.txt, package.json]\n",
+        outside.0.display()
+    );
+    let lab = Lab::new(&[
+        (CONFIG_PATH, &config),
+        ("deps.txt", "v1\n"),
+        ("web/package.json", "base\n"),
+    ]);
+    let (w, got) = refresh_after(&lab, |tree| write(tree.join("deps.txt"), "v2\n"));
+    let e = got.unwrap_err().to_string();
+    assert_eq!(
+        e,
+        "의존성 선언 파일 web/package.json의 가는 길에 심볼릭 링크가 있습니다"
+    );
+    assert_eq!(read(w.tree.join("web/package.json")), "base\n");
+}
+
+/// 준비 명령이 선언 파일 자체를 링크로 바꿔도 따라가 읽지 않고 멈춘다. Go `TestRefreshSetup_StopsAtLinkedFileInSetup`.
+#[test]
+fn a_linked_file_in_setup_stops_the_run() {
+    let outside = Dir::new();
+    let victim = outside.join("victim");
+    write(&victim, "밖의 내용\n");
+    let config = format!(
+        "setup:\n  - if grep -qx v2 deps.txt; then ln -sf '{}' go.sum; fi\n{PASS}refresh_setup_on: [deps.txt, go.sum]\n",
+        victim.display()
+    );
+    let lab = Lab::new(&[
+        (CONFIG_PATH, &config),
+        ("deps.txt", "v1\n"),
+        ("go.sum", "base\n"),
+    ]);
+    let (w, got) = refresh_after(&lab, |tree| write(tree.join("deps.txt"), "v2\n"));
+    let e = got.unwrap_err().to_string();
+    assert_eq!(e, "의존성 선언 파일 go.sum이 심볼릭 링크로 바뀌었습니다");
+    assert_eq!(read(w.tree.join("go.sum")), "base\n");
+}
+
+/// base에 처음부터 링크인 선언 파일은 그대로 두고, 에이전트가 지운 선언 파일도 멈출 까닭이 아니다.
+/// Go `TestRefreshSetup_KeepsBaseLinkAndDeletion`.
+#[test]
+fn a_base_link_and_a_deletion_do_not_stop_the_refresh() {
+    let config = format!(
+        "setup:\n  - cp deps.txt deps.lock\n{PASS}refresh_setup_on: [deps.txt, \"*.lock\"]\n"
+    );
+    let lab = Lab::new(&[
+        (CONFIG_PATH, &config),
+        ("deps.txt", "v1\n"),
+        ("deps.lock", "v1\n"),
+        ("old.lock", "old\n"),
+    ]);
+    lab.push_with("main", |other| {
+        symlink("deps.txt", other.join("link.lock")).unwrap();
+    });
+    let (w, got) = refresh_after(&lab, |tree| {
+        write(tree.join("deps.txt"), "v2\n");
+        fs::remove_file(tree.join("old.lock")).unwrap();
+    });
+    done(got);
+    assert_eq!(read(w.tree.join("deps.lock")), "v2\n");
+}
+
+/// git의 경로 표기처럼 보이는 이름의 선언 파일이 링크로 올라와도 찾아낸다. Go `TestRefreshSetup_LinkWithPathspecName`.
+#[test]
+fn a_link_with_a_pathspec_name_is_found() {
+    let config = format!("{PASS}refresh_setup_on: [package.json]\n");
+    for folder in [":!x", ":(glob)x"] {
+        let lab = Lab::new(&[
+            (CONFIG_PATH, &config),
+            ("app.txt", "a\n"),
+            ("package.json", "{}\n"),
+        ]);
+        let (_, got) = refresh_after(&lab, |tree| {
+            // 다른 선언 파일이 함께 바뀌어야 git이 :! 이름을 제외 표기로 읽어 링크를 놓친다
+            write(tree.join("package.json"), "{\"a\":1}\n");
+            fs::create_dir(tree.join(folder)).unwrap();
+            symlink("../app.txt", tree.join(folder).join("package.json")).unwrap();
+        });
+        let e = got.unwrap_err().to_string();
+        assert!(e.starts_with("의존성 선언 파일이 심볼릭 링크입니다"), "{e}");
+    }
+}
+
+/// 지우지 않았는데 스테이징된 목록에 없는 선언 파일이 있으면 멈춘다. Go `TestSetupStale_UnlistedDeclarationStops`.
+#[test]
+fn an_unlisted_declaration_stops_the_run() {
+    let config = format!("{PASS}refresh_setup_on: [\"*.lock\"]\n");
+    let lab = Lab::new(&[(CONFIG_PATH, &config)]);
+    let w = lab.prepare("T-1", false).unwrap();
+    let files = ["ghost.lock".to_string()];
+    let e = w.setup_stale(&cx(), &files).unwrap_err().to_string();
+    assert_eq!(
+        e,
+        "의존성 선언 파일 ghost.lock이 스테이징된 목록에 없습니다"
+    );
+}
+
+/// 리뷰어가 컨테이너의 HOME에 남긴 것은 다음 리뷰어에게 남지 않는다. Go `TestEmptyScratch_EmptiesReviewerHome`.
+#[test]
+fn the_reviewer_home_is_emptied() {
+    let lab = Lab::new(&[(CONFIG_PATH, PASS)]);
+    let w = lab.prepare("T-1", false).unwrap();
+    let left = home_dir(&w.scratch).join(".claude/settings.json");
+    write(&left, "{}\n");
+    w.empty_scratch().unwrap();
+    assert!(!exists(&left));
+}
+
 /// 준비 폴더에서 옮길 때 base의 파일과 받는 쪽에 이미 있는 것을 건드리지 않는다. Go `TestCopyTree_KeepExistingAndSkip`.
 #[test]
 fn only_what_setup_made_is_copied() {
