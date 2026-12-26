@@ -52,9 +52,9 @@
       "first-line-1\nsecond-line-2\n"
     ],
     "text": "x first-line-1 y",
-    "masked": "x first-line-1 y",
-    "line": "x first-line-1 y",
-    "cut": "x first-line-1 y"
+    "masked": "x *** y",
+    "line": "x *** y",
+    "cut": "x *** y"
   },
   {
     "name": "여러 줄 값을 한 칸으로 이음",
@@ -62,9 +62,9 @@
       "first-line-1\nsecond-line-2\n"
     ],
     "text": "x first-line-1 second-line-2 y",
-    "masked": "x first-line-1 second-line-2 y",
-    "line": "x first-line-1 second-line-2 y",
-    "cut": "x first-line-1 second-line-2 y"
+    "masked": "x *** *** y",
+    "line": "x *** *** y",
+    "cut": "x *** *** y"
   },
   {
     "name": "JSON으로 이스케이프한 값",
@@ -72,9 +72,9 @@
       "first-line-1\nsecond-line-2\n"
     ],
     "text": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}",
-    "masked": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}",
-    "line": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}",
-    "cut": "{\"k\":\"first-line-1\\nsecond-line-2\\n\"}"
+    "masked": "{\"k\":\"***\"}",
+    "line": "{\"k\":\"***\"}",
+    "cut": "{\"k\":\"***\"}"
   },
   {
     "name": "여러 줄 값 전체",
@@ -102,9 +102,9 @@
       "first-line-1\nsecond-line-2\n"
     ],
     "text": "  first-line-1\n  second-line-2",
-    "masked": "  first-line-1\n  second-line-2",
-    "line": "first-line-1 second-line-2",
-    "cut": "  first-line-1\n  second-line-2"
+    "masked": "  ***\n  ***",
+    "line": "*** ***",
+    "cut": "  ***\n  ***"
   },
   {
     "name": "긴 값이 짧은 값을 품음",

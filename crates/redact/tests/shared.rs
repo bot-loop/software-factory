@@ -41,7 +41,7 @@ fn matches_go_on_shared_cases() {
     assert!(bad.is_empty(), "{}개 다름:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// `values_only`는 Go `Redact`와 글자까지 같다. 뒤의 사례에는 `new`라면 모양이나 줄 단위로 더 가릴 글과 짧은 값이 있다.
+/// `values_only`는 Go `Redact`와 글자까지 같다. 뒤의 사례에는 `new`라면 모양이나 한 줄로 줄인 꼴로 더 가릴 글과 짧은 값이 있다.
 #[test]
 fn values_only_matches_go() {
     for (file, want) in [
@@ -193,33 +193,16 @@ fn private_key_is_masked_to_its_end_line() {
 /// Go에 없는 꼴이라 공유 사례에 넣지 않는다.
 #[test]
 fn masks_forms_only_rust_knows() {
-    let value = "first-line-1\n  \"quoted\" line-2\nshort\n";
-    let r = Redactor::new([value]);
-    for (form, text, want) in [
+    let r = Redactor::new(["first-line-1\n  \"quoted\" line-2\nshort\n"]);
+    for (form, text) in [
+        ("한 줄로 줄임", "x first-line-1 \"quoted\" line-2 short y"),
         (
-            "한 줄로 줄임",
-            "x first-line-1 \"quoted\" line-2 short y",
-            "x *** y",
-        ),
-        ("한 줄만", "x first-line-1 y", "x *** y"),
-        ("들여 쓴 줄만", "x \"quoted\" line-2 y", "x *** y"),
-        ("짧은 줄은 둠", "x short y", "x short y"),
-        (
-            "JSON 전체",
-            r#"{"k":"first-line-1\n  \"quoted\" line-2\nshort\n"}"#,
-            r#"{"k":"***"}"#,
-        ),
-        (
-            "JSON 한 줄",
-            r#"{"k":"\"quoted\" line-2"}"#,
-            r#"{"k":"***"}"#,
+            "한 줄로 줄여 JSON에 적음",
+            r#"x first-line-1 \"quoted\" line-2 short y"#,
         ),
     ] {
-        assert_eq!(r.text(text), want, "{form}");
+        assert_eq!(r.text(text), "x *** y", "{form}");
     }
-    // 숨은 글자를 지운 줄도 찾는다
-    let r = Redactor::new(["one\u{200b}-line-1\ntwo"]);
-    assert_eq!(r.text("x one-line-1 y"), "x *** y");
 }
 
 #[test]

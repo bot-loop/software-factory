@@ -918,7 +918,7 @@ impl<'a> Making<'a> {
                 return Err(Exit::escalated(Cause::TooLarge, detail));
             }
         }
-        self.check_secrets(&got.diff)
+        self.check_secrets()
     }
 
     fn by_agent(&self, file: &str) -> bool {
@@ -936,9 +936,10 @@ impl<'a> Making<'a> {
         found
     }
 
-    /// 추가 줄에 비밀값이 들었으면 멈춘다. 값이 든 사유를 다음 지시에 넣게 되므로 다시 시키지 않고, 이름만 적는다.
-    fn check_secrets(&self, diff: &str) -> Result<(), Exit> {
-        let names = leaked_secrets(diff, &self.d.secrets);
+    /// 스테이징된 변경에 비밀값이 들었으면 멈춘다. 이진 파일의 내용과 새 파일 이름도 본다. 값이 든 사유를 다음 지시에 넣게 되므로 다시 시키지 않고, 이름만 적는다.
+    fn check_secrets(&self) -> Result<(), Exit> {
+        let text = self.ws().staged_text(self.cx)?;
+        let names = leaked_secrets(&text, &self.d.secrets);
         if names.is_empty() {
             return Ok(());
         }
@@ -1007,7 +1008,7 @@ impl<'a> Making<'a> {
             }
         }
         *got = again;
-        self.check_secrets(&got.diff)?;
+        self.check_secrets()?;
         Ok(None)
     }
 
@@ -1321,7 +1322,11 @@ impl<'a> Making<'a> {
             let outside = outside.join(", ");
             return refused(format!("일감이 정한 범위 밖을 바꿈: {outside}"));
         }
-        let names = leaked_secrets(&got.diff, &self.d.secrets);
+        let text = match ws.staged_text(cx) {
+            Ok(text) => text,
+            Err(e) => return refused(format!("변경을 모으지 못함: {e}")),
+        };
+        let names = leaked_secrets(&text, &self.d.secrets);
         if !names.is_empty() {
             return refused(format!("비밀값이 들어 있음: {}", names.join(", ")));
         }

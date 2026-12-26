@@ -104,12 +104,12 @@ func TestCountTestChanges_HarnessEdgeCases(t *testing.T) {
 func TestTestChangeSummary_HarnessFiles(t *testing.T) {
 	t.Parallel()
 	c := TestChange{Files: 1, SkipsAdded: 1, HarnessFiles: 2, HarnessPaths: []string{"conftest.py", "Makefile"}}
-	want := "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 1줄, 단언 줄 +0/-0, 테스트 실행 설정 파일 2개 변경 (conftest.py, Makefile)"
+	want := "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 1줄, 단언 줄 +0/-0, 테스트 실행 설정 파일 2개 변경 (`conftest.py`, `Makefile`)"
 	if got := c.Summary(); got != want {
 		t.Errorf("Summary = %q, 기대 %q", got, want)
 	}
 	only := TestChange{HarnessFiles: 1, HarnessPaths: []string{"Makefile"}}.Summary()
-	if !strings.HasPrefix(only, "테스트 파일 변경 없음") || !strings.HasSuffix(only, ", 테스트 실행 설정 파일 1개 변경 (Makefile)") {
+	if !strings.HasPrefix(only, "테스트 파일 변경 없음") || !strings.HasSuffix(only, ", 테스트 실행 설정 파일 1개 변경 (`Makefile`)") {
 		t.Errorf("테스트 파일 없이 설정만 바뀐 Summary = %q", only)
 	}
 	if got := (TestChange{Files: 1}).Summary(); strings.Contains(got, "실행 설정") {

@@ -8,7 +8,7 @@ import (
 )
 
 // Rust의 crates/redact와 함께 읽는 사례다. 두 구현이 같은 값을 같은 글로 가리는지 본다.
-// 한쪽만 가리는 꼴(Rust의 줄 단위, 공백을 줄인 값, 모양)은 넣지 않는다.
+// 한쪽만 가리는 꼴(Rust의 공백을 줄인 값, 모양)은 넣지 않는다.
 func TestRedact_SharedCases(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("../../testdata/redact/cases.json")

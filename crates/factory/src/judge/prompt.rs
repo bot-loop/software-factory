@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::answer::{BLOCKED_MARKER, DELETE_MARKER, QUESTION_MARKER};
 use super::blank;
+use super::diff::code_spans;
 use super::spec::{allowed_paths, criteria, sanitize};
 use crate::core::{Feedback, Status, Task};
 
@@ -343,16 +344,24 @@ pub fn feedback_tests_missing(files: &[String]) -> String {
     )
 }
 
-/// 테스트 파일을 지웠거나(`deleted`) 건너뛰기 표시를 더한(`skipped`) 변경의 사유. 둘 다 비면 `None`이다.
-/// diff에서 두 목록을 세는 일은 `judge::diff`가 한다.
-pub fn feedback_tests_weakened(deleted: &[String], skipped: &[String]) -> Option<String> {
+/// 테스트 파일을 지웠거나(`deleted`) 건너뛰기 표시를 더했거나(`skipped`) 이름을 읽지 못한(`unreadable`) 변경의 사유.
+/// 모두 비면 `None`이다. diff에서 목록을 세는 일은 `judge::diff`가 한다.
+pub fn feedback_tests_weakened(
+    deleted: &[String],
+    skipped: &[String],
+    unreadable: &[String],
+) -> Option<String> {
     let todo: String = [
         ("지운 테스트 파일을 되살린다", deleted),
         ("더한 건너뛰기 표시(빌드 제약 포함)를 없앤다", skipped),
+        (
+            "이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다",
+            unreadable,
+        ),
     ]
     .iter()
     .filter(|(_, paths)| !paths.is_empty())
-    .map(|(what, paths)| format!("\n- {what}: {}", paths.join(", ")))
+    .map(|(what, paths)| format!("\n- {what}: {}", code_spans(paths)))
     .collect();
     (!todo.is_empty()).then(|| {
         format!(
@@ -478,8 +487,12 @@ pub fn instructions(o: InstructionOptions, protected: &[String]) -> Vec<Instruct
     );
     add(
         "feedback_tests_weakened",
-        feedback_tests_weakened(&one("sample/a_test.go"), &one("sample/b_test.go"))
-            .unwrap_or_default(),
+        feedback_tests_weakened(
+            &one("sample/a_test.go"),
+            &one("sample/b_test.go"),
+            &one("sample/c"),
+        )
+        .unwrap_or_default(),
     );
     add("feedback_repro", feedback_repro().to_string());
     add("feedback_review", feedback_review("견본 지적"));

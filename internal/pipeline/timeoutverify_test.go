@@ -128,10 +128,11 @@ func TestTimeout_ProtectedChangeIsNotRun(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"보호 경로": {ready("T-1"), map[string]string{"hello.txt": "ok\n", ".factory.yaml": "verify: [\"true\"]\n"}, "보호 경로를 바꿈: .factory.yaml"},
-		"범위 밖":  {scoped, map[string]string{"hello.txt": "ok\n"}, "일감이 정한 범위 밖을 바꿈: hello.txt"},
-		"비밀값":   {ready("T-1"), map[string]string{"hello.txt": "ok dummy-secret-value\n"}, "비밀값이 들어 있음: API_TOKEN"},
-		"변경 없음": {ready("T-1"), nil, "변경 없음"},
+		"보호 경로":      {ready("T-1"), map[string]string{"hello.txt": "ok\n", ".factory.yaml": "verify: [\"true\"]\n"}, "보호 경로를 바꿈: .factory.yaml"},
+		"범위 밖":       {scoped, map[string]string{"hello.txt": "ok\n"}, "일감이 정한 범위 밖을 바꿈: hello.txt"},
+		"비밀값":        {ready("T-1"), map[string]string{"hello.txt": "ok dummy-secret-value\n"}, "비밀값이 들어 있음: API_TOKEN"},
+		"이진 파일의 비밀값": {ready("T-1"), map[string]string{"hello.txt": "ok\x00dummy-secret-value\n"}, "비밀값이 들어 있음: API_TOKEN"},
+		"변경 없음":      {ready("T-1"), nil, "변경 없음"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

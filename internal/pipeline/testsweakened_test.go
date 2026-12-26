@@ -71,7 +71,7 @@ func TestRun_DeletedTestFileIsSentBackThenPublishes(t *testing.T) {
 	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
-	if !strings.Contains(f.prompts[1], "지운 테스트 파일을 되살린다: pkg/old_test.go") {
+	if !strings.Contains(f.prompts[1], "지운 테스트 파일을 되살린다: `pkg/old_test.go`") {
 		t.Errorf("두 번째 지시에 되돌리라는 말과 파일 이름이 없음:\n%s", f.prompts[1])
 	}
 	if got := stepResults(t, db, journal.StepVerify); len(got) != 1 {
@@ -113,7 +113,7 @@ func TestRun_AddedSkipIsSentBackThenPublishes(t *testing.T) {
 	if err != nil || res.Outcome != core.OutcomePublished || res.Attempts != 2 {
 		t.Fatalf("결과 = %+v, 오류 = %v", res, err)
 	}
-	if !strings.Contains(f.prompts[1], "건너뛰기 표시(빌드 제약 포함)를 없앤다: pkg/old_test.go") {
+	if !strings.Contains(f.prompts[1], "건너뛰기 표시(빌드 제약 포함)를 없앤다: `pkg/old_test.go`") {
 		t.Errorf("두 번째 지시에 건너뛰기를 없애라는 말과 파일 이름이 없음:\n%s", f.prompts[1])
 	}
 }

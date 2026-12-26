@@ -304,7 +304,7 @@ fn prompts_match_go() {
             "feedback_verify" => prompt::feedback_verify(command, output),
             "feedback_tests_missing" => prompt::feedback_tests_missing(&texts(case, "files")),
             "feedback_tests_weakened" => {
-                prompt::feedback_tests_weakened(&texts(case, "files"), &texts(case, "skipped"))
+                prompt::feedback_tests_weakened(&texts(case, "files"), &texts(case, "skipped"), &[])
                     .unwrap_or_default()
             }
             "feedback_repro" => prompt::feedback_repro().to_string(),

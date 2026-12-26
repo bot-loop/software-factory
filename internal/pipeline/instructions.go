@@ -34,7 +34,7 @@ func Instructions(o InstructionOptions) []Instruction {
 		implement = ControlPrompt(task, "견본 사유")
 	}
 	_, weakened, _ := TestChange{Deleted: 1, DeletedPaths: []string{"sample/a_test.go"},
-		SkipsAdded: 1, SkipPaths: []string{"sample/b_test.go"}}.Removed()
+		SkipsAdded: 1, SkipPaths: []string{"sample/b_test.go"}, Unreadable: []string{"sample/c"}}.Removed()
 	var out []Instruction
 	if o.SpecCheck {
 		out = append(out, Instruction{"spec_check", SpecCheckPrompt(task)})

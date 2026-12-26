@@ -41,7 +41,7 @@ func (d Deps) checkTimedOut(ctx context.Context, task core.Task, w work) (ok boo
 	if ws == nil {
 		return false, "준비 전이라 돌리지 않음"
 	}
-	diff, files, changed, err := ws.Collect(ctx)
+	_, files, changed, err := ws.Collect(ctx)
 	if err != nil {
 		return false, "변경을 모으지 못함: " + err.Error()
 	}
@@ -57,7 +57,11 @@ func (d Deps) checkTimedOut(ctx context.Context, task core.Task, w work) (ok boo
 			return false, "일감이 정한 범위 밖을 바꿈: " + strings.Join(outside, ", ")
 		}
 	}
-	if names := leakedSecrets(diff, d.Secrets); len(names) > 0 {
+	text, err := ws.StagedText(ctx)
+	if err != nil {
+		return false, "변경을 모으지 못함: " + err.Error()
+	}
+	if names := leakedSecrets(text, d.Secrets); len(names) > 0 {
 		return false, "비밀값이 들어 있음: " + strings.Join(names, ", ")
 	}
 	stale, err := ws.SetupStale(ctx, files)

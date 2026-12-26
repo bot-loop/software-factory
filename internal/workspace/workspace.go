@@ -491,7 +491,7 @@ func (w *Workspace) Collect(ctx context.Context) (diff string, files []string, c
 			return "", nil, false, fmt.Errorf("작업 폴더에 하위 저장소가 생겼거나 바뀌었습니다: %s", line)
 		}
 	}
-	if diff, err = gitx.Run(ctx, w.Clean, "diff", "--cached", w.forkPoint); err != nil {
+	if diff, err = w.stagedDiff(ctx); err != nil {
 		return "", nil, false, err
 	}
 	// -z 없이는 git이 ASCII가 아닌 경로를 따옴표와 8진수로 바꿔 적어서 보호 경로와 비교할 수 없다.
@@ -655,6 +655,19 @@ func (w *Workspace) EmptyScratch() (string, error) {
 		return "", err
 	}
 	return w.Scratch, os.MkdirAll(w.Scratch, 0o755)
+}
+
+// StagedText는 Collect가 스테이징한 변경의 diff이되, 이진 파일의 내용도 줄로 적는다. 비밀값 검사만 쓴다.
+// git이 이진으로 보거나 속성(-diff)으로 가린 파일은 Collect의 diff에 내용이 나오지 않는다. Collect 뒤에 부른다.
+func (w *Workspace) StagedText(ctx context.Context) (string, error) {
+	return w.stagedDiff(ctx, "--text")
+}
+
+// stagedDiff는 갈림점 대비 스테이징된 변경의 diff다. 판정이 읽는 표기(이름 바꾸기, a/와 b/, 색)를 이 컴퓨터의 git 설정에 맡기지 않는다.
+func (w *Workspace) stagedDiff(ctx context.Context, opts ...string) (string, error) {
+	args := append([]string{"diff", "--cached", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/",
+		"--no-color", "--no-ext-diff", "--no-textconv"}, opts...)
+	return gitx.Run(ctx, w.Clean, append(args, w.forkPoint)...)
 }
 
 // Kept는 Collect가 스테이징한 변경에서 지우지 않은(더하거나 고친) 파일이다. 이름을 바꾼 파일은 새 이름만 들어간다.
