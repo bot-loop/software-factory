@@ -2730,5 +2730,19 @@
       "allows_test_deletion": false,
       "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요."
     }
+  },
+  {
+    "name": "각주의 범위: 목록 안 각주 머리 줄의 항목",
+    "body": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n- [^x]: - 고쳐도 되는 경로: `cmd/`\n",
+    "problem": "각주에 적은 `고쳐도 되는 경로`는 읽지 않습니다. 범위는 각주 밖의 본문에 적어 주세요.",
+    "criteria": [
+      "a"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n- [^x]: - 고쳐도 되는 경로: `cmd/`\n",
+    "title": "## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n## 완료 조건\n\n- a\n\n- [^x]: - 고쳐도 되는 경로: `cmd/`\n"
   }
 ]
