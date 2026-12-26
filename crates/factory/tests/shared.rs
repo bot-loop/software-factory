@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use factory::config::ProjectConfig;
+use factory::config::{ProjectConfig, AGENT_AUTH_ENVS, ROUTE_ENVS};
 use factory::core::{priority_rank, Cause, Feedback, Outcome, Status, Task};
 use factory::io::host::{lock, LockError};
 use factory::io::localmd;
@@ -666,6 +666,32 @@ fn secret_scan_matches_go() {
             .collect();
         json!({"leaked": diff::leaked_secrets(text(case, "diff"), &secrets)})
     });
+}
+
+/// 구독 인증을 피하는 이름은 값이 비밀이면 비밀값 목록에도 있어야 한다. Go `TestRouteEnvs_SecretOnesAreListed`와 같다.
+/// 새 이름을 더하면 비밀값 목록이나 아래의 비밀이 아닌 이름 가운데 한쪽에 적어야 통과한다.
+#[test]
+fn secret_route_envs_are_listed() {
+    let plain = [
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_PROFILE",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "OPENAI_BASE_URL",
+    ];
+    let secret: Vec<&str> = redact::base_env_names().collect();
+    for name in ROUTE_ENVS {
+        assert_ne!(
+            secret.contains(name),
+            plain.contains(name),
+            "{name}: 비밀값 목록과 비밀이 아닌 이름 가운데 한쪽에만 있어야 함"
+        );
+    }
+    for name in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] {
+        assert!(secret.contains(&name), "{name}이 비밀값 목록에 없음");
+        assert!(AGENT_AUTH_ENVS.contains(&name), "{name}이 에이전트에 안 감");
+    }
 }
 
 #[test]
