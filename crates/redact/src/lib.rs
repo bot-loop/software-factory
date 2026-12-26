@@ -40,7 +40,7 @@ impl Redactor {
         Redactor::with_forms(forms, true)
     }
 
-    /// Go `pipeline.Redact`와 글자까지 같게 가린다. 찾는 꼴은 Go `secretForms`뿐이고 모양 규칙과 줄 단위 찾기는 없다.
+    /// Go `pipeline.Redact`와 글자까지 같게 가린다. 찾는 꼴은 Go `secretForms`뿐이고 모양 규칙과 한 줄로 줄인 꼴은 없다.
     /// Go처럼 짧은 값도 넣는다. 8바이트보다 짧은 값을 거르는 것은 비밀값을 모으는 쪽의 일이다(SPEC §4).
     pub fn values_only<S: AsRef<str>>(values: impl IntoIterator<Item = S>) -> Redactor {
         let forms = values.into_iter().flat_map(|v| go_forms(v.as_ref()));
@@ -150,35 +150,30 @@ pub fn base_env_names() -> impl Iterator<Item = &'static str> {
 
 /// 비밀값 하나가 글에 나타날 수 있는 꼴을 모두 더한다.
 fn add_forms(value: &str, out: &mut BTreeSet<String>) {
-    let mut forms = go_forms(value);
+    out.extend(go_forms(value));
     // 표 출력은 값을 한 줄로 줄인다(ontology의 `one_line`)
-    forms.push(value.split_whitespace().collect::<Vec<_>>().join(" "));
-    for v in [value, &sanitize(value)] {
-        let lines = to_lf(v);
-        let lines = lines.split('\n').map(str::trim);
-        forms.extend(
-            lines
-                .filter(|l| l.len() >= MIN_BYTES && !is_pem_boundary(l))
-                .map(str::to_string),
-        );
-    }
-    let escaped: Vec<String> = forms.iter().map(|f| json_escape(f)).collect();
-    out.extend(forms);
-    out.extend(escaped);
+    let one_line = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    out.insert(json_escape(&one_line));
+    out.insert(one_line);
 }
 
 /// Go `secretForms`와 같은 꼴: 원래 값과 숨은 글을 지운 값, 그 둘의 줄바꿈을 LF나 CRLF로 통일한 값,
-/// 앞의 모든 값에서 끝 공백을 뗀 값.
+/// 앞의 모든 값에서 끝 공백을 뗀 값, 원래 값과 숨은 글을 지운 값의 줄 하나하나, 앞의 모든 꼴을 JSON 문자열 안에 적은 것.
 fn go_forms(value: &str) -> Vec<String> {
     let mut forms = Vec::new();
     for v in [value.to_string(), sanitize(value)] {
         let lf = to_lf(&v);
         let crlf = lf.replace('\n', "\r\n");
+        let lines = lf.split('\n').map(str::trim);
+        let pieces = lines.filter(|l| l.len() >= MIN_BYTES && !is_pem_boundary(l));
+        forms.extend(pieces.map(str::to_string));
         for form in [v, lf, crlf] {
             forms.push(form.trim_end().to_string());
             forms.push(form);
         }
     }
+    let escaped: Vec<String> = forms.iter().map(|f| json_escape(f)).collect();
+    forms.extend(escaped);
     forms
 }
 

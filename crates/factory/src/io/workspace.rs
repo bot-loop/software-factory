@@ -124,6 +124,16 @@ fn git_error(cx: &Cancel, e: CallError) -> WorkspaceError {
     }
 }
 
+/// 판정이 읽는 diff의 표기(이름 바꾸기, `a/`와 `b/`, 색)를 이 컴퓨터의 git 설정에 맡기지 않는다.
+const DIFF: &[&str] = &[
+    "--find-renames",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+];
+
 /// `-z`로 받은 이름들이다. `-z` 없이는 git이 ASCII가 아닌 경로를 따옴표와 8진수로 바꿔 적어서 경로 규칙과 비교할 수 없다.
 fn names(out: &str) -> Vec<String> {
     let names = out.split('\0').filter(|n| !n.is_empty());
@@ -338,7 +348,7 @@ impl<'a> Workspace<'a> {
                 "작업 폴더에 하위 저장소가 생겼거나 바뀌었습니다: {line}"
             )));
         }
-        let diff = self.staged(cx, &[])?;
+        let diff = self.staged(cx, DIFF)?;
         // --no-renames 없이는 이름을 바꾼 파일의 원래 경로가 빠져서, 보호 파일을 밖으로 옮긴 것을 못 본다
         let files = names(&self.staged(cx, &["--name-only", "--no-renames", "-z"])?);
         // 자식의 출력은 글로 바꿔 받는다. 이름이 바뀐 글이면 경로 규칙과 저널에 정확히 적을 수 없다
@@ -354,6 +364,12 @@ impl<'a> Workspace<'a> {
             files,
             changed,
         })
+    }
+
+    /// `collect`가 스테이징한 변경의 diff이되, 이진 파일의 내용도 줄로 적는다. 비밀값 검사만 쓴다.
+    /// git이 이진으로 보거나 속성(`-diff`)으로 가린 파일은 `Collected::diff`에 내용이 나오지 않는다.
+    pub fn staged_text(&self, cx: &Cancel) -> Result<String> {
+        self.staged(cx, &[DIFF, &["--text"]].concat())
     }
 
     /// 갈림점 대비 스테이징된 변경이다.

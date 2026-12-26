@@ -478,6 +478,39 @@ fn a_repo_can_be_looked_at_without_a_workspace() {
 }
 
 /// Go `TestChangedSince`.
+/// 이 컴퓨터의 git 설정이 바꾸는 표기를 판정이 읽는 diff에 남기지 않는다. Go `TestRun_GitConfigDoesNotChangeTheVerdict`.
+#[test]
+fn git_settings_do_not_change_the_diff() {
+    let lab = Lab::new(&[
+        (CONFIG_PATH, PASS),
+        ("a_test.go", "a\nb\nc\n"),
+        (".gitattributes", "k.txt diff=hide\n"),
+    ]);
+    let w = lab.prepare("T-1", false).unwrap();
+    for (key, value) in [
+        ("diff.renames", "false"),
+        ("diff.noprefix", "true"),
+        ("diff.external", "false"),
+        ("color.ui", "always"),
+        ("diff.hide.textconv", "true"),
+    ] {
+        git(&w.clean, &["config", key, value]);
+    }
+    fs::rename(w.tree.join("a_test.go"), w.tree.join("b_test.go")).unwrap();
+    write(w.tree.join("k.bin"), "\0내용\n");
+    write(w.tree.join("k.txt"), "가린 내용\n");
+    let got = collect(&w);
+    let moved = "diff --git a/a_test.go b/b_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to b_test.go\n";
+    assert!(got.diff.starts_with(moved), "{}", got.diff);
+    assert!(got.diff.contains("Binary files"), "{}", got.diff);
+    let text = w.staged_text(&cx()).unwrap();
+    assert!(text.starts_with(moved), "{text}");
+    assert!(text.contains("+\0내용"), "{text}");
+    for diff in [&got.diff, &text] {
+        assert!(diff.contains("+가린 내용"), "{diff}");
+    }
+}
+
 #[test]
 fn changes_on_base_are_counted_from_a_known_commit() {
     let lab = Lab::new(&[(CONFIG_PATH, PASS), ("a.txt", "a\n")]);

@@ -571,8 +571,10 @@
     "name": "이름 바꾸기",
     "diff": "diff --git a/a_test.go b/b/a.go\nsimilarity index 100%\nrename from a_test.go\nrename to b/a.go\n",
     "leaked": [],
-    "test_files": 0,
-    "deleted": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
     "skips": 0,
     "skipped": [],
     "asserts": [
@@ -580,9 +582,12 @@
       0
     ],
     "harness": [],
-    "weakened": false,
-    "removed": null,
-    "test_summary": "테스트 파일 변경 없음",
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
     "size": [
       1,
       0,
@@ -596,26 +601,26 @@
     "name": "따옴표로 감싼 이름",
     "diff": "diff --git \"a/\\355_test.go\" \"b/\\355_test.go\"\n--- \"a/x\"\n+++ \"b/x\"\n@@ -1 +1 @@\n+assert x\n",
     "leaked": [],
-    "test_files": 0,
+    "test_files": 1,
     "deleted": [],
     "skips": 0,
     "skipped": [],
     "asserts": [
-      0,
+      1,
       0
     ],
     "harness": [],
     "weakened": false,
     "removed": null,
-    "test_summary": "테스트 파일 변경 없음",
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-0",
     "size": [
       1,
       1,
       0,
-      0,
+      1,
       0
     ],
-    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
   },
   {
     "name": "빈칸이 든 이름",
@@ -729,5 +734,755 @@
       0
     ],
     "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트를 다른 테스트 경로로 옮김",
+    "diff": "diff --git a/a_test.go b/pkg/b_test.go\nsimilarity index 100%\nrename from a_test.go\nrename to pkg/b_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트 폴더 사이에서 옮김",
+    "diff": "diff --git a/tests/a.c b/x/spec/b.c\nsimilarity index 90%\nrename from tests/a.c\nrename to x/spec/b.c\n--- a/tests/a.c\n+++ b/x/spec/b.c\n@@ -1 +1 @@\n-assert x\n+assert y\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      1,
+      1
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +1/-1",
+    "size": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 1줄 (테스트 파일 추가 1줄, 삭제 1줄)"
+  },
+  {
+    "name": "테스트 이름으로 확장자를 바꿈",
+    "diff": "diff --git a/a.test.js b/b.test.ts\nsimilarity index 100%\nrename from a.test.js\nrename to b.test.ts\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트 폴더 안에서 확장자를 바꿈",
+    "diff": "diff --git a/tests/a_test.py b/tests/a_test.py.bak\nsimilarity index 100%\nrename from tests/a_test.py\nrename to tests/a_test.py.bak\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "tests/a_test.py"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: tests/a_test.py\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: tests/a_test.py"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 _test가 아닌 이름으로",
+    "diff": "diff --git a/tests/a_test.go b/tests/a.go\nsimilarity index 100%\nrename from tests/a_test.go\nrename to tests/a.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "tests/a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: tests/a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: tests/a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "폴더로만 테스트인 Go 파일을 옮김",
+    "diff": "diff --git a/tests/a.go b/test/a.go\nsimilarity index 100%\nrename from tests/a.go\nrename to test/a.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "Go 테스트를 다른 언어의 테스트 이름으로",
+    "diff": "diff --git a/a_test.go b/a_test.py\nsimilarity index 100%\nrename from a_test.go\nrename to a_test.py\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: a_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "코드를 테스트로 옮김",
+    "diff": "diff --git a/a.go b/a_test.go\nsimilarity index 100%\nrename from a.go\nrename to a_test.go\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "테스트를 베낌",
+    "diff": "diff --git a/a_test.go b/a.txt\nsimilarity index 100%\ncopy from a_test.go\ncopy to a.txt\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "실행 설정 파일의 이름을 바꿈",
+    "diff": "diff --git a/conftest.py b/old.py\nsimilarity index 100%\nrename from conftest.py\nrename to old.py\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [
+      "conftest.py"
+    ],
+    "weakened": true,
+    "removed": null,
+    "test_summary": "테스트 파일 변경 없음, 테스트 실행 설정 파일 1개 변경 (conftest.py)",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "8진수로 적은 이름의 테스트를 지움",
+    "diff": "diff --git \"a/\\352\\262\\260_test.go\" \"b/\\352\\262\\260_test.go\"\ndeleted file mode 100644\n--- \"a/\\352\\262\\260_test.go\"\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "결_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: 결_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: 결_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      1,
+      0,
+      1
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 1줄 (테스트 파일 추가 0줄, 삭제 1줄)"
+  },
+  {
+    "name": "8진수로 적은 이름을 옮김",
+    "diff": "diff --git \"a/\\352\\262\\260_test.go\" b/a.txt\nsimilarity index 100%\nrename from \"\\352\\262\\260_test.go\"\nrename to a.txt\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "결_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: 결_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: 결_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "한 글자로 적는 이스케이프",
+    "diff": "diff --git \"a/\\a\\b\\t\\n\\v\\f\\r\\\"\\\\_test.go\" \"b/\\a\\b\\t\\n\\v\\f\\r\\\"\\\\_test.go\"\ndeleted file mode 100644\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "\u0007\b\t\n\u000b\f\r\"\\_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: \u0007\b\t\n\u000b\f\r\"\\_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: \u0007\b\t\n\u000b\f\r\"\\_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "이름에 b/가 들어 있음",
+    "diff": "diff --git a/x b/y_test.go b/z.txt b/x b/y_test.go b/z.txt\ndeleted file mode 100644\ndiff --git a/x b/z.txt b/y_test.go b/x b/z.txt b/y_test.go\ndeleted file mode 100644\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "x b/z.txt b/y_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: x b/z.txt b/y_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: x b/z.txt b/y_test.go"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      2,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 2개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "두 이름이 다른데 옮긴 줄이 없음",
+    "diff": "diff --git a/a_test.go b/b.txt\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a/a_test.go b/b.txt\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a/a_test.go b/b.txt"
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "옮긴 줄이 머리와 다름",
+    "diff": "diff --git a/a_test.go b/b_test.go \nsimilarity index 100%\nrename from a_test.go\nrename to b_test.go",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a/a_test.go b/b_test.go \n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a/a_test.go b/b_test.go "
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "옮긴 줄이 하나뿐",
+    "diff": "diff --git a/a_test.go b/b_test.go\nrename from a_test.go\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a/a_test.go b/b_test.go\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a/a_test.go b/b_test.go"
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "앞에 붙는 글자가 없음",
+    "diff": "diff --git a.txt a.txt\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git a.txt a.txt\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git a.txt a.txt"
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "이름이 없음",
+    "diff": "diff --git \ndiff --git a/ b/\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git , diff --git a/ b/\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git , diff --git a/ b/"
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 2개",
+    "size": [
+      2,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 2개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "풀지 못하는 따옴표 표기 \\9",
+    "diff": "diff --git \"a/\\9\" \"b/\\9\"\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\9\" \"b/\\9\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\9\" \"b/\\9\""
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "풀지 못하는 따옴표 표기 \\400",
+    "diff": "diff --git \"a/\\400\" \"b/\\400\"\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\400\" \"b/\\400\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\400\" \"b/\\400\""
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "풀지 못하는 따옴표 표기 \\12",
+    "diff": "diff --git \"a/\\12\" \"b/\\12\"\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\12\" \"b/\\12\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\12\" \"b/\\12\""
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "풀지 못하는 따옴표 표기 \\1x1",
+    "diff": "diff --git \"a/\\1x1\" \"b/\\1x1\"\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\1x1\" \"b/\\1x1\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\1x1\" \"b/\\1x1\""
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "풀지 못하는 따옴표 표기 \\",
+    "diff": "diff --git \"a/\\\" \"b/\\\"\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/\\\" \"b/\\\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/\\\" \"b/\\\""
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "풀지 못하는 따옴표 표기 a\"b",
+    "diff": "diff --git \"a/a\"b\" \"b/a\"b\"\nindex 1..2 100644\n",
+    "leaked": [],
+    "test_files": 0,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "diff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git \"a/a\"b\" \"b/a\"b\"\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git \"a/a\"b\" \"b/a\"b\""
+    },
+    "test_summary": "테스트 파일 변경 없음, 이름을 읽지 못한 파일 1개",
+    "size": [
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "읽지 못한 이름이 둘",
+    "diff": "diff --git x\ndiff --git y\ndiff --git a/a_test.go b/a_test.go\ndeleted file mode 100644\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [
+      "a_test.go"
+    ],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": true,
+    "removed": {
+      "reason": "테스트 파일을 지웠습니다: a_test.go\ndiff의 파일 머리를 읽지 못해 테스트를 지웠는지 확인하지 못했습니다: diff --git x, diff --git y\n일감 본문에 `테스트 삭제 허용` 줄이 없어 올리지 않았습니다.",
+      "feedback": "이번 변경은 테스트를 지우거나 건너뛰게 했다. 이 일감은 그것을 허용하지 않는다. 테스트는 그대로 두고 코드를 고쳐 통과시킨다.\n- 지운 테스트 파일을 되살린다: a_test.go\n- 이름을 읽지 못한 파일은 끝 빈칸 같은 글자가 없는 이름으로 바꾼다: diff --git x, diff --git y"
+    },
+    "test_summary": "테스트 파일 1개 변경(삭제 1개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0, 이름을 읽지 못한 파일 2개",
+    "size": [
+      3,
+      0,
+      0,
+      0,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 3개, 추가 0줄, 삭제 0줄 (테스트 파일 추가 0줄, 삭제 0줄)"
+  },
+  {
+    "name": "hunk 안의 머리처럼 보이는 줄",
+    "diff": "diff --git a/a_test.go b/a_test.go\n@@ -1,2 +1,2 @@\n+rename from a_test.go\n deleted file mode 100644\n",
+    "leaked": [],
+    "test_files": 1,
+    "deleted": [],
+    "skips": 0,
+    "skipped": [],
+    "asserts": [
+      0,
+      0
+    ],
+    "harness": [],
+    "weakened": false,
+    "removed": null,
+    "test_summary": "테스트 파일 1개 변경(삭제 0개), 건너뛰기 표시 추가 0줄, 단언 줄 +0/-0",
+    "size": [
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "size_summary": "변경 크기: 파일 1개, 추가 1줄, 삭제 0줄 (테스트 파일 추가 1줄, 삭제 0줄)"
   }
 ]

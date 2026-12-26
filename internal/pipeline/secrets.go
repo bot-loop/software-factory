@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sort"
@@ -15,11 +16,13 @@ const redacted = "***"
 // 이보다 짧은 줄은 `}`나 PEM의 마지막 줄처럼 다른 코드에도 흔해서 혼자서는 찾지 않는다.
 const minPieceBytes = 8
 
-// leakedSecrets는 diff의 추가 줄에 든 비밀값의 이름을 이름순으로 돌려준다. 아래 셋 중 하나면 든 것으로 본다.
+// leakedSecrets는 diff가 새로 올리는 비밀값의 이름을 이름순으로 돌려준다. 추가 줄과 새로 생긴 파일 이름(newNames)을 본다.
+// 이진 파일의 내용까지 보려면 workspace의 StagedText가 만든 diff를 넘긴다. 아래 셋 중 하나면 든 것으로 본다.
 //   - 추가 줄 하나에 값 전체가 글자 그대로 있음
 //   - 추가 줄 하나에 값의 한 줄(secretPieces)이 있음. 들여쓰거나 일부만 옮겨 적은 값을 찾는다
 //   - 추가 줄이 낀 이어진 줄에 값의 모든 줄이 차례로 있음. 짧은 줄로만 된 값을 찾는다
 func leakedSecrets(diff string, secrets map[string]string) []string {
+	diff += newNames(diff)
 	hunks := newSides(diff)
 	names := []string{}
 	for name, value := range secrets {
@@ -29,6 +32,22 @@ func leakedSecrets(diff string, secrets map[string]string) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// newNames는 만들거나 옮기거나 베낀 파일의 새 이름을 추가 줄로 적은 hunk들이다. 이름을 읽지 못했으면 머리 줄을 그대로 적는다.
+// 전부터 있던 이름과 지운 파일의 이름은 이번 변경이 올리는 것이 아니다.
+func newNames(diff string) string {
+	var out strings.Builder
+	for _, h := range fileHeads(diff) {
+		name := h.unreadable
+		if h.created || h.from != h.to {
+			name = h.to
+		}
+		if name != "" {
+			out.WriteString("\n@@\n+" + strings.ReplaceAll(name, "\n", "\n+"))
+		}
+	}
+	return out.String()
 }
 
 func inDiff(diff string, hunks []newSide, value string) bool {
@@ -129,7 +148,8 @@ func Redact(secrets map[string]string, s string) string {
 	for _, secret := range secrets {
 		values = append(values, secretForms(secret)...)
 	}
-	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
+	// 길이가 같으면 글자 순서로 바꾼다. 겹친 두 값이 돌릴 때마다 다르게 가려지지 않는다
+	slices.SortFunc(values, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
 	for _, v := range values {
 		s = strings.ReplaceAll(s, v, redacted)
 	}
@@ -143,22 +163,43 @@ var lfNewlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 //   - 원래 값과 Sanitize한 값. Sanitize를 거친 글에는 비밀값도 CR 같은 제어 문자가 빠진 꼴로 남는다.
 //   - 그 둘의 줄바꿈을 LF나 CRLF로 통일한 값. 모델이 다른 줄바꿈으로 옮겨 적을 수 있다.
 //   - 앞의 모든 값에서 끝 공백을 뗀 값. 파일을 그대로 읽은 값의 끝 줄바꿈은 옮겨 적을 때 빠지기 쉽다.
+//   - 원래 값과 Sanitize한 값의 줄 하나하나. 올릴 내용에서 찾는 조각(secretPieces)과 같다.
+//   - 앞의 모든 꼴을 JSON 문자열 안에 적은 것. 줄바꿈이 글자 \n이 된다.
 //
 // 빈 값은 뺀다. 빈 글자를 바꾸면 모든 글자 사이에 ***가 들어간다.
 func secretForms(secret string) []string {
 	var forms []string
+	add := func(form string) {
+		if form != "" && !slices.Contains(forms, form) {
+			forms = append(forms, form)
+		}
+	}
 	for _, v := range []string{secret, Sanitize(secret)} {
 		lf := lfNewlines.Replace(v)
 		for _, form := range []string{v, lf, strings.ReplaceAll(lf, "\n", "\r\n")} {
-			for _, f := range []string{form, strings.TrimRightFunc(form, unicode.IsSpace)} {
-				if f != "" && !slices.Contains(forms, f) {
-					forms = append(forms, f)
-				}
-			}
+			add(form)
+			add(strings.TrimRightFunc(form, unicode.IsSpace))
 		}
+		for _, piece := range secretPieces(trimmedLines(v)) {
+			add(piece)
+		}
+	}
+	for _, form := range slices.Clone(forms) {
+		add(jsonEscapes.Replace(form))
 	}
 	return forms
 }
+
+// jsonEscapes는 글을 JSON 문자열 안에 적는 꼴로 바꾼다. JSON이 꼭 바꾸게 한 글자만 바꾼다. Rust serde_json과 같다.
+var jsonEscapes = func() *strings.Replacer {
+	pairs := []string{`"`, `\"`, `\`, `\\`, "\b", `\b`, "\t", `\t`, "\n", `\n`, "\f", `\f`, "\r", `\r`}
+	for c := range byte(0x20) {
+		if !slices.Contains(pairs, string(rune(c))) {
+			pairs = append(pairs, string(rune(c)), fmt.Sprintf(`\u%04x`, c))
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}()
 
 // RedactLogf는 글에 든 비밀값을 가린 뒤 logf로 남기는 진행 로그 함수다.
 func RedactLogf(secrets map[string]string, logf func(format string, args ...any)) func(format string, args ...any) {

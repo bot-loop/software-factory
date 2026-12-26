@@ -32,5 +32,17 @@
   {"name": "숨은 글자뿐인 값", "secrets": ["\u200b\u200b\u200b"], "text": "ab", "want": "ab"},
   {"name": "공백뿐인 값", "secrets": [" \n\n\n\n\n\n\n"], "text": "ab", "want": "ab"},
   {"name": "PEM을 끝 줄바꿈 없이 적음", "secrets": ["-----BEGIN FAKE KEY-----\nZmFrZS1saW5lLTE=\n-----END FAKE KEY-----\n"], "text": "키 -----BEGIN FAKE KEY-----\nZmFrZS1saW5lLTE=\n-----END FAKE KEY----- 노출", "want": "키 *** 노출"},
-  {"name": "PEM 머리 줄만 있음", "secrets": ["-----BEGIN FAKE KEY-----\nZmFrZS1saW5lLTE=\n-----END FAKE KEY-----\n"], "text": "-----BEGIN FAKE KEY----- 찾기", "want": "-----BEGIN FAKE KEY----- 찾기"}
+  {"name": "PEM 머리 줄만 있음", "secrets": ["-----BEGIN FAKE KEY-----\nZmFrZS1saW5lLTE=\n-----END FAKE KEY-----\n"], "text": "-----BEGIN FAKE KEY----- 찾기", "want": "-----BEGIN FAKE KEY----- 찾기"},
+  {"name": "여러 줄 값의 가운데 줄만", "secrets": ["-----BEGIN FAKE KEY-----\nZmFrZS1saW5lLTE=\nZmFrZS1saW5lLTI=\nZmFr\n-----END FAKE KEY-----\n"], "text": "키 ZmFrZS1saW5lLTI= 노출", "want": "키 *** 노출"},
+  {"name": "들여 쓴 줄을 떼어 적음", "secrets": ["first-line-1\n  \"quoted\" line-2\nshort\n"], "text": "x \"quoted\" line-2 y", "want": "x *** y"},
+  {"name": "8바이트보다 짧은 줄은 둠", "secrets": ["first-line-1\n  \"quoted\" line-2\nshort\n"], "text": "x short y", "want": "x short y"},
+  {"name": "7바이트 줄과 8바이트 줄", "secrets": ["1234567\n12345678x"], "text": "12345678x 1234567", "want": "*** 1234567"},
+  {"name": "숨은 글자가 빠진 줄", "secrets": ["one​-line-1\ntwo"], "text": "x one-line-1 y", "want": "x *** y"},
+  {"name": "CR로 나눈 값의 줄", "secrets": ["first-cr-1\rsecond-cr-2"], "text": "x second-cr-2 y", "want": "x *** y"},
+  {"name": "JSON에 적은 여러 줄 값", "secrets": ["first-line-1\n  \"quoted\" line-2\nshort\n"], "text": "{\"k\":\"first-line-1\\n  \\\"quoted\\\" line-2\\nshort\\n\"}", "want": "{\"k\":\"***\"}"},
+  {"name": "JSON에 적은 한 줄", "secrets": ["first-line-1\n  \"quoted\" line-2\nshort\n"], "text": "{\"k\":\"\\\"quoted\\\" line-2\"}", "want": "{\"k\":\"***\"}"},
+  {"name": "JSON에 적은 짧은 줄뿐인 값", "secrets": ["ab12\ncd34\nef56\n"], "text": "k=ab12\\ncd34\\nef56;", "want": "k=***;"},
+  {"name": "줄바꿈을 CRLF로 바꿔 JSON에 적음", "secrets": ["ab12\ncd34\nef56"], "text": "k=ab12\\r\\ncd34\\r\\nef56;", "want": "k=***;"},
+  {"name": "JSON에 적은 제어 문자", "secrets": ["a\u0001\b\t\f\\b\u001f-ctl"], "text": "k=a\\u0001\\b\\t\\f\\\\b\\u001f-ctl;", "want": "k=***;"},
+  {"name": "길이가 같은 겹친 값", "secrets": ["bcdefghi", "abcdefgh"], "text": "abcdefghi", "want": "***i"}
 ]

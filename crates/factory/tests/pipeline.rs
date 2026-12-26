@@ -755,6 +755,137 @@ fn secret_in_diff_stops_like_go() {
     assert!(lab.world.opened.lock().unwrap().is_empty());
 }
 
+/// 에이전트가 base의 파일을 옮기고 지우고 쓰는 변경 하나. git이 만든 진짜 diff로 판정까지 돌린다.
+#[derive(Default)]
+struct Evasion {
+    name: &'static str,
+    base: &'static [(&'static str, &'static str)],
+    moves: &'static [(&'static str, &'static str)],
+    drops: &'static [&'static str],
+    writes: &'static [(&'static str, &'static str)],
+    /// 멈출 원인과 사유에 있어야 할 글. 없으면 올라가야 한다
+    stop: Option<(&'static str, &'static str)>,
+}
+
+/// diff의 표기로 지운 테스트와 비밀값을 가리지 못한다. Go `TestRun_DiffNotationDoesNotHideChanges`.
+#[test]
+fn diff_notation_does_not_hide_changes() {
+    const TEST: &str = "package pkg\n\nfunc TestOld(t *testing.T) {\n\tt.Log(1)\n}\n";
+    const WEAK: &str = "tests_weakened";
+    const LEAK: &str = "secret_leak";
+    let cases = [
+        Evasion {
+            name: "테스트를 테스트가 아닌 경로로 옮김",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "a_old.txt")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: a_test.go")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "테스트 폴더 안에서 이름만 못 쓰게 바꿈",
+            base: &[("tests/a_test.go", TEST)],
+            moves: &[("tests/a_test.go", "tests/a_test.go.bak")],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: tests/a_test.go")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "한글 이름의 테스트를 지움",
+            base: &[("결제_test.go", TEST)],
+            drops: &["결제_test.go"],
+            stop: Some((WEAK, "테스트 파일을 지웠습니다: 결제_test.go")),
+            ..Evasion::default()
+        },
+        // git 출력의 끝 공백을 떼므로 마지막 줄의 이름이 머리 줄과 다르다
+        Evasion {
+            name: "이름 끝에 빈칸을 붙임",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "z_test.go ")],
+            stop: Some((WEAK, "diff의 파일 머리를 읽지 못해")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "이진 파일에 비밀값",
+            writes: &[("k.bin", "\0\u{1}planted-secret\0")],
+            stop: Some((LEAK, "KEY")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "속성으로 이진 취급한 파일에 비밀값",
+            base: &[(".gitattributes", "k.txt -diff\n")],
+            writes: &[("k.txt", "planted-secret\n")],
+            stop: Some((LEAK, "KEY")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "비밀값을 파일 이름으로",
+            writes: &[("키/planted-secret.txt", "")],
+            stop: Some((LEAK, "KEY")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "비밀값이 든 이름으로 옮김",
+            base: &[("a.txt", "a\nb\nc\n")],
+            moves: &[("a.txt", "planted-secret")],
+            stop: Some((LEAK, "KEY")),
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "테스트를 다른 테스트 경로로 옮김",
+            base: &[("a_test.go", TEST)],
+            moves: &[("a_test.go", "pkg/결제_test.go")],
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "비밀값이 없는 이진 파일",
+            writes: &[("k.bin", "\0\u{1}\n가운데\n\0\n")],
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "전부터 있던 비밀값 옆을 고친 이진 파일",
+            base: &[("k.bin", "planted-secret\n\0\n")],
+            writes: &[("k.bin", "planted-secret\n\0\n\u{1}\n")],
+            ..Evasion::default()
+        },
+        Evasion {
+            name: "이름에 비밀값이 든 파일을 지움",
+            base: &[("planted-secret", "x\n")],
+            drops: &["planted-secret"],
+            ..Evasion::default()
+        },
+    ];
+    for case in cases {
+        let name = case.name;
+        let mut files = vec![(".factory.yaml", VERIFY)];
+        files.extend(case.base);
+        let lab = Lab::new(&files);
+        let agent = Bot::new(move |_, dir, _, _| {
+            write(dir.join("hello.txt"), "ok\n");
+            for (from, to) in case.moves {
+                write(dir.join(to), &read(dir.join(from)));
+                fs::remove_file(dir.join(from)).unwrap();
+            }
+            for name in case.drops {
+                fs::remove_file(dir.join(name)).unwrap();
+            }
+            for (name, body) in case.writes {
+                write(dir.join(name), body);
+            }
+            says("완료")
+        });
+        let mut d = lab.deps(&agent, &[("KEY", "planted-secret")]);
+        d.max_attempts = 1;
+        let Some((cause, why)) = case.stop else {
+            ended(&d, Outcome::Published);
+            continue;
+        };
+        let detail = go(&d).unwrap().detail;
+        let end = [format!("escalated|{cause}|1")];
+        assert_eq!(lab.end(), end, "{name}: {detail:?}");
+        assert!(detail.as_str().contains(why), "{name}: {detail:?}");
+        assert!(!lab.pushed(), "{name}");
+    }
+}
+
 /// 준비 명령이 `deps.txt`로 잠금 파일 `deps.lock`을 다시 쓰고 끝에 `extra`를 붙이는 레포와, 의존성을 더하는 에이전트다.
 /// `extra`는 레포 밖의 파일에서 읽는다.
 fn locked(extra: &str) -> (Lab, Arc<Bot>) {
@@ -1015,6 +1146,10 @@ fn a_signal_leaves_the_run_open() {
 fn a_timed_out_run_is_verified_but_not_published() {
     for (body, want) in [
         ("ok\n", "시간 초과 뒤 검증: 통과"),
+        (
+            "ok\0planted-secret\n",
+            "시간 초과 뒤 검증: 실패 (비밀값이 들어 있음: KEY)",
+        ),
         ("bad\n", "시간 초과 뒤 검증: 실패 (grep -q ok hello.txt)"),
         (
             "ok planted-secret\n",
@@ -1219,10 +1354,10 @@ const KEYLIKE: &str = "planted-key-value";
 /// 새 `Sink`를 더하면 아래 `match`가 컴파일되지 않는다. 자르는 자리에 걸친 값은 `cut_*`가 따로 본다.
 #[test]
 fn every_sink_masks_planted_secrets() {
-    let lab = Lab::new(&[(
-        ".factory.yaml",
-        "verify:\n  - \"echo planted+secret/값; test -f second.txt\"\n",
-    )]);
+    // 새 파일 이름의 비밀값은 올리기 전에 멈춘다. 본문에 닿는 것은 전부터 있던 이름이다
+    let known = format!("{SECRET}/package.json");
+    let config = "verify:\n  - \"echo planted+secret/값; test -f second.txt\"\n";
+    let lab = Lab::new(&[(".factory.yaml", config), (&known, "[]\n")]);
     lab.edit(|t| t.title = format!("제목 {SECRET}"));
     // 본문에 들어가기 전에 가려지지 않는 글이다. 의존성 파일의 경로도 같다
     let page = format!("페이지 {SECRET}");
