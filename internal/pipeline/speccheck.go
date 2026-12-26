@@ -50,24 +50,21 @@ func SpecCheckPrompt(t core.Task) string {
 		t.ID, fence("task", "제목: "+t.Title+"\n\n"+t.Body))
 }
 
-// ParseSpecCheck는 답에서 ready가 있는 마지막 JSON을 읽는다. 읽지 못하면 오류다 (검사를 통과한 것으로 보지 않는다).
+// ParseSpecCheck는 답을 끝맺는 JSON 객체 하나(lastObject)에서 ready와 질문을 읽는다. 읽지 못하면 오류다 (검사를 통과한 것으로 보지 않는다).
 // 질문이 있으면 ready 값과 상관없이 질문이 있는 것이다.
 func ParseSpecCheck(answer string) (SpecAnswer, error) {
-	for start := strings.LastIndex(answer, "{"); start >= 0; start = strings.LastIndex(answer[:start], "{") {
-		var r struct {
-			Ready     *bool    `json:"ready"`
-			Questions []string `json:"questions"`
-		}
-		if err := json.NewDecoder(strings.NewReader(answer[start:])).Decode(&r); err != nil || r.Ready == nil {
-			continue
-		}
-		questions := slices.DeleteFunc(r.Questions, blank)
-		if !*r.Ready && len(questions) == 0 {
-			return SpecAnswer{}, errors.New("명세 검사가 ready false인데 질문이 없습니다")
-		}
-		return SpecAnswer{Ready: *r.Ready, Questions: questions[:min(len(questions), specCheckMaxQuestions)]}, nil
+	var r struct {
+		Ready     *bool    `json:"ready"`
+		Questions []string `json:"questions"`
 	}
-	return SpecAnswer{}, errors.New("명세 검사 답에서 결과(JSON)를 읽지 못했습니다")
+	if err := json.Unmarshal([]byte(lastObject(answer)), &r); err != nil || r.Ready == nil {
+		return SpecAnswer{}, errors.New("명세 검사 답에서 결과(JSON)를 읽지 못했습니다")
+	}
+	questions := slices.DeleteFunc(r.Questions, blank)
+	if !*r.Ready && len(questions) == 0 {
+		return SpecAnswer{}, errors.New("명세 검사가 ready false인데 질문이 없습니다")
+	}
+	return SpecAnswer{Ready: *r.Ready, Questions: questions[:min(len(questions), specCheckMaxQuestions)]}, nil
 }
 
 // specCheck는 구현 전 관문이다. 멈춰야 하면 outcome이 있는 work를, 구현으로 가면 빈 work를 돌려준다.

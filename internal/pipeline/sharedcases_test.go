@@ -347,7 +347,7 @@ func TestJudge_SharedCases(t *testing.T) {
 		sharedCases(t, "prompt.json", 30, func(t *testing.T, c promptCase) promptCase { return c.prompt(t) })
 	})
 	t.Run("answer", func(t *testing.T) {
-		sharedCases(t, "answer.json", 60, func(_ *testing.T, c answerCase) answerCase { return c.read() })
+		sharedCases(t, "answer.json", 90, func(_ *testing.T, c answerCase) answerCase { return c.read() })
 	})
 }
 

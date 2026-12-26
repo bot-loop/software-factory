@@ -12,7 +12,7 @@ use serde_json::value::RawValue;
 
 use super::spec::{list_item, sanitize};
 use super::{blank, re};
-use json::{members, whole_object};
+use json::{whole_members, whole_object};
 
 /// 에이전트가 요구사항이 모순이거나 불가능하다고 알리고 멈출 때 쓰는 표시다.
 pub const BLOCKED_MARKER: &str = "FACTORY_BLOCKED:";
@@ -158,18 +158,57 @@ pub struct Review {
 /// 리뷰어가 request_changes로 답했는데 비지 않은 지적이 없을 때 대신 쓰는 지적이다.
 pub const NO_ISSUE_GIVEN: &str = "리뷰어가 지적 없이 수정을 요청했습니다";
 
-/// `{`마다 뒤에서부터 거기서 시작하는 JSON 객체를 읽어 `read`가 받아들인 첫 값을 준다.
-fn last_object<T>(answer: &str, read: impl Fn(&str) -> Option<T>) -> Option<T> {
-    answer
-        .rmatch_indices('{')
-        .find_map(|(start, _)| read(&answer[start..]))
+/// 답을 끝맺는 가장 바깥의 JSON 객체다.
+/// 앞에서부터 읽으며 객체를 통째로 넘겨서 안쪽 객체와 문자열 속의 `{`를 시작으로 세지 않는다.
+/// 마지막 객체가 잘렸거나 해석되지 않거나 뒤에 다른 글이 있으면 앞이나 안쪽의 객체를 대신 쓰지 않는다.
+/// 뒤에는 공백과 코드 블록을 닫는 기호만 올 수 있다. Go `lastObject`와 같다.
+fn last_object(answer: &str) -> Option<&str> {
+    // 이름과 쌍점이 이어져 객체의 시작으로 보는 `{`다. 이름의 따옴표가 틀린 것도 객체로 본다.
+    // `{중괄호}`나 `if x {`처럼 설명 글에 든 중괄호는 맞지 않는다.
+    static KEYED: LazyLock<Regex> = LazyLock::new(|| {
+        re(r#"^\{[ \t\r\n]*(?:"(?:[^"\\]|\\[^\n])*"|["']?[A-Za-z_][A-Za-z0-9_]*["']?)[ \t\r\n]*:"#)
+    });
+    let (mut last, mut rest) = (None, answer);
+    while let Some(start) = rest.find('{') {
+        rest = &rest[start..];
+        if let Some(object) = json::first_object(rest) {
+            last = Some(object);
+            rest = &rest[object.len()..];
+        } else if KEYED.is_match(rest) {
+            // 닫히지 않으면 잘린 객체다. 뒤에 읽히는 객체가 있어도 그 안쪽이다
+            last = None;
+            rest = &rest[closing_brace(rest)?..];
+        } else {
+            rest = &rest[1..];
+        }
+    }
+    let closed = rest.trim_matches([' ', '\t', '\r', '\n', '`', '~']);
+    last.filter(|_| closed.is_empty())
 }
 
-/// 답에서 마지막 판정 JSON을 읽는다. 판정을 읽지 못하면 오류다 (통과로 보지 않는다).
+/// `text` 맨 앞의 `{`를 닫는 `}`의 바로 뒤 자리다. 큰따옴표 안의 중괄호는 세지 않는다.
+fn closing_brace(text: &str) -> Option<usize> {
+    let (mut depth, mut quoted, mut escaped) = (0usize, false, false);
+    for (i, c) in text.bytes().enumerate() {
+        match c {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            _ if quoted => {}
+            b'{' => depth += 1,
+            b'}' if depth == 1 => return Some(i + 1),
+            b'}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 답을 끝맺는 JSON 객체 하나(`last_object`)에서 판정을 읽는다. 판정을 읽지 못하면 오류다 (통과로 보지 않는다).
 pub fn parse_review(answer: &str) -> Result<Review, AnswerError> {
     let read = |text: &str| {
         let (mut verdict, mut issues, mut criteria) = (String::new(), None, None);
-        for (key, value) in members(text)? {
+        for (key, value) in whole_members(text)? {
             match key.as_str() {
                 "verdict" => json::set_string(value, &mut verdict)?,
                 "issues" => issues = json::strings(value)?,
@@ -186,7 +225,9 @@ pub fn parse_review(answer: &str) -> Result<Review, AnswerError> {
             criteria: criteria.unwrap_or_default(),
         })
     };
-    let mut review = last_object(answer, read).ok_or(AnswerError::NoVerdict)?;
+    let mut review = last_object(answer)
+        .and_then(read)
+        .ok_or(AnswerError::NoVerdict)?;
     let changes = review.verdict == Verdict::RequestChanges;
     if changes && review.issues.is_empty() {
         return Err(AnswerError::NoIssues);
@@ -234,11 +275,11 @@ pub struct SpecAnswer {
     pub questions: Vec<String>,
 }
 
-/// 답에서 `ready`가 있는 마지막 JSON을 읽는다. 읽지 못하면 오류다 (검사를 통과한 것으로 보지 않는다).
+/// 답을 끝맺는 JSON 객체 하나(`last_object`)에서 `ready`와 질문을 읽는다. 읽지 못하면 오류다 (검사를 통과한 것으로 보지 않는다).
 pub fn parse_spec_check(answer: &str) -> Result<SpecAnswer, AnswerError> {
     let read = |text: &str| {
         let (mut ready, mut questions) = (None, None);
-        for (key, value) in members(text)? {
+        for (key, value) in whole_members(text)? {
             match key.as_str() {
                 "ready" if value.get() == "null" => ready = None,
                 "ready" => json::set_bool(value, ready.insert(false))?,
@@ -251,7 +292,9 @@ pub fn parse_spec_check(answer: &str) -> Result<SpecAnswer, AnswerError> {
             questions: questions.unwrap_or_default(),
         })
     };
-    let mut spec = last_object(answer, read).ok_or(AnswerError::NoSpecCheck)?;
+    let mut spec = last_object(answer)
+        .and_then(read)
+        .ok_or(AnswerError::NoSpecCheck)?;
     spec.questions.retain(|q| !blank(q));
     if !spec.ready && spec.questions.is_empty() {
         return Err(AnswerError::NoQuestions);
@@ -274,19 +317,19 @@ pub fn normalize_key(key: &str) -> String {
     key.to_string()
 }
 
-/// 답의 마지막 JSON에서 지문을 읽어 지적 `n`개에 맞춘다.
+/// 답을 끝맺는 JSON 객체 하나(`last_object`)에서 지문을 읽어 지적 `n`개에 맞춘다. 읽지 못하면 모두 빈 값이다.
 /// 지문 수가 `n`과 다르면 어느 지적의 지문인지 알 수 없어 모두 빈 값이다. 꼴이 틀린 지문도 그 자리만 빈 값이다.
 pub fn parse_keys(answer: &str, n: usize) -> Vec<String> {
     let read = |text: &str| {
         let mut keys = None;
-        for (key, value) in members(text)? {
+        for (key, value) in whole_members(text)? {
             if key == "keys" {
                 keys = json::strings(value)?;
             }
         }
         keys
     };
-    match last_object(answer, read) {
+    match last_object(answer).and_then(read) {
         Some(keys) if keys.len() == n => keys.iter().map(|k| normalize_key(k)).collect(),
         _ => vec![String::new(); n],
     }
@@ -415,11 +458,11 @@ struct CodexEvent<'a> {
 impl<'a> CodexEvent<'a> {
     fn read(line: &'a str) -> Option<CodexEvent<'a>> {
         let mut event = CodexEvent::default();
-        for (key, value) in json::whole_members(line.trim())? {
+        for (key, value) in whole_members(line.trim())? {
             match key.as_str() {
                 "type" => json::set_string(value, &mut event.kind)?,
                 "item" if value.get() != "null" => {
-                    for (key, value) in json::whole_members(value.get())? {
+                    for (key, value) in whole_members(value.get())? {
                         match key.as_str() {
                             "type" => json::set_string(value, &mut event.item_kind)?,
                             "text" => event.text = Some(value),
@@ -566,13 +609,13 @@ mod json {
         }
     }
 
-    /// 글의 앞에 있는 JSON 객체 하나. 뒤에 남은 글은 보지 않는다. 열쇠는 `fold`를 거친 것이다.
-    pub fn members(text: &str) -> Option<Vec<(String, &RawValue)>> {
+    /// `{`로 시작하는 글의 앞에 있는 JSON 객체 하나. 뒤에 남은 글은 보지 않는다.
+    pub fn first_object(text: &str) -> Option<&str> {
         let mut de = serde_json::Deserializer::from_str(text);
-        Some(folded(Members::deserialize(&mut de).ok()?))
+        Some(<&RawValue>::deserialize(&mut de).ok()?.get())
     }
 
-    /// 글 전체가 객체 하나일 때의 `members`.
+    /// 글 전체가 객체 하나이면 그 열쇠와 값이다. 열쇠는 `fold`를 거친 것이다.
     pub fn whole_members(text: &str) -> Option<Vec<(String, &RawValue)>> {
         serde_json::from_str(text).ok().map(folded)
     }

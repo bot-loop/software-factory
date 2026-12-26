@@ -379,30 +379,28 @@ type Review struct {
 	Criteria []bool   `json:"criteria"` // 항목별 판정을 켰을 때 완료 조건 항목마다 충족 여부
 }
 
-// ParseReview는 답에서 마지막 JSON 덩어리를 읽는다. 판정을 읽지 못하면 오류다 (통과로 보지 않는다).
+// ParseReview는 답을 끝맺는 JSON 객체 하나(lastObject)에서 판정을 읽는다. 판정을 읽지 못하면 오류다 (통과로 보지 않는다).
 func ParseReview(answer string) (Review, error) {
-	for start := strings.LastIndex(answer, "{"); start >= 0; start = strings.LastIndex(answer[:start], "{") {
-		var r Review
-		dec := json.NewDecoder(strings.NewReader(answer[start:]))
-		if err := dec.Decode(&r); err != nil {
-			continue
-		}
-		switch r.Verdict {
-		case VerdictApprove:
-			r.Issues = slices.DeleteFunc(r.Issues, blank)
-			return r, nil
-		case VerdictRequestChanges:
-			if len(r.Issues) == 0 {
-				return Review{}, errors.New("리뷰가 request_changes인데 고칠 점이 없습니다")
-			}
-			// 판정이 수정 요청이면 지적이 모두 빈 글이어도 수정 요청이다. 빈 지적은 다음 지시에 넣을 것이 없어 대신 쓴다.
-			if r.Issues = slices.DeleteFunc(r.Issues, blank); len(r.Issues) == 0 {
-				r.Issues = []string{NoIssueGiven}
-			}
-			return r, nil
-		}
+	unread := errors.New("리뷰 답에서 판정(JSON)을 읽지 못했습니다")
+	var r Review
+	if err := json.Unmarshal([]byte(lastObject(answer)), &r); err != nil {
+		return Review{}, unread
 	}
-	return Review{}, errors.New("리뷰 답에서 판정(JSON)을 읽지 못했습니다")
+	switch r.Verdict {
+	case VerdictApprove:
+		r.Issues = slices.DeleteFunc(r.Issues, blank)
+		return r, nil
+	case VerdictRequestChanges:
+		if len(r.Issues) == 0 {
+			return Review{}, errors.New("리뷰가 request_changes인데 고칠 점이 없습니다")
+		}
+		// 판정이 수정 요청이면 지적이 모두 빈 글이어도 수정 요청이다. 빈 지적은 다음 지시에 넣을 것이 없어 대신 쓴다.
+		if r.Issues = slices.DeleteFunc(r.Issues, blank); len(r.Issues) == 0 {
+			r.Issues = []string{NoIssueGiven}
+		}
+		return r, nil
+	}
+	return Review{}, unread
 }
 
 // ParseReviewCriteria는 ParseReview로 판정을 읽고, criteria가 있으면 항목마다의 충족 여부를 맞춰 본다.
