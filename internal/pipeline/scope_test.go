@@ -218,3 +218,67 @@ func TestRework_BadAllowedPathStopsBeforeAgent(t *testing.T) {
 		t.Errorf("에이전트를 %d번 부름, 첫 실행의 한 번이어야 함", len(f.prompts))
 	}
 }
+
+// 화면에 보이는 범위 절이 숨은 글과 함께 지워지면 범위 검사가 꺼진 채 돌지 않게 새 일감과 재작업을 모두 멈춘다.
+func TestRun_LostScopeStopsBeforeAgent(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t, scoped("T-1", "`hello.txt`"))
+	d.Agent = filesAgent(f, map[string]string{"hello.txt": "ok\n"})
+	task := f.tracker.tasks["T-1"]
+	shown := task.Body
+	const why = "숨은 글을 지우면 달라집니다"
+	// 둘째 글은 완료 조건까지 지워진다. 화면에 있는 완료 조건이 없다고 적지 않는다.
+	for _, body := range []string{strings.Replace(shown, "\n## 범위", "\n설명 <!-- 뒤\n\n## 범위", 1), "설명 <!-- 뒤\n\n" + shown} {
+		task.Body, task.Status = body, core.StatusReady
+		f.tracker.tasks["T-1"] = task
+		res, err := Run(t.Context(), d, "T-1")
+		if err != nil || res.Outcome != core.OutcomeSkipped || !strings.Contains(res.Detail, why) || len(f.prompts) != 0 {
+			t.Fatalf("결과 = %+v, 오류 = %v, 에이전트 %d번", res, err, len(f.prompts))
+		}
+	}
+
+	lost := task.Body
+	task.Body, task.Status = shown, core.StatusReady
+	f.tracker.tasks["T-1"] = task
+	if res, err := Run(t.Context(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("범위가 남은 실행 = %+v, 오류 = %v", res, err)
+	}
+	task = f.tracker.tasks["T-1"]
+	task.Body = lost
+	f.tracker.tasks["T-1"] = task
+	f.feedback = []core.Feedback{{Author: "me", Body: "고쳐 주세요"}}
+	results, err := Poll(t.Context(), d, 0)
+	if res := results["T-1"]; err != nil || res.Outcome != core.OutcomeBlocked || !strings.Contains(res.Detail, why) || len(f.prompts) != 1 {
+		t.Fatalf("재작업 = %+v, 오류 = %v, 에이전트 %d번", results, err, len(f.prompts))
+	}
+}
+
+// 각주에 범위를 적은 일감은 범위 검사 없이 돌지 않게 구현 전에 멈춘다. 본문에 범위가 있어도, 지우는 글이 각주를 삼켜도 같다.
+func TestRun_NoteScopeStopsBeforeAgent(t *testing.T) {
+	t.Parallel()
+	d, f := setup(t, scoped("T-1", "`hello.txt`"))
+	d.Agent = filesAgent(f, map[string]string{"hello.txt": "ok\n"})
+	task := f.tracker.tasks["T-1"]
+	shown := task.Body
+	plain := ready("T-1").Body
+	const note = "\n[^x]:\n    ## 범위\n\n    - 고쳐도 되는 경로: `hello.txt`\n"
+	for _, body := range []string{
+		"본문[^x]\n\n" + plain + note,
+		plain + "\n## 범위\n\n[^x]: - 고쳐도 되는 경로: `hello.txt`\n",
+		"본문[^x]\n\n" + shown + note,
+		"본문[^x] 글 <!--\n" + note + "\n끝 -->\n\n" + plain,
+	} {
+		task.Body, task.Status = body, core.StatusReady
+		f.tracker.tasks["T-1"] = task
+		res, err := Run(t.Context(), d, "T-1")
+		if err != nil || res.Outcome != core.OutcomeSkipped || !strings.Contains(res.Detail, "각주 밖의 본문에") || len(f.prompts) != 0 {
+			t.Fatalf("%q: 결과 = %+v, 오류 = %v, 에이전트 %d번", body, res, err, len(f.prompts))
+		}
+	}
+
+	task.Body, task.Status = shown+"\n[^x]: 설명\n", core.StatusReady
+	f.tracker.tasks["T-1"] = task
+	if res, err := Run(t.Context(), d, "T-1"); err != nil || res.Outcome != core.OutcomePublished {
+		t.Fatalf("각주에 경로 항목이 없는 실행 = %+v, 오류 = %v", res, err)
+	}
+}

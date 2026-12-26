@@ -146,26 +146,51 @@ func Prepare(ctx context.Context, r runner.Runner, repoURL, base, root, taskID s
 	if slug == "" {
 		return nil, fmt.Errorf("일감 ID %q로 작업 폴더 이름을 만들 수 없습니다", taskID)
 	}
-	top := filepath.Join(root, slug)
+	return prepare(ctx, r, repoURL, base, filepath.Join(root, slug), BranchFor(taskID), func(clone string) (string, error) {
+		pushed := "origin/" + BranchFor(taskID)
+		if _, err := gitx.Run(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/remotes/"+pushed); err == nil {
+			return pushed, nil
+		} else if continued {
+			return "", fmt.Errorf("원격에 작업 브랜치 %s가 없습니다", BranchFor(taskID))
+		}
+		return "origin/" + base, nil
+	})
+}
+
+// 점검의 작업 폴더와 clone 안의 브랜치 이름이다. Slug는 점으로 시작하는 이름을 만들지 않고
+// 일감의 브랜치는 모두 factory/ 아래라서, 어떤 일감과도 겹치지 않는다. 이 브랜치는 원격에서 찾지도 올리지도 않는다.
+const (
+	scoutFolder = ".scout"
+	scoutBranch = "factory-scout"
+)
+
+// PrepareScout는 점검의 작업 폴더를 만든다. 원격에 어떤 작업 브랜치가 있든 늘 origin/<base>에서 시작한다.
+func PrepareScout(ctx context.Context, r runner.Runner, repoURL, base, root string) (*Workspace, error) {
+	return prepare(ctx, r, repoURL, base, filepath.Join(root, scoutFolder), scoutBranch, func(string) (string, error) {
+		return "origin/" + base, nil
+	})
+}
+
+// prepare는 top 아래에 작업 폴더를 만든다. startAt은 받은 clone에서 작업 브랜치를 시작할 자리다.
+func prepare(ctx context.Context, r runner.Runner, repoURL, base, top, branch string, startAt func(clone string) (string, error)) (*Workspace, error) {
 	if err := RemoveAll(top); err != nil {
 		return nil, err
 	}
 	w := &Workspace{
 		Clean: filepath.Join(top, "repo"), Tree: filepath.Join(top, "tree"), Scratch: filepath.Join(top, "review"),
-		Branch: BranchFor(taskID), Base: base, Runner: r,
+		Branch: branch, Base: base, Runner: r,
 		afterSetup: filepath.Join(top, "setup"), verifyDir: filepath.Join(top, "verify"), tracked: map[string]bool{},
 	}
 	if err := os.MkdirAll(w.Scratch, 0o755); err != nil {
 		return nil, err
 	}
-	if _, err := gitx.Run(ctx, top, "clone", "--quiet", repoURL, w.Clean); err != nil {
+	// 태그는 받지 않는다. 이름이 origin/<base>인 태그가 있으면 git이 base 브랜치 대신 그것을 읽을 수 있다.
+	if _, err := gitx.Run(ctx, top, "clone", "--quiet", "--no-tags", repoURL, w.Clean); err != nil {
 		return nil, err
 	}
-	from := "origin/" + base
-	if _, err := gitx.Run(ctx, w.Clean, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+w.Branch); err == nil {
-		from = "origin/" + w.Branch
-	} else if continued {
-		return nil, fmt.Errorf("원격에 작업 브랜치 %s가 없습니다", w.Branch)
+	from, err := startAt(w.Clean)
+	if err != nil {
+		return nil, err
 	}
 	if _, err := gitx.Run(ctx, w.Clean, "checkout", "--quiet", "-B", w.Branch, from); err != nil {
 		return nil, err

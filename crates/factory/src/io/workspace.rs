@@ -240,6 +240,22 @@ pub struct Workspace<'a> {
     fork_point: String,
 }
 
+/// 점검의 작업 폴더와 clone 안의 브랜치 이름이다. `slug`는 점으로 시작하는 이름을 만들지 않고
+/// 일감의 브랜치는 모두 `factory/` 아래라서, 어떤 일감과도 겹치지 않는다. 이 브랜치는 원격에서 찾지도 올리지도 않는다.
+const SCOUT_FOLDER: &str = ".scout";
+const SCOUT_BRANCH: &str = "factory-scout";
+
+/// 작업 브랜치를 시작하는 자리다.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    /// 원격의 작업 브랜치. 없으면 오류다
+    Pushed,
+    /// 원격의 작업 브랜치. 없으면 base다
+    PushedOrBase,
+    /// 원격에 무엇이 있든 base다
+    Base,
+}
+
 impl<'a> Workspace<'a> {
     /// 레포를 새로 받아 작업 브랜치를 만들고, 에이전트가 볼 사본을 만든다.
     /// 작업 브랜치가 원격에 이미 있으면 그 위에서 이어 가고, 없으면 base에서 새로 시작한다.
@@ -259,23 +275,57 @@ impl<'a> Workspace<'a> {
                 quote(task)
             )));
         }
-        let top = root.join(slug);
+        let branch = branch_for(task);
+        let start = if continued {
+            Start::Pushed
+        } else {
+            Start::PushedOrBase
+        };
+        Workspace::open(cx, runner, repo, root.join(slug), branch, start)
+    }
+
+    /// 점검의 작업 폴더를 만든다. 원격에 어떤 작업 브랜치가 있든 늘 `origin/<base>`에서 시작한다.
+    pub fn prepare_scout(
+        cx: &Cancel,
+        runner: &'a dyn Runner,
+        repo: &RepoRef,
+        root: &Path,
+    ) -> Result<Workspace<'a>> {
+        let (top, branch) = (root.join(SCOUT_FOLDER), SCOUT_BRANCH.to_string());
+        Workspace::open(cx, runner, repo, top, branch, Start::Base)
+    }
+
+    /// `top` 아래에 작업 폴더를 만든다.
+    fn open(
+        cx: &Cancel,
+        runner: &'a dyn Runner,
+        repo: &RepoRef,
+        top: PathBuf,
+        branch: String,
+        start: Start,
+    ) -> Result<Workspace<'a>> {
         remove_all(&top)?;
         let (clean, scratch) = (top.join("repo"), top.join("review"));
         make_dir(&scratch)?;
-        let clone = ["clone", "--quiet", "--", &repo.url].map(OsStr::new);
+        // 태그는 받지 않는다. 이름이 `origin/<base>`인 태그가 있으면 git이 base 브랜치 대신 그것을 읽을 수 있다
+        let clone = ["clone", "--quiet", "--no-tags", "--", &repo.url].map(OsStr::new);
         git(cx, &top, &[&clone[..], &[clean.as_os_str()]].concat())?;
 
-        let (branch, base) = (branch_for(task), format!("origin/{}", repo.base));
+        let base = format!("origin/{}", repo.base);
         let pushed = format!("refs/remotes/origin/{branch}");
-        let from = match git(cx, &clean, &["rev-parse", "--verify", "--quiet", &pushed]) {
-            Ok(_) => format!("origin/{branch}"),
-            Err(WorkspaceError::Failed(_)) if !continued => base.clone(),
-            Err(WorkspaceError::Failed(_)) => {
-                let why = format!("원격에 작업 브랜치 {branch}가 없습니다");
-                return Err(WorkspaceError::Failed(why));
+        let find = ["rev-parse", "--verify", "--quiet", &pushed];
+        let from = if start == Start::Base {
+            base.clone()
+        } else {
+            match git(cx, &clean, &find) {
+                Ok(_) => format!("origin/{branch}"),
+                Err(WorkspaceError::Failed(_)) if start == Start::PushedOrBase => base.clone(),
+                Err(WorkspaceError::Failed(_)) => {
+                    let why = format!("원격에 작업 브랜치 {branch}가 없습니다");
+                    return Err(WorkspaceError::Failed(why));
+                }
+                Err(e) => return Err(e),
             }
-            Err(e) => return Err(e),
         };
         git(cx, &clean, &["checkout", "--quiet", "-B", &branch, &from])?;
         let base_sha = git(cx, &clean, &["rev-parse", &base])?;
