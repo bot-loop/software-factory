@@ -847,11 +847,6 @@ impl Project {
         self.config.publisher.kind == "github"
     }
 
-    /// 이 프로젝트에서 가릴 비밀값의 이름과 값이다.
-    fn secret_pairs(&self) -> impl Iterator<Item = (String, String)> + '_ {
-        self.config.secrets(&self.env)
-    }
-
     /// 에이전트가 읽는 메모리 폴더다.
     fn memory_dir(&self) -> Option<PathBuf> {
         let dir = self.config.memory.dir.as_str();

@@ -10,7 +10,7 @@ use jiff::{Timestamp, Zoned};
 use super::status::read_journal;
 use super::{base_env, notifier, print, project_name, read_since, since_arg};
 use super::{Failure, Opening, Project};
-use crate::config::DigestConfig;
+use crate::config::{DigestConfig, Env, ProjectConfig};
 use crate::io::{draft, host};
 use crate::judge::outgoing::{Masker, Secrets};
 use crate::judge::plan::{digest_message, News, NewsEntry, ProjectNews};
@@ -32,28 +32,32 @@ pub(super) fn command(
     let since =
         since.ok_or_else(|| fail("digest에는 -since가 필요합니다 (예: digest -since 7d)"))?;
 
-    let mut secrets: Vec<(String, String)> = base_env()?;
+    let mut hidden: Vec<String> = base_env()?.into_iter().map(|(_, value)| value).collect();
     let (to, url) = read_target(folder).map_err(|e| fail(&e))?;
     if !url.is_empty() {
-        secrets.push((to.notifier.url_env.clone(), url.clone()));
+        hidden.push(url.clone());
     }
     let mut projects = Vec::new();
     for path in configs {
+        // 프로젝트를 읽지 못해도 읽은 비밀값은 가린다
+        let (values, listed) = known_secrets(path);
+        hidden.extend(values);
         let (news, settles) = match Project::read(path, &Opening::default()) {
             Err(why) => (Err(why), false),
-            Ok(project) => {
-                secrets.extend(project.secret_pairs());
-                (project.news(&since), project.settles())
-            }
+            Ok(project) => (project.news(&since), project.settles()),
         };
         projects.push(ProjectNews {
             name: project_name(path),
             news,
             settles,
+            unlisted: !listed,
         });
     }
     // 한 메시지에 여러 프로젝트의 글이 들어가므로 모든 프로젝트의 비밀값을 가린다
-    let masker = Masker::new(&secrets.into_iter().collect::<Secrets>());
+    // 이름이 같아도 프로젝트마다 값이 다를 수 있어(repo.url의 비밀번호) 차례 번호로 담는다
+    let numbered = hidden.into_iter().enumerate();
+    let secrets: Secrets = numbered.map(|(i, v)| (i.to_string(), v)).collect();
+    let masker = Masker::new(&secrets);
     let mut failed = Vec::new();
     for p in &projects {
         if let Err(why) = &p.news {
@@ -81,6 +85,27 @@ pub(super) fn command(
         return Ok(());
     }
     Err(Failure::Error(masker.text(&failed.join("\n"))))
+}
+
+/// 설정에서 읽을 수 있는 비밀값과, 목록을 다 만들었는지다.
+/// 설정을 읽지 못하면 값이 없고, 환경변수 하나를 읽지 못하면 나머지 값만 있다.
+fn known_secrets(path: &Path) -> (Vec<String>, bool) {
+    let text = host::read_config(path).ok();
+    let config = text.and_then(|t| ProjectConfig::parse(&path.to_string_lossy(), &t).ok());
+    let Some(config) = config else {
+        return (Vec::new(), false);
+    };
+    let (mut env, mut listed) = (Env::new(), true);
+    for name in config.secret_names() {
+        match host::env(&name) {
+            Ok(value) => {
+                env.insert(name, value);
+            }
+            Err(_) => listed = false,
+        }
+    }
+    let values = config.secrets(&env).map(|(_, value)| value).collect();
+    (values, listed)
 }
 
 /// 요약을 보낼 곳과, 웹훅이면 그 주소다.
