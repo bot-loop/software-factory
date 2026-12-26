@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"gopkg.in/yaml.v3"
 
@@ -673,10 +674,10 @@ func underGit(rel string) bool {
 	return slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), func(part string) bool { return strings.EqualFold(part, ".git") })
 }
 
-// EmptyScratch는 리뷰어가 돌 폴더(Scratch)를 비우고 그 경로를 돌려준다. 리뷰 한 번마다 부른다.
-// 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일을 다음 리뷰어가 보지 않게 한다.
+// EmptyScratch는 리뷰어가 돌 폴더(Scratch)와 그 컨테이너의 HOME을 비우고 폴더 경로를 돌려준다. 리뷰 한 번마다 부른다.
+// 앞 리뷰어나 지난 시도의 리뷰어가 남긴 파일, 설정, 기록을 다음 리뷰어가 보지 않게 한다.
 func (w *Workspace) EmptyScratch() (string, error) {
-	if err := RemoveAll(w.Scratch); err != nil {
+	if err := errors.Join(RemoveAll(w.Scratch), RemoveAll(runner.HomeDir(w.Scratch))); err != nil {
 		return "", err
 	}
 	return w.Scratch, os.MkdirAll(w.Scratch, 0o755)
@@ -934,13 +935,28 @@ func (w *Workspace) declared(ctx context.Context, files []string) (names []strin
 	if len(names) == 0 {
 		return nil, "", nil
 	}
-	staged, err := gitx.Run(ctx, w.Clean, append([]string{"ls-files", "--stage", "--"}, names...)...)
+	// 이름은 에이전트가 정한다. --literal-pathspecs 없이는 `:!`, `:(…)`로 시작하는 이름을 git이 경로 표기로 읽는다
+	staged, err := gitx.Run(ctx, w.Clean, append([]string{"--literal-pathspecs", "ls-files", "--stage", "-z", "--"}, names...)...)
 	if err != nil {
 		return nil, "", err
 	}
-	for _, line := range strings.Split(staged, "\n") {
+	listed := map[string]bool{}
+	for _, line := range strings.Split(staged, "\x00") {
 		if strings.HasPrefix(line, "120000 ") {
 			return nil, "", fmt.Errorf("의존성 선언 파일이 심볼릭 링크입니다: %s", line)
+		}
+		if _, name, ok := strings.Cut(line, "\t"); ok {
+			listed[name] = true
+		}
+	}
+	deleted, err := w.stagedNames(ctx, "--no-renames", "--diff-filter=D")
+	if err != nil {
+		return nil, "", err
+	}
+	for _, name := range names {
+		// 링크인지 보지 못한 파일이 남으면 안 된다
+		if !listed[name] && !slices.Contains(deleted, name) {
+			return nil, "", fmt.Errorf("의존성 선언 파일 %s이 스테이징된 목록에 없습니다", name)
 		}
 	}
 	return names, strings.Join(names, "\n") + "\n" + staged, nil // 지워진 파일은 staged에 없으므로 이름도 넣는다
@@ -957,13 +973,17 @@ func (w *Workspace) declares(file string) bool {
 func (w *Workspace) takeRewritten(declared []string) error {
 	names := w.declaredNames(declared)
 	for _, name := range names {
-		src := filepath.Join(w.afterSetup, filepath.FromSlash(name))
-		info, err := os.Lstat(src)
-		if err != nil || !info.Mode().IsRegular() {
+		want, perm, err := readPlain(w.afterSetup, name)
+		switch {
+		case errors.Is(err, errNotPlain):
 			continue // 준비 명령이 지웠거나 파일이 아닌 것으로 바꿨으면 에이전트의 것을 둔다
-		}
-		want, err := os.ReadFile(src)
-		if err != nil {
+		case errors.Is(err, errFileLink):
+			// base에 처음부터 링크인 파일은 setupInput에 없다. 있었으면 준비 명령이 링크로 바꾼 것이다
+			if _, ok := w.setupInput[name]; ok {
+				return fmt.Errorf("의존성 선언 파일 %s이 심볼릭 링크로 바뀌었습니다", name)
+			}
+			continue
+		case err != nil:
 			return err
 		}
 		if before, ok := w.setupInput[name]; ok && bytes.Equal(before, want) {
@@ -973,11 +993,62 @@ func (w *Workspace) takeRewritten(declared []string) error {
 		if have, err := os.ReadFile(dst); err == nil && bytes.Equal(have, want) {
 			continue
 		}
-		if err := replaceFile(w.Tree, name, want, info.Mode().Perm()); err != nil {
+		if err := replaceFile(w.Tree, name, want, perm); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+var (
+	errNotPlain   = errors.New("없거나 일반 파일이 아님")
+	errFileLink   = errors.New("심볼릭 링크")
+	errFolderLink = errors.New("가는 길에 심볼릭 링크가 있습니다")
+)
+
+// readPlain은 root 아래 name의 일반 파일을 링크를 따라가지 않고 읽는다. root는 네트워크가 열린 준비 명령이 쓰던 폴더라서,
+// 링크를 따라가면 폴더 밖의 파일이 에이전트의 폴더로 들어온다. 가는 길의 폴더가 링크면 errFolderLink, 파일이 링크면 errFileLink,
+// 없거나 일반 파일이 아니면 errNotPlain이다.
+func readPlain(root, name string) (content []byte, perm fs.FileMode, err error) {
+	at := root
+	parts := strings.Split(name, "/")
+	for _, part := range parts[:len(parts)-1] {
+		at = filepath.Join(at, part)
+		info, err := os.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil, 0, errNotPlain
+		case err != nil:
+			return nil, 0, err
+		case info.Mode()&fs.ModeSymlink != 0:
+			return nil, 0, fmt.Errorf("의존성 선언 파일 %s의 %w", name, errFolderLink)
+		case !info.IsDir():
+			return nil, 0, errNotPlain
+		}
+	}
+	at = filepath.Join(at, parts[len(parts)-1])
+	// O_NONBLOCK은 이름이 FIFO로 바뀌었을 때 열다가 멈추지 않게 한다
+	f, err := os.OpenFile(at, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		info, lerr := os.Lstat(at)
+		switch {
+		case errors.Is(err, syscall.ELOOP):
+			return nil, 0, errFileLink
+		case errors.Is(err, fs.ErrNotExist) || (lerr == nil && !info.Mode().IsRegular()):
+			return nil, 0, errNotPlain
+		}
+		return nil, 0, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, errNotPlain
+	}
+	content, err = io.ReadAll(f)
+	return content, info.Mode().Perm(), err
 }
 
 // declaredNames는 declared에 base가 관리하는 선언 파일을 더한 이름들이다.
@@ -1019,9 +1090,14 @@ func (w *Workspace) setupWith(ctx context.Context, overlay []string) (ok bool, f
 	}
 	w.setupInput = map[string][]byte{}
 	for _, name := range w.declaredNames(overlay) {
-		if b, err := os.ReadFile(filepath.Join(w.afterSetup, filepath.FromSlash(name))); err == nil {
+		b, _, err := readPlain(w.afterSetup, name)
+		switch {
+		case err == nil:
 			w.setupInput[name] = b
+		case errors.Is(err, errFolderLink):
+			return false, "", "", err
 		}
+		// 그 밖에 읽을 수 없는 선언 파일은 견줄 것이 없다. 준비 명령이 쓴 것이면 가져온다
 	}
 	if ok, failed, output, err = w.runAll(ctx, w.afterSetup, runner.PhaseSetup, w.Setup); err != nil || !ok {
 		return ok, failed, output, err
@@ -1173,7 +1249,7 @@ func (w *Workspace) overlayStaged(ctx context.Context, dir string, files []strin
 	if len(present) == 0 {
 		return nil
 	}
-	args := append([]string{"checkout-index", "--force", "--prefix=" + dir + string(filepath.Separator), "--"}, present...)
+	args := append([]string{"--literal-pathspecs", "checkout-index", "--force", "--prefix=" + dir + string(filepath.Separator), "--"}, present...)
 	_, err := gitx.Run(ctx, w.Clean, args...)
 	return err
 }

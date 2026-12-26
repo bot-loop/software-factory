@@ -15,11 +15,13 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, DirEntry, OpenOptions, Permissions};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::{symlink, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use gocompat::gofmt::{path_error, quote};
+use rustix::fs::OFlags;
+use rustix::io::Errno;
 
 use super::git;
 use super::proc::CallError;
@@ -515,9 +517,11 @@ impl<'a> Workspace<'a> {
         fs::remove_file(&target).or_else(|_| refuse("지우지 못함"))
     }
 
-    /// 리뷰어가 돌 폴더를 비우고 그 경로를 돌려준다. 리뷰 한 번마다 불러, 앞 리뷰어가 남긴 파일을 다음 리뷰어가 보지 않게 한다.
+    /// 리뷰어가 돌 폴더와 그 컨테이너의 HOME을 비우고 폴더 경로를 돌려준다. 리뷰 한 번마다 불러,
+    /// 앞 리뷰어가 남긴 파일, 설정, 기록을 다음 리뷰어가 보지 않게 한다.
     pub fn empty_scratch(&self) -> Result<&Path> {
         remove_all(&self.scratch)?;
+        remove_all(&home_dir(&self.scratch))?;
         make_dir(&self.scratch)?;
         Ok(&self.scratch)
     }
@@ -605,11 +609,23 @@ impl<'a> Workspace<'a> {
         if declared.is_empty() {
             return Ok((Vec::new(), String::new()));
         }
-        let list = [&["ls-files", "--stage", "--"], &declared[..]].concat();
-        let staged = git(cx, &self.clean, &list)?;
-        if let Some(line) = staged.lines().find(|l| l.starts_with("120000 ")) {
+        // 이름은 에이전트가 정한다. --literal-pathspecs 없이는 `:!`, `:(…)`로 시작하는 이름을 git이 경로 표기로 읽는다
+        let options = ["--literal-pathspecs", "ls-files", "--stage", "-z", "--"];
+        let staged = git(cx, &self.clean, &[&options[..], &declared[..]].concat())?;
+        if let Some(line) = staged.split('\0').find(|l| l.starts_with("120000 ")) {
             return Err(WorkspaceError::Failed(format!(
                 "의존성 선언 파일이 심볼릭 링크입니다: {line}"
+            )));
+        }
+        let entries = staged.split('\0').filter_map(|l| l.split_once('\t'));
+        let listed: HashSet<&str> = entries.map(|(_, name)| name).collect();
+        let options = ["--name-only", "-z", "--no-renames", "--diff-filter=D"];
+        let deleted = names(&self.staged(cx, &options)?);
+        // 링크인지 보지 못한 파일이 남으면 안 된다
+        let unseen = |n: &&&str| !listed.contains(**n) && !deleted.iter().any(|d| d == **n);
+        if let Some(name) = declared.iter().find(unseen) {
+            return Err(WorkspaceError::Failed(format!(
+                "의존성 선언 파일 {name}이 스테이징된 목록에 없습니다"
             )));
         }
         // 지워진 파일은 staged에 없으므로 이름도 넣는다
@@ -634,20 +650,25 @@ impl<'a> Workspace<'a> {
     /// 작업 브랜치의 것과 달라, 남이 base에서 바꾼 잠금 파일이 이 일감의 변경으로 들어온다.
     fn take_rewritten(&self, declared: Vec<String>) -> Result<()> {
         for name in self.with_base_declared(declared) {
-            let from = self.setup_dir.join(&name);
-            let info = match fs::symlink_metadata(&from) {
-                Ok(info) if info.is_file() => info,
+            let (want, perm) = match read_plain(&self.setup_dir, &name)? {
+                Plain::File(want, perm) => (want, perm),
+                // base에 처음부터 링크인 파일은 setup_input에 없다. 있었으면 준비 명령이 링크로 바꾼 것이다
+                Plain::Link if self.setup_input.contains_key(&name) => {
+                    return Err(WorkspaceError::Failed(format!(
+                        "의존성 선언 파일 {name}이 심볼릭 링크로 바뀌었습니다"
+                    )));
+                }
                 // 준비 명령이 지웠거나 파일이 아닌 것으로 바꿨으면 에이전트의 것을 둔다
-                _ => continue,
+                Plain::Link | Plain::Absent => continue,
+                Plain::Unreadable(e) => return Err(failed("open", &self.setup_dir.join(&name))(e)),
             };
-            let want = fs::read(&from).map_err(failed("open", &from))?;
             if self.setup_input.get(&name) == Some(&want) {
                 continue;
             }
             if fs::read(self.tree.join(&name)).is_ok_and(|have| have == want) {
                 continue;
             }
-            replace_file(&self.tree, &name, &want, info.permissions())?;
+            replace_file(&self.tree, &name, &want, perm)?;
         }
         Ok(())
     }
@@ -659,7 +680,7 @@ impl<'a> Workspace<'a> {
         self.setup_input.clear();
         for name in self.with_base_declared(overlay.to_vec()) {
             // 읽을 수 없는 선언 파일은 견줄 것이 없다. 준비 명령이 쓴 것이면 가져온다
-            if let Ok(before) = fs::read(self.setup_dir.join(&name)) {
+            if let Plain::File(before, _) = read_plain(&self.setup_dir, &name)? {
                 self.setup_input.insert(name, before);
             }
         }
@@ -748,7 +769,8 @@ impl<'a> Workspace<'a> {
             return Ok(());
         }
         let dir = prefix(dir);
-        let mut args: Vec<&OsStr> = vec!["checkout-index".as_ref(), "--force".as_ref()];
+        let mut args: Vec<&OsStr> = vec!["--literal-pathspecs".as_ref()];
+        args.extend([OsStr::new("checkout-index"), OsStr::new("--force")]);
         args.extend([&dir, OsStr::new("--")]);
         args.extend(present.into_iter().map(OsStr::new));
         git(cx, &self.clean, &args).map(drop)
@@ -1169,6 +1191,59 @@ fn through_folders(root: &Path, path: &Path) -> Option<PathBuf> {
     Some(at.join(path.file_name()?))
 }
 
+/// `read_plain`이 본 자리다.
+enum Plain {
+    File(Vec<u8>, Permissions),
+    /// 없거나 일반 파일이 아님
+    Absent,
+    /// 파일 자리에 심볼릭 링크가 있음
+    Link,
+    Unreadable(io::Error),
+}
+
+/// `root` 아래 `name`의 일반 파일을 링크를 따라가지 않고 읽는다. `root`는 네트워크가 열린 준비 명령이 쓰던 폴더라서,
+/// 링크를 따라가면 폴더 밖의 파일이 에이전트의 폴더로 들어온다. 가는 길의 폴더가 링크면 오류다.
+fn read_plain(root: &Path, name: &str) -> Result<Plain> {
+    let mut at = root.to_path_buf();
+    let mut parts = name.split('/').peekable();
+    while let Some(part) = parts.next() {
+        at.push(part);
+        if parts.peek().is_none() {
+            break;
+        }
+        match fs::symlink_metadata(&at) {
+            Ok(info) if info.is_symlink() => {
+                return Err(WorkspaceError::Failed(format!(
+                    "의존성 선언 파일 {name}의 가는 길에 심볼릭 링크가 있습니다"
+                )));
+            }
+            Ok(info) if info.is_dir() => {}
+            Ok(_) => return Ok(Plain::Absent),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Plain::Absent),
+            Err(e) => return Err(failed("lstat", &at)(e)),
+        }
+    }
+    // NONBLOCK은 이름이 FIFO로 바뀌었을 때 열다가 멈추지 않게 한다
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let mut how = OpenOptions::new();
+    let how = how.read(true).custom_flags(flags.bits() as i32);
+    let read = how.open(&at).and_then(|mut file| {
+        let info = file.metadata()?;
+        if !info.is_file() {
+            return Ok(Plain::Absent);
+        }
+        let mut content = Vec::new();
+        file.read_to_end(&mut content)?;
+        Ok(Plain::File(content, info.permissions()))
+    });
+    Ok(read.unwrap_or_else(|e| match fs::symlink_metadata(&at) {
+        _ if e.raw_os_error() == Some(Errno::LOOP.raw_os_error()) => Plain::Link,
+        _ if e.kind() == ErrorKind::NotFound => Plain::Absent,
+        Ok(info) if !info.is_file() => Plain::Absent,
+        _ => Plain::Unreadable(e),
+    }))
+}
+
 /// `root` 아래 `name` 자리에 새 파일을 쓴다. `root`는 에이전트가 쓰던 폴더라서, 가는 길에 심볼릭 링크가 있으면 쓰지 않고
 /// 그 자리에 링크가 있으면 링크를 지우고 쓴다.
 fn replace_file(root: &Path, name: &str, content: &[u8], perm: Permissions) -> Result<()> {
@@ -1187,6 +1262,7 @@ fn replace_file(root: &Path, name: &str, content: &[u8], perm: Permissions) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::io::runner::Host;
 
     /// 같은 신호를 받은 git이 먼저 스스로 끝나도 실패가 아니라 멈춤이다. 바깥에서는 이 순서를 만들 수 없어 여기서 본다.
     #[test]
@@ -1199,6 +1275,42 @@ mod tests {
         assert!(git_error(&cx, failed()).stopped().is_none());
         cx.stop();
         assert_eq!(git_error(&cx, failed()).stopped(), Some(Stop::Signal));
+    }
+
+    /// 준비 명령 전의 내용을 적는 읽기도 링크를 따라가지 않는다. 지금 흐름에서는 명령 전의 준비 폴더에 링크가 놓일 길이 없어
+    /// 준비 폴더에 직접 놓고 본다. Go `TestSetupWith_StopsAtLinkedFolderBeforeSetup`.
+    #[test]
+    fn a_linked_folder_before_setup_stops_the_read() {
+        let dir = std::env::temp_dir().join(format!("factory-setup-link-{}", unique()));
+        let (source, outside) = (dir.join("source"), dir.join("outside"));
+        for made in [&source, &outside] {
+            fs::create_dir_all(made).unwrap();
+        }
+        let config = "verify:\n  - \"true\"\nrefresh_setup_on: [package.json]\n";
+        fs::write(source.join(CONFIG_PATH), config).unwrap();
+        let cx = Cancel::new();
+        let commit = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        let commit = [&commit[..], &["commit", "--quiet", "-m", "init"]].concat();
+        for args in [
+            vec!["init", "--quiet", "-b", "main"],
+            vec!["add", "-A"],
+            commit,
+        ] {
+            git(&cx, &source, &args).unwrap();
+        }
+        let repo = RepoRef {
+            url: source.to_string_lossy().into_owned(),
+            base: "main".into(),
+        };
+        let host = Host::default();
+        let mut w = Workspace::prepare(&cx, &host, &repo, &dir.join("work"), "s", false).unwrap();
+        fs::write(outside.join("package.json"), "밖의 내용\n").unwrap();
+        fs::create_dir_all(&w.setup_dir).unwrap();
+        symlink(&outside, w.setup_dir.join("web")).unwrap();
+        w.tracked.insert("web/package.json".into());
+        let e = w.run_setup(&cx).unwrap_err().to_string();
+        assert!(e.contains("가는 길에 심볼릭 링크"), "{e}");
+        remove_all(&dir).unwrap();
     }
 
     /// 치우기의 실패는 앞선 오류의 종류를 바꾸지 않고 글에 붙는다.
