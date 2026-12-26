@@ -5,6 +5,7 @@
 //! 기대값은 Go가 쓴 `testdata/factory/judge/*.json`이고 `tests/shared.rs`가 견준다.
 
 pub mod answer;
+mod blocks;
 pub mod diff;
 pub mod hidden;
 pub mod markup;

@@ -1326,8 +1326,6 @@ type CheckResult struct {
 	Warnings []string // 통과한 점검의 출력에서 경고로 시작하는 줄. 20개까지
 }
 
-const scoutWorkID = "scout"
-
 // checkTitlePrefix는 점검이 만드는 일감의 제목 머리다. 기준선 검증이 이 머리로 점검 일감을 가린다.
 const checkTitlePrefix = "[점검] "
 
@@ -1339,7 +1337,7 @@ const checkGrace = 10 * time.Minute
 // 같은 점검의 일감이 이미 열려 있으면 또 만들지 않는다. 맡길지는 사람이 정한다.
 // 기준선이 있으면 간격과 바뀐 경로에 따라 건너뛰고, 지난번과 같은 실패는 다음 전체 점검까지 일감 창구에 묻지 않는다.
 func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
-	ws, err := workspace.Prepare(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot, scoutWorkID, false)
+	ws, err := workspace.PrepareScout(ctx, d.Runner, d.RepoURL, d.Base, d.WorkRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -1422,8 +1420,7 @@ func Scout(ctx context.Context, d Deps) ([]CheckResult, error) {
 // reportCheck는 실패한 점검의 일감을 만들거나 이미 있는 일감을 res에 적는다.
 func (d Deps) reportCheck(ctx context.Context, c workspace.Check, output, merges string, res *CheckResult) error {
 	output = d.redact(output) // 자르기 전에 가린다. 자르는 자리가 비밀값의 중간이면 남은 조각은 찾을 수 없다
-	body := d.redact(fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
-		d.Base, c.Run, strings.ReplaceAll(tail(output, outputTail), "```", "~~~"), c.Run) + checkExtras(c) + merges)
+	body := d.redact(checkBody(d.Base, c, tail(output, outputTail)) + merges)
 	recent, at, found, err := d.Journal.CheckTask(c.Name)
 	if err != nil {
 		return fmt.Errorf("저널: %w", err)
@@ -1463,6 +1460,24 @@ func (d Deps) checkWarnings(output string) []string {
 		out = append(out, fmt.Sprintf("경고\t그 밖 %d개", more))
 	}
 	return out
+}
+
+// checkBody는 실패한 점검의 일감 본문이다. output은 가린 출력의 끝이다.
+func checkBody(base string, c workspace.Check, output string) string {
+	return fmt.Sprintf("%s 브랜치에서 점검 `%s`이 실패했습니다.\n\n```\n%s\n```\n\n## 완료 조건\n\n- `%s`이 0으로 끝난다\n",
+		base, c.Run, insideBlock(output), c.Run) + checkExtras(c)
+}
+
+var fenceRun = regexp.MustCompile("`{3,}|~{3,}")
+
+// insideBlock은 출력을 본문의 코드 블록 안에 가둔다. 코드 블록을 닫을 수 있는 글자의 줄과,
+// 숨은 글로 지워지면서 뒤의 완료 조건과 범위 절까지 가져갈 주석의 머리를 빈칸으로 끊는다.
+// 울타리의 글자를 둘 다 끊는다. Jira로 옮길 때는 두 가지 모두 {noformat}이 된다.
+func insideBlock(output string) string {
+	output = fenceRun.ReplaceAllStringFunc(output, func(run string) string {
+		return strings.TrimSuffix(strings.Repeat(run[:1]+" ", len(run)), " ")
+	})
+	return strings.ReplaceAll(output, "<!--", "<! --")
 }
 
 // checkExtras는 점검이 정한 추가 완료 조건과 범위 절이다. 완료 조건 절 바로 뒤에 이어 붙는다.

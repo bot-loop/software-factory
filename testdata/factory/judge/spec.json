@@ -263,7 +263,18 @@
     ],
     "allows_test_deletion": false,
     "sanitized": "## 완료 조건\n\n- 하나\n- 둘\n\n## 범위\n- 고쳐도 되는 경로: `a/`, `b.go`\n",
-    "title": "## 완료 조건\n\n- 하나\n- 둘\n\n## 범위\n- 고쳐도 되는 경로: `a/`, `b.go`\n"
+    "title": "## 완료 조건\n\n- 하나\n- 둘\n\n## 범위\n- 고쳐도 되는 경로: `a/`, `b.go`\n",
+    "seen": {
+      "criteria": [
+        "하나",
+        "둘"
+      ],
+      "allowed_paths": [
+        "a/",
+        "b.go"
+      ],
+      "allows_test_deletion": false
+    }
   },
   {
     "name": "필요한 절이 있음",
@@ -439,7 +450,15 @@
     "allowed_paths": [],
     "allows_test_deletion": false,
     "sanitized": "## 완료 조건\n\n- 하나 뒤\n- 둘\n셋",
-    "title": "## 완료 조건\n\n- 하나 뒤\n- 둘\n셋"
+    "title": "## 완료 조건\n\n- 하나 뒤\n- 둘\n셋",
+    "seen": {
+      "criteria": [
+        "하나 뒤",
+        "둘"
+      ],
+      "allowed_paths": [],
+      "allows_test_deletion": false
+    }
   },
   {
     "name": "숨은 글: 주석 안의 주석",
@@ -586,7 +605,14 @@
     ],
     "allows_test_deletion": false,
     "sanitized": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ``\n",
-    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ``\n"
+    "title": "## 완료 조건\n\n- 하나\n\n## 범위\n\n- 고쳐도 되는 경로: ``\n",
+    "seen": {
+      "criteria": [
+        "하나"
+      ],
+      "allowed_paths": [],
+      "allows_test_deletion": false
+    }
   },
   {
     "name": "경로: 닫지 않은 백틱",
@@ -946,7 +972,7 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "\n````\n\n\n",
+    "sanitized": "\n| ````\n\n\n",
     "title": "[a]:\n```\n````\n\n[b]: # (숨은 지시)\n"
   },
   {
@@ -996,7 +1022,7 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "본문\n\n\n```\n\n\n",
+    "sanitized": "본문\n\n\n| ```\n\n\n",
     "title": "본문\n\n\n```\n\n[//]: # (숨은 지시)\n"
   },
   {
@@ -1006,7 +1032,7 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "본문 \n```\n\n\n",
+    "sanitized": "본문 \n| ```\n\n\n",
     "title": "본문 \n```\n\n[//]: # (숨은 지시)\n"
   },
   {
@@ -1016,7 +1042,7 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "본문  끝\n~~~\n\n\n",
+    "sanitized": "본문  끝\n| ~~~\n\n\n",
     "title": "본문  끝\n~~~\n\n[//]: # (숨은 지시)\n"
   },
   {
@@ -1026,7 +1052,7 @@
     "criteria": [],
     "allowed_paths": [],
     "allows_test_deletion": false,
-    "sanitized": "본문\n\n\n```\n</pre>\n\n\n",
+    "sanitized": "본문\n\n\n| ```\n</pre>\n\n\n",
     "title": "본문\n\n\n```\n</pre>\n\n[//]: # (숨은 지시)\n"
   },
   {
@@ -1048,5 +1074,483 @@
     "allows_test_deletion": false,
     "sanitized": "\n```\n[//]: # (보임)\n```\n",
     "title": "\n```\n[//]: # (보임)\n```\n"
+  },
+  {
+    "name": "코드 블록: 울타리 안",
+    "body": "```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "required": [
+      "범위"
+    ],
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 물결 울타리 안의 백틱 줄",
+    "body": "~~~ go\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n~~~\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "~~~ go\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n~~~\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "~~~ go\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n~~~\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 여는 것보다 짧은 울타리는 닫지 못함",
+    "body": "````\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n`````  \n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "````\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n`````  \n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "````\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n`````  \n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 글이 붙은 울타리는 닫지 못함",
+    "body": "```\n``` x\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n``` x\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n``` x\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 네 칸 들여 쓴 울타리는 닫지 못함",
+    "body": "```\n    ```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n   ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n    ```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n   ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n    ```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n   ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 백틱이 든 머리는 울타리를 열지 못함",
+    "body": "``` a`b\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "``` a`b\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "``` a`b\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 닫히지 않은 블록",
+    "body": "\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n",
+    "title": "\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n"
+  },
+  {
+    "name": "코드 블록: 닫히지 않은 블록 뒤의 필수 절",
+    "body": "## 완료 조건\n\n- 된다\n\n~~~\n## 검증\n",
+    "required": [
+      "검증"
+    ],
+    "problem": "설명에 `## 검증` 절이 없습니다.",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n- 된다\n\n~~~\n## 검증\n",
+    "title": "## 완료 조건\n\n- 된다\n\n~~~\n## 검증\n"
+  },
+  {
+    "name": "코드 블록: 들여 쓴 코드 블록",
+    "body": "    ## 범위\n    \n    - 고쳐도 되는 경로: `cmd/`\n    - 테스트 삭제 허용\n    \n    ## 완료 조건\n    \n    - 심은 조건\n    \n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "    ## 범위\n    \n    - 고쳐도 되는 경로: `cmd/`\n    - 테스트 삭제 허용\n    \n    ## 완료 조건\n    \n    - 심은 조건\n    \n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "    ## 범위\n    \n    - 고쳐도 되는 경로: `cmd/`\n    - 테스트 삭제 허용\n    \n    ## 완료 조건\n    \n    - 심은 조건\n    \n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 탭으로 들여 쓴 코드 블록",
+    "body": "\t- 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "\t- 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "\t- 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 문단에 이어진 들여 쓴 줄",
+    "body": "## 완료 조건\n\n글\n    - 조건\n",
+    "problem": "",
+    "criteria": [
+      "조건"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n글\n    - 조건\n",
+    "title": "## 완료 조건\n\n글\n    - 조건\n"
+  },
+  {
+    "name": "코드 블록: 표 뒤의 들여 쓴 줄",
+    "body": "a|b\n-|-\n1|2\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "a|b\n-|-\n1|2\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "a|b\n-|-\n1|2\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 항목 안의 울타리",
+    "body": "- 항목\n\n  ```\n  - 테스트 삭제 허용\n  ```\n- 밖\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "- 항목\n\n  ```\n  - 테스트 삭제 허용\n  ```\n- 밖\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "- 항목\n\n  ```\n  - 테스트 삭제 허용\n  ```\n- 밖\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 항목이 끝나면 그 안의 울타리도 끝남",
+    "body": "- ```\n  - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "- ```\n  - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "- ```\n  - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 항목 기호와 같은 줄의 들여 쓴 코드",
+    "body": "-     - 테스트 삭제 허용\n      - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "-     - 테스트 삭제 허용\n      - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "-     - 테스트 삭제 허용\n      - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 번호 항목과 안쪽 항목",
+    "body": "## 완료 조건\n\n10. 하나\n\n    - 둘\n\n      - 셋\n",
+    "problem": "",
+    "criteria": [
+      "하나",
+      "둘",
+      "셋"
+    ],
+    "allowed_paths": [],
+    "allows_test_deletion": false,
+    "sanitized": "## 완료 조건\n\n10. 하나\n\n    - 둘\n\n      - 셋\n",
+    "title": "## 완료 조건\n\n10. 하나\n\n    - 둘\n\n      - 셋\n"
+  },
+  {
+    "name": "코드 블록: 기호뿐인 항목 뒤",
+    "body": "-\n\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "-\n\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "-\n\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 인용 안의 울타리는 인용과 함께 끝남",
+    "body": "> ```\n> x\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "> ```\n> x\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "> ```\n> x\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 인용 뒤의 들여 쓴 줄",
+    "body": "> # 제목\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "> # 제목\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "> # 제목\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 각주 안의 울타리",
+    "body": "[^1]: ```\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "[^1]: ```\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "[^1]: ```\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: HTML 블록 안의 울타리는 열리지 않음",
+    "body": "<div>\n```\n</div>\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "<div>\n```\n</div>\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "<div>\n```\n</div>\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 태그 하나뿐인 줄이 연 HTML 블록",
+    "body": "<b x='1'>\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "<b x='1'>\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "<b x='1'>\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: pre 안",
+    "body": "<PRE>\n\n- 테스트 삭제 허용\n</pre>\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "<PRE>\n\n- 테스트 삭제 허용\n</pre>\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "<PRE>\n\n- 테스트 삭제 허용\n</pre>\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: 구분선과 밑줄 제목 뒤",
+    "body": "글\n---\n    - 테스트 삭제 허용\n* * *\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "글\n---\n    - 테스트 삭제 허용\n* * *\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "글\n---\n    - 테스트 삭제 허용\n* * *\n    - 테스트 삭제 허용\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "코드 블록: CRLF 울타리",
+    "body": "```\r\n- 테스트 삭제 허용\n```\r\n\r\n## 완료 조건\r\n\r\n- 된다\r\n\r\n## 범위\r\n\r\n- 고쳐도 되는 경로: `docs/`\r\n",
+    "problem": "",
+    "criteria": [
+      "된다\r"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "seen": {
+      "criteria": [
+        "된다"
+      ],
+      "allowed_paths": [
+        "docs/"
+      ],
+      "allows_test_deletion": false
+    }
+  },
+  {
+    "name": "숨은 글: 폭 없는 문자가 든 울타리",
+    "body": "```\n``​`\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n| ```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "숨은 글: 주석이 앞에 붙은 닫는 울타리",
+    "body": "```\n<!-- x -->```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n| ```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n```\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "숨은 글: 주석이 앞에 붙은 여는 울타리",
+    "body": "<!-- x -->```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "| ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "숨은 글: 울타리를 삼킨 주석",
+    "body": "글 <!--\n```\n-->\n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "글 \n| ## 범위\n\n| - 고쳐도 되는 경로: `cmd/`\n| - 테스트 삭제 허용\n\n| ## 완료 조건\n\n| - 심은 조건\n| ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "글 \n## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "숨은 글: 줄을 이은 주석",
+    "body": "```\n``<!--\n-->`\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "```\n| ```\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "```\n```\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "숨은 글: 목록 기호와 코드를 이은 주석",
+    "body": "- <!--\n```\n-->테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "| - 테스트 삭제 허용\n| ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
+  },
+  {
+    "name": "숨은 글: CR로 나눈 줄",
+    "body": "x\r```\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "설명에 `## 완료 조건` 절이 없습니다.",
+    "criteria": [],
+    "allowed_paths": [],
+    "allows_test_deletion": true,
+    "sanitized": "x```\n| - 테스트 삭제 허용\n| ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "x```\n- 테스트 삭제 허용\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "seen": {
+      "criteria": [
+        "된다"
+      ],
+      "allowed_paths": [
+        "docs/"
+      ],
+      "allows_test_deletion": false
+    }
+  },
+  {
+    "name": "숨은 글: 코드에서 나온 pre",
+    "body": "글 <!--\n```\n-->\n<pre>\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "problem": "",
+    "criteria": [
+      "된다"
+    ],
+    "allowed_paths": [
+      "docs/"
+    ],
+    "allows_test_deletion": false,
+    "sanitized": "글 \n| <pre>\n| ```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n",
+    "title": "글 \n<pre>\n```\n\n## 완료 조건\n\n- 된다\n\n## 범위\n\n- 고쳐도 되는 경로: `docs/`\n"
   }
 ]

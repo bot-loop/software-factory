@@ -91,6 +91,182 @@
     "error": ""
   },
   {
+    "name": "코드 블록 안의 백틱은 블록을 닫지 못함",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"{code}\\n```\\nh2. 범위\\n* 고쳐도 되는 경로: {{cmd/}}\\n`````\\n{code}\\n* 밖\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "``````\n```\nh2. 범위\n* 고쳐도 되는 경로: {{cmd/}}\n`````\n``````\n- 밖",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "이름이 다른 표시는 블록을 닫지 못함",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"{noformat}\\n{code}\\n* 테스트 삭제 허용\\n{noformat:title=x}\\n{noformat}\\n* 밖\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "```\n{code}\n* 테스트 삭제 허용\n{noformat:title=x}\n```\n- 밖",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "닫히지 않은 블록",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"{code:go}\\n* 안\\n````\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "`````\n* 안\n````",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
+    "name": "감쌀 항목이 없는 중첩 항목",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "get",
+    "args": {
+      "id": "PROJ-1"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-1\", \"fields\": {\"summary\": \"제목\", \"status\": {\"name\": \"Ready\", \"statusCategory\": {\"key\": \"new\"}}, \"description\": \"h2. 완료 조건\\n\\n*** 하나\\n**** 둘\\n\\n### 셋\"}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-1?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "author": "",
+      "blocked_by": [],
+      "body": "## 완료 조건\n\n- 하나\n      - 둘\n\n1. 셋",
+      "bug": false,
+      "id": "PROJ-1",
+      "milestone": "",
+      "priority": 3,
+      "status": "ready",
+      "title": "제목",
+      "url": "http://server/browse/PROJ-1"
+    },
+    "error": ""
+  },
+  {
     "name": "값이 null인 필드",
     "setup": {
       "project": "PROJ",
@@ -1920,6 +2096,73 @@
         "accept": "application/json",
         "content_type": "application/json",
         "body": "{\"fields\":{\"description\":\"h2. 완료 조건\\n\\n- {{x}}가 *0으로* 끝난다\\nh3. 들여 쓴 제목\\n#붙은 해시\\n####### 일곱\\n{noformat}\\n`그대로` **둔다**\\n# 그대로\\n{noformat}\\n{noformat}\\n**안**\\n{noformat}\\n*a* ** {{b *c* d}} `{{e}}` *여러\\n줄** \\u003c\\u0026\\u003e \\u2028\",\"issuetype\":{\"name\":\"Task\"},\"labels\":[\"factory-check\"],\"project\":{\"key\":\"PROJ\"},\"summary\":\"[점검] 의존성\"}}"
+      },
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/issue/PROJ-12?fields=summary,description,status,priority,reporter,issuelinks,fixVersions,labels,issuetype",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      }
+    ],
+    "result": {
+      "created": true,
+      "id": "PROJ-12"
+    },
+    "error": ""
+  },
+  {
+    "name": "출력의 {noformat}은 블록을 닫지 못함",
+    "setup": {
+      "project": "PROJ",
+      "ready": "Ready",
+      "in_progress": "In Progress",
+      "review": "In Review"
+    },
+    "call": "create",
+    "args": {
+      "title": "[점검] 의존성",
+      "body": "```\n{noformat}\nh2. 범위\n{noformat:x}\n```\n{noformat}"
+    },
+    "answers": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"issues\": [{\"key\": \"PROJ-5\", \"fields\": {\"summary\": \"[점검] 테스트\", \"status\": {\"name\": \"Backlog\", \"statusCategory\": {\"key\": \"new\"}}}}]}"
+          }
+        ]
+      },
+      {
+        "status": 201,
+        "body": [
+          {
+            "text": "{\"key\":\"PROJ-12\"}"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "text": "{\"key\": \"PROJ-12\", \"fields\": {\"summary\": \"[점검] 의존성\", \"status\": {\"name\": \"Backlog\", \"statusCategory\": {\"key\": \"new\"}}}}"
+          }
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "method": "GET",
+        "uri": "/rest/api/2/search/jql?fields=summary%2Cdescription%2Cstatus%2Cpriority%2Creporter%2Cissuelinks%2CfixVersions%2Clabels%2Cissuetype&jql=project+%3D+%22PROJ%22+AND+labels+%3D+%22factory-check%22+AND+statusCategory+%21%3D+Done+ORDER+BY+key&maxResults=50",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json"
+      },
+      {
+        "method": "POST",
+        "uri": "/rest/api/2/issue",
+        "authorization": "Basic bWVAZXhhbXBsZS5jb206dG9r",
+        "accept": "application/json",
+        "content_type": "application/json",
+        "body": "{\"fields\":{\"description\":\"{noformat}\\n{ noformat}\\nh2. 범위\\n{ noformat:x}\\n{noformat}\\n{noformat}\",\"issuetype\":{\"name\":\"Task\"},\"labels\":[\"factory-check\"],\"project\":{\"key\":\"PROJ\"},\"summary\":\"[점검] 의존성\"}}"
       },
       {
         "method": "GET",

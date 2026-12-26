@@ -136,13 +136,21 @@ fn task(case: &Json) -> Task {
 #[test]
 fn spec_gate_matches_go() {
     check("spec.json", |case| {
+        let read = |body: &str| {
+            json!({
+                "criteria": spec::criteria(body),
+                "allowed_paths": spec::allowed_paths(body),
+                "allows_test_deletion": spec::allows_test_deletion(body),
+            })
+        };
         let body = text(case, "body");
-        json!({
-            "problem": spec::spec_problem(body, &texts(case, "required")).unwrap_or_default(),
-            "criteria": spec::criteria(body),
-            "allowed_paths": spec::allowed_paths(body),
-            "allows_test_deletion": spec::allows_test_deletion(body),
-        })
+        let mut want = read(body);
+        // 숨은 글을 지운 글에서 읽은 값은 다를 때만 적혀 있다
+        let seen = read(&spec::visible(&task(case)).body);
+        want["seen"] = if seen == want { Json::Null } else { seen };
+        let problem = spec::spec_problem(body, &texts(case, "required"));
+        want["problem"] = problem.unwrap_or_default().into();
+        want
     });
 }
 
@@ -792,6 +800,15 @@ fn check_plan_returns_the_error() {
     };
     let plan = plan::plan_check(&command, "s", 0, 7, Some(&last), now, |_| Err("git 실패"));
     assert_eq!(plan, Err("git 실패"));
+}
+
+#[test]
+fn check_body_matches_go() {
+    check("check-body.json", |case| {
+        let (base, run, output) = (text(case, "base"), text(case, "run"), text(case, "output"));
+        let (done, scope) = (texts(case, "done"), texts(case, "scope"));
+        json!({"body": plan::check_body(base, run, output, &done, &scope)})
+    });
 }
 
 #[test]

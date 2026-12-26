@@ -151,6 +151,17 @@ pub fn check_warnings(output: &str) -> Vec<String> {
     out
 }
 
+/// 출력을 본문의 코드 블록 안에 가둔다. 코드 블록을 닫을 수 있는 글자의 줄과,
+/// 숨은 글로 지워지면서 뒤의 완료 조건과 범위 절까지 가져갈 주석의 머리를 빈칸으로 끊는다.
+/// 울타리의 글자를 둘 다 끊는다. Jira로 옮길 때는 두 가지 모두 `{noformat}`이 된다.
+fn inside_block(output: &str) -> String {
+    static FENCE_RUN: LazyLock<Regex> = LazyLock::new(|| re("`{3,}|~{3,}"));
+    let apart = |run: &Captures| vec![&run[0][..1]; run[0].len()].join(" ");
+    FENCE_RUN
+        .replace_all(output, apart)
+        .replace("<!--", "<! --")
+}
+
 /// 실패한 점검의 일감 본문이다. `output`은 가린 출력의 끝이고, `done`과 `scope`는 점검이 정한 추가 완료 조건과 범위다.
 pub fn check_body(
     base: &str,
@@ -159,7 +170,7 @@ pub fn check_body(
     done: &[String],
     scope: &[String],
 ) -> String {
-    let output = output.replace("```", "~~~");
+    let output = inside_block(output);
     let mut body = format!("{base} 브랜치에서 점검 `{run}`이 실패했습니다.\n\n```\n{output}\n```\n\n## 완료 조건\n\n- `{run}`이 0으로 끝난다\n");
     for item in done {
         body += &format!("- {}\n", item.trim());

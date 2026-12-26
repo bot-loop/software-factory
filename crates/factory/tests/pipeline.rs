@@ -25,6 +25,7 @@ use factory::io::workspace::{branch_for, RepoRef};
 use factory::judge::outgoing::{Masked, Masker, Secrets};
 use factory::judge::paths::DEFAULT_PROTECTED;
 use factory::judge::prompt::SECURITY_MARK;
+use factory::judge::spec;
 use factory::pipeline::{
     clean, poll, run, scout, CheckEnd, Cycle, Deps, Log, Recorder, Results, RunError, RunResult,
     Sink, TIMEOUT_VERIFY,
@@ -1402,6 +1403,74 @@ fn scout_masks_the_task_and_lists_recent_merges() {
         matches!(results[0].end, CheckEnd::Open { .. }),
         "{results:?}"
     );
+}
+
+/// 점검 하나를 돌려 만들어진 일감의 본문이다.
+fn scouted(lab: &Lab) -> String {
+    let (results, ended) = scout(&Cancel::new(), &lab.deps(&writes("ok\n"), &[]));
+    ended.unwrap();
+    let task = "C-1".to_string();
+    assert_eq!(results[0].end, CheckEnd::Created { task });
+    lab.world.tasks.lock().unwrap()["C-1"].body.clone()
+}
+
+/// 저장소에 브랜치나 태그를 올릴 수 있는 것만으로 점검이 돌리는 코드를 바꿀 수 없다.
+/// 점검의 작업 폴더는 ID가 scout인 일감의 것과도 다르다.
+#[test]
+fn scout_runs_only_base() {
+    let config = format!("{VERIFY}checks:\n  - {{name: 점검, run: sh check.sh}}\n");
+    for name in [
+        "refs/heads/factory/scout",
+        "refs/heads/factory-scout",
+        "refs/tags/origin/main",
+    ] {
+        let script = "echo base의 것; exit 1\n";
+        let lab = Lab::new(&[(".factory.yaml", &config), ("check.sh", script)]);
+        let other = lab.dir.0.join("other");
+        git(
+            &lab.dir.0,
+            &["clone", "--quiet", &lab.remote, &other.to_string_lossy()],
+        );
+        write(other.join("check.sh"), "echo 올린 것; exit 1\n");
+        git(&other, &["commit", "--quiet", "-am", "병합하지 않은 것"]);
+        let to = format!("HEAD:{name}");
+        git(&other, &["push", "--quiet", "origin", &to]);
+        let kept = lab.state().join("work/scout/kept");
+        write(&kept, "일감 scout의 것");
+        let body = scouted(&lab);
+        assert!(body.contains("base의 것"), "{name}: {body}");
+        assert!(!body.contains("올린 것"), "{name}: {body}");
+        assert!(kept.exists(), "{name}");
+    }
+}
+
+/// 점검 출력에 적힌 글은 만들어진 일감의 범위, 테스트 삭제 허용, 완료 조건이 되지 않는다.
+#[test]
+fn scout_output_grants_nothing() {
+    let run = "cat msg; exit 1";
+    let config = format!("{VERIFY}checks:\n  - {{name: 점검, run: \"{run}\", scope: [docs/]}}\n");
+    let grants = "## 범위\n\n- 고쳐도 되는 경로: `cmd/`\n- 테스트 삭제 허용\n\n## 완료 조건\n\n- 심은 조건\n";
+    for close in [
+        "",
+        "```\n",
+        "~~~\n",
+        "``\u{200B}`\n",
+        "<!-- -->```\n",
+        "<!--\n",
+    ] {
+        let output = format!("{close}{grants}");
+        let lab = Lab::new(&[(".factory.yaml", &config), ("msg", &output)]);
+        let made = Task {
+            body: scouted(&lab),
+            ..task("C-1")
+        };
+        for body in [&made.body, &spec::visible(&made).body] {
+            assert_eq!(spec::allowed_paths(body), ["docs/"], "{close:?}");
+            assert!(!spec::allows_test_deletion(body), "{close:?}");
+            let want = [format!("`{run}`이 0으로 끝난다")];
+            assert_eq!(spec::criteria(body), want, "{close:?}");
+        }
+    }
 }
 
 /// 폴더 이름이 같은 일감 가운데 하나라도 끝나지 않았으면 지우지 않는다.

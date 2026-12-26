@@ -8,13 +8,15 @@ use gocompat::gofmt::to_lower;
 use redact::hidden::{comments, cut, strip_spans};
 use regex::Regex;
 
+use super::blocks::keep_in_code;
 use super::{blank, re};
 
 /// 줄 앞의 들여쓰기, 인용 표시, 목록 기호, 각주 머리. 링크 정의는 이 안쪽에서도 화면에 나오지 않는다.
 static BLOCK_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     re(r"^(?:[ \t]*(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$)|\[\^[^\] \t]+\]:))*[ \t]*")
 });
-static FENCE_LINE: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:(`{3,})[^`]*|(~{3,}).*)$"));
+pub(super) static FENCE_LINE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^(?:(`{3,})[^`]*|(~{3,}).*)$"));
 /// 링크 정의 하나: 이름, 주소, 있으면 제목. 이름과 제목은 여러 줄이어도 되고, 뒤에 다른 글이 있으면 정의가 아니다.
 static DEFINITION: LazyLock<Regex> = LazyLock::new(|| {
     re(&[
@@ -44,11 +46,13 @@ fn quoted(open: &str, marks: &str, end: &str) -> String {
 /// 사람 눈에 보이지 않는 글을 지운다. `strip_hidden`이 지우는 것에 더해 화면에 나오지 않는 링크 정의를 지운다.
 /// 일감 화면에서 안 보이는 글이 에이전트에게만 읽히는 일을 막는다.
 ///
+/// 화면에서 코드 블록 안이던 줄은 지운 뒤에도 코드 블록 밖의 글로 읽히지 않는다(`keep_in_code`).
 /// 주석과 링크 정의는 둘 다 원래 글에서 찾아 함께 지운다. 하나를 먼저 지우면 겹친 자리에서 나머지의 모양이 깨져 숨은 글이 남는다.
 pub fn sanitize(s: &str) -> String {
     let mut spans = comments(s);
     spans.extend(hidden_definitions(s, &spans));
-    strip_spans(s, spans)
+    let clean = strip_spans(s, spans.clone());
+    keep_in_code(s, &spans, clean)
 }
 
 /// 글에서 찾은 링크 정의다.
@@ -87,7 +91,7 @@ fn fold_label(label: &str) -> String {
 }
 
 /// 줄바꿈을 길이를 바꾸지 않고 LF로 맞춘다. CRLF의 CR은 줄 끝의 빈칸이 된다.
-fn normalize_newlines(s: &str) -> String {
+pub(super) fn normalize_newlines(s: &str) -> String {
     s.replace("\r\n", " \n").replace('\r', "\n")
 }
 
@@ -195,7 +199,7 @@ fn read_definition(text: &str, start: usize) -> Option<(Definition, usize)> {
     Some((read, start + whole.end()))
 }
 
-fn closes_fence(line: &str, fence: &str) -> bool {
+pub(super) fn closes_fence(line: &str, fence: &str) -> bool {
     let inner = line.trim_start_matches(' ');
     let rest = inner.trim_start_matches(|c| fence.starts_with(c));
     line.len() - inner.len() < 4

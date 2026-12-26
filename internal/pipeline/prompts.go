@@ -56,9 +56,10 @@ func Criteria(body string) []string {
 }
 
 // readCriteria는 완료 조건 절의 목록 항목, 모든 제목 줄(소문자), 완료 조건 절이 있었는지를 읽는다.
+// 코드 블록 안의 줄은 세지 않는다(proseLines). 아래의 허용 경로와 테스트 삭제 허용도 같다.
 func readCriteria(body string) (criteria, titles []string, found bool) {
 	inSection := false
-	for _, line := range strings.Split(body, "\n") {
+	for line := range proseLines(body) {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
 			titles = append(titles, title)
@@ -101,7 +102,7 @@ func AllowedPathProblem(body string) string {
 
 func readAllowedPaths(body string) (paths []string, problem string) {
 	inSection, n := false, 0
-	for _, line := range strings.Split(body, "\n") {
+	for line := range proseLines(body) {
 		if m := headingLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
 			title := strings.ToLower(m[1])
 			inSection = strings.Contains(title, "범위") || strings.Contains(title, "scope")
@@ -150,7 +151,7 @@ const allowTestDeletion = "테스트 삭제 허용"
 // AllowsTestDeletion은 일감 본문에 「테스트 삭제 허용」으로 시작하는 줄이 있는지다. 목록 항목이어도 되고 어느 절에 있어도 된다.
 // 문장 가운데나 백틱 안에 나온 것은 세지 않는다. 그 말을 설명하는 글이 허용으로 읽히지 않게 한다.
 func AllowsTestDeletion(body string) bool {
-	for _, line := range strings.Split(body, "\n") {
+	for line := range proseLines(body) {
 		if m := listItem.FindStringSubmatch(line); m != nil {
 			line = m[1]
 		}
