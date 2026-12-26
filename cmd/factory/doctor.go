@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"software-factory/internal/gitx"
 	"software-factory/internal/pipeline"
 	"software-factory/internal/runner"
 	"software-factory/internal/workspace"
@@ -18,11 +19,11 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// quiet는 명령을 돌리고, 실패하면 그 출력을 오류에 담는다.
+// quiet는 명령을 돌리고, 실패하면 그 출력을 오류에 담는다. 출력에 든 주소의 사용자 정보는 지운다.
 func quiet(ctx context.Context, name string, args ...string) error {
 	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if msg := strings.TrimSpace(string(out)); err != nil && msg != "" {
-		return fmt.Errorf("%w: %s", err, msg)
+		return fmt.Errorf("%w: %s", err, gitx.StripUserinfo(msg))
 	}
 	return err
 }
@@ -294,7 +295,7 @@ func doctor(ctx context.Context, out io.Writer, cfg config, deps pipeline.Deps, 
 	report := func(name string, err error) bool {
 		if err != nil {
 			failed++
-			say(out, "실패\t%s\t%v", name, err)
+			say(out, "실패\t%s\t%s", name, pipeline.Redact(deps.Secrets, err.Error()))
 			return false
 		}
 		say(out, "통과\t%s", name)

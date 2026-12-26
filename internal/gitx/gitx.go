@@ -9,7 +9,8 @@ import (
 	"strings"
 )
 
-// Run은 dir에서 git을 실행하고 출력을 돌려준다. 실패하면 출력이 오류에 들어간다.
+// Run은 dir에서 git을 실행하고 출력을 돌려준다. 실패하면 인자와 출력이 오류에 들어간다.
+// 실패한 출력과 오류에서는 주소에 든 사용자 이름과 비밀번호를 지운다.
 func Run(ctx context.Context, dir string, args ...string) (string, error) {
 	return RunIndex(ctx, dir, "", args...)
 }
@@ -25,7 +26,12 @@ func RunIndex(ctx context.Context, dir, index string, args ...string) (string, e
 	out, err := cmd.CombinedOutput()
 	text := strings.TrimSpace(string(out))
 	if err != nil {
-		return text, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, text)
+		shown := make([]string, len(args))
+		for i, a := range args {
+			shown[i] = StripUserinfo(a)
+		}
+		text = StripUserinfo(text)
+		return text, fmt.Errorf("git %s: %w: %s", strings.Join(shown, " "), err, text)
 	}
 	return text, nil
 }

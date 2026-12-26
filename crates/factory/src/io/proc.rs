@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use gocompat::gofmt::{path_error, quote};
 
+use crate::judge::address::strip_userinfo;
 use crate::roles::{Cancel, Stop};
 
 /// 끝난 프로세스의 자식이 출력을 쥐고 있을 때 기다리는 상한이다. Go의 `WaitDelay`와 같은 값이다.
@@ -326,6 +327,7 @@ impl fmt::Display for CallError {
 impl std::error::Error for CallError {}
 
 /// 이름이 정해진 프로그램이 0으로 끝나는지 본다. 오류는 끝난 까닭과 출력이고 부른 명령은 적지 않는다.
+/// 출력에 든 주소의 사용자 정보는 지운다.
 /// 상대 경로는 이 프로세스의 폴더에서 센다.
 pub fn check(cx: &Cancel, p: Program, args: &[&str]) -> Result<(), String> {
     let argv = program(p, args);
@@ -347,11 +349,12 @@ pub fn check(cx: &Cancel, p: Program, args: &[&str]) -> Result<(), String> {
     };
     Err(match output.trim() {
         "" => why,
-        output => format!("{why}: {output}"),
+        output => format!("{why}: {}", strip_userinfo(output)),
     })
 }
 
-/// 이름이 정해진 프로그램을 부르고 앞뒤 공백을 뺀 출력을 돌려준다. 실패하면 출력이 오류에 들어간다.
+/// 이름이 정해진 프로그램을 부르고 앞뒤 공백을 뺀 출력을 돌려준다. 실패하면 인자와 출력이 오류에 들어간다.
+/// 실패한 출력과 오류에서는 주소에 든 사용자 이름과 비밀번호를 지운다.
 pub fn call<S: AsRef<OsStr>>(
     cx: &Cancel,
     p: Program,
@@ -378,8 +381,9 @@ pub fn call<S: AsRef<OsStr>>(
         Err(ProcError::Spawn(message)) => (message, String::new()),
         Err(ProcError::Io { message, output }) => (message, output),
     };
-    let output = output.trim().to_string();
-    let shown: Vec<_> = argv.iter().map(|a| a.to_string_lossy()).collect();
+    let output = strip_userinfo(output.trim());
+    let args = argv.iter().map(|a| a.to_string_lossy());
+    let shown: Vec<_> = args.map(|a| strip_userinfo(&a)).collect();
     let message = format!("{}: {why}: {output}", shown.join(" "));
     Err(CallError::Failed { message, output })
 }

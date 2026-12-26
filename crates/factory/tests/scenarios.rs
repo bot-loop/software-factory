@@ -146,6 +146,8 @@ fn settled(raw: &[u8]) -> String {
             // 지시 글의 구역 이름은 내용의 해시다. 내용에 시각이 들었다
             (r"<(/?[a-z]+)-[0-9a-f]{16}>".into(), "<$1-<해시>>"),
             (r"남은 디스크가 [0-9]+MB".into(), "남은 디스크가 <수>MB"),
+            // 실패한 git clone의 오류에 나오는 임시 폴더
+            (r"/(base-config|doctor)-[0-9a-f]+/".into(), "/$1-<임시>/"),
         ]
         .map(|(pattern, to)| (Regex::new(&pattern).unwrap(), to))
         .into()
@@ -252,6 +254,8 @@ enum Step {
     Factory(Option<i32>, Vec<String>),
     /// 바로 앞 `factory`의 출력에 이 글이 있어야 한다. 차례가 뜻한 자리에 닿는지 지킨다
     Sees(String),
+    /// 그 뒤의 어느 `factory` 출력에도 이 글이 없어야 한다
+    Hides(String),
     /// 셸 명령. 실패하면 차례가 실패한다
     Shell(String),
     /// `이름=값`. 그 뒤의 `factory`가 받을 환경변수다. 값의 `<폴더>`는 차례를 돌리는 폴더, `<PATH>`는 이 프로세스의 `PATH`다
@@ -275,6 +279,7 @@ fn steps(path: &Path) -> Vec<Step> {
                 Step::Factory(code, words.map(String::from).collect())
             }
             "sees" => Step::Sees(rest.into()),
+            "hides" => Step::Hides(rest.into()),
             "sh" => Step::Shell(rest.into()),
             "env" => {
                 let (name, value) = rest.split_once('=').unwrap();
@@ -305,6 +310,7 @@ fn play(bin: &OsStr, name: &str, steps: &[Step], dir: &Path) -> Vec<[String; 4]>
     let mut outs = Vec::new();
     let mut last = String::new();
     let mut env: Vec<(&str, String)> = Vec::new();
+    let mut hidden: Vec<&str> = Vec::new();
     for step in steps {
         match step {
             Step::Factory(code, args) => {
@@ -318,6 +324,9 @@ fn play(bin: &OsStr, name: &str, steps: &[Step], dir: &Path) -> Vec<[String; 4]>
                 assert_eq!(out.status.code(), *code, "{who}: {last}");
                 let killed = out.status.signal() == Some(9);
                 assert_eq!(killed, code.is_none(), "{who}: {last}");
+                for secret in &hidden {
+                    assert!(!last.contains(secret), "{who}: {secret:?}가 있음\n{last}");
+                }
                 let mut err = settled(&out.stderr);
                 if args.iter().any(|a| a == "-j") {
                     // 함께 도는 프로젝트의 진행 로그는 끼어드는 차례가 정해져 있지 않다
@@ -336,6 +345,7 @@ fn play(bin: &OsStr, name: &str, steps: &[Step], dir: &Path) -> Vec<[String; 4]>
                 "{} {name}: {want:?}가 없음\n{last}",
                 bin.display()
             ),
+            Step::Hides(secret) => hidden.push(secret),
             Step::Shell(script) => {
                 sh(dir, &[OsStr::new("-c"), OsStr::new(script)]);
             }

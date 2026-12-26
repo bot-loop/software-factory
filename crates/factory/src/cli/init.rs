@@ -8,10 +8,14 @@ use gocompat::gofmt::quote;
 use super::{print, Failure};
 use crate::io::workspace::Peek;
 use crate::io::{draft, host};
+use crate::judge::address::credentials;
 use crate::judge::outgoing::Masker;
 use crate::judge::paths::CONFIG_PATH;
 use crate::judge::plan;
 use crate::roles::Cancel;
+
+/// 비밀번호가 든 주소를 거절하는 글이다. 주소를 싣지 않는다.
+const CREDENTIALS_IN_ADDRESS: &str = "레포 주소에 비밀번호나 토큰이 들어 있어 설정 파일을 만들지 않습니다. 주소에서 사용자 정보를 빼고 git 자격 증명 도우미(credential.helper)로 로그인하거나 SSH 주소(git@호스트:경로)를 쓰세요";
 
 pub(super) fn command(
     cx: &Cancel,
@@ -20,6 +24,11 @@ pub(super) fn command(
     masker: &Masker,
 ) -> Result<(), Failure> {
     let fail = |why: &str| Failure::Error(masker.text(why));
+    if let [url] | [url, _] = args {
+        if !credentials(url).is_empty() {
+            return Err(fail(CREDENTIALS_IN_ADDRESS));
+        }
+    }
     let (url, dir) = match args {
         [url] => (url, folder_name(url).map_err(|e| fail(&e))?),
         [url, dir] => (url, PathBuf::from(dir)),

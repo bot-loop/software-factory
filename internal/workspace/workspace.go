@@ -185,7 +185,7 @@ func prepare(ctx context.Context, r runner.Runner, repoURL, base, top, branch st
 		return nil, err
 	}
 	// 태그는 받지 않는다. 이름이 origin/<base>인 태그가 있으면 git이 base 브랜치 대신 그것을 읽을 수 있다.
-	if _, err := gitx.Run(ctx, top, "clone", "--quiet", "--no-tags", repoURL, w.Clean); err != nil {
+	if _, err := gitx.Run(ctx, top, "clone", "--quiet", "--no-tags", "--", repoURL, w.Clean); err != nil {
 		return nil, err
 	}
 	from, err := startAt(w.Clean)

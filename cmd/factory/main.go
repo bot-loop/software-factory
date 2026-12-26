@@ -29,6 +29,7 @@ import (
 	"software-factory/internal/agent"
 	"software-factory/internal/core"
 	"software-factory/internal/github"
+	"software-factory/internal/gitx"
 	"software-factory/internal/jira"
 	"software-factory/internal/journal"
 	"software-factory/internal/localmd"
@@ -215,12 +216,21 @@ func secretNames(cfg config) []string {
 	return names
 }
 
-// secrets는 팩토리가 아는 비밀값이다(환경변수 이름 → 값). 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
+// repoSecretNames는 repo.url에 든 비밀번호를 부르는 이름이다: 적힌 그대로의 값, % 인코딩을 푼 값.
+var repoSecretNames = []string{"repo.url의 비밀번호", "repo.url의 비밀번호(% 인코딩을 푼 값)"}
+
+// secrets는 팩토리가 아는 비밀값이다(이름 → 값): secretNames의 환경변수와 repo.url에 든 비밀번호.
+// 값이 비었거나 minSecretBytes보다 짧으면 넣지 않는다.
 func secrets(cfg config) map[string]string {
 	out := map[string]string{}
 	for _, name := range secretNames(cfg) {
 		if v := os.Getenv(name); len(v) >= minSecretBytes {
 			out[name] = v
+		}
+	}
+	for i, v := range gitx.Credentials(cfg.Repo.URL) {
+		if len(v) >= minSecretBytes {
+			out[repoSecretNames[i]] = v
 		}
 	}
 	return out
@@ -992,6 +1002,27 @@ func runProject(ctx context.Context, cfgPath string, args []string, out io.Write
 	return projectRun(ctx, cfgPath, args, out, logPrefix, beats, openMode{})
 }
 
+// redactedError는 글에서 비밀값을 가린 오류다. 원래 오류의 종류는 그대로 찾을 수 있다.
+type redactedError struct {
+	text string
+	err  error
+}
+
+func (e *redactedError) Error() string { return e.text }
+func (e *redactedError) Unwrap() error { return e.err }
+
+// redactError는 오류 글에 비밀값이 들었으면 가린 오류로 바꾼다. 없으면 그대로 준다.
+func redactError(secrets map[string]string, err error) error {
+	if err == nil {
+		return nil
+	}
+	text := err.Error()
+	if shown := pipeline.Redact(secrets, text); shown != text {
+		return &redactedError{text: shown, err: err}
+	}
+	return err
+}
+
 // projectRun은 runProject의 본체다. poll이면 살아 있음 신호를 beats에 모으고 보내지는 않는다(-C면 모든 프로젝트가 끝난 뒤 한 번).
 func projectRun(ctx context.Context, cfgPath string, args []string, out io.Writer, logPrefix string, beats *heartbeats, mode openMode) (err error) {
 	if len(args) > 0 && (args[0] == "status" || args[0] == "stats") {
@@ -1012,6 +1043,7 @@ func projectRun(ctx context.Context, cfgPath string, args []string, out io.Write
 			beats.add(os.Getenv(cfg.Heartbeat.URLEnv), err != nil)
 		}()
 	}
+	defer func() { err = redactError(deps.Secrets, err) }() // 저널을 닫은 오류까지 본다
 	j := deps.Journal
 	defer func() { err = errors.Join(err, j.Close()) }()
 	writes := cmd == "run" || cmd == "poll" || cmd == "scout" || cmd == "clean"

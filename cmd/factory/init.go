@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"software-factory/internal/gitx"
 	"software-factory/internal/workspace"
 )
 
@@ -107,12 +108,18 @@ func (s suggestion) targetConfig() string {
 	return b.String()
 }
 
+// credentialsInAddress는 비밀번호가 든 주소를 거절하는 글이다. 주소를 싣지 않는다.
+const credentialsInAddress = "레포 주소에 비밀번호나 토큰이 들어 있어 설정 파일을 만들지 않습니다. 주소에서 사용자 정보를 빼고 git 자격 증명 도우미(credential.helper)로 로그인하거나 SSH 주소(git@호스트:경로)를 쓰세요"
+
 // initProject는 레포를 살펴보고 프로젝트 폴더에 설정 초안을 만든다. 대상 레포에는 아무것도 쓰지 않는다.
 func initProject(ctx context.Context, args []string) (err error) {
 	if len(args) < 1 || len(args) > 2 {
 		return errors.New("init에는 레포 주소와 (선택) 만들 폴더가 필요합니다")
 	}
 	repoURL := args[0]
+	if len(gitx.Credentials(repoURL)) > 0 {
+		return errors.New(credentialsInAddress)
+	}
 	name := strings.TrimSuffix(path.Base(strings.TrimRight(filepath.ToSlash(repoURL), "/")), ".git")
 	dir := name
 	if len(args) == 2 {

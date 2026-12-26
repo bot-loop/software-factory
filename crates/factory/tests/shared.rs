@@ -17,6 +17,7 @@ use factory::core::{priority_rank, Cause, Feedback, Outcome, Status, Task};
 use factory::io::host::{lock, LockError};
 use factory::io::localmd;
 use factory::io::state::StateFile;
+use factory::judge::address;
 use factory::judge::answer::{self, AnswerError, Review};
 use factory::judge::diff::{self, Size, TestChange};
 use factory::judge::hidden;
@@ -238,6 +239,18 @@ fn repo_url_credentials_are_removed_like_go() {
             Ok(clean) => json!({"clean": clean, "error": ""}),
             Err(why) => json!({"clean": "", "error": why}),
         }
+    });
+}
+
+/// 오류에 싣는 주소에서 사용자 정보를 지운 글과, 주소에 든 비밀번호가 Go와 같다.
+#[test]
+fn addresses_lose_userinfo_like_go() {
+    check("address.json", |case| {
+        let given = text(case, "text");
+        json!({
+            "clean": address::strip_userinfo(given),
+            "credentials": address::credentials(given),
+        })
     });
 }
 

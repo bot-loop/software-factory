@@ -304,6 +304,10 @@ factory init https://github.com/me/my-service.git
   - 짐작이므로 그 레포에서 직접 돌려 보고 고친 뒤, 사람이 기본 브랜치에 `.factory.yaml`로 올림
   - `init`은 대상 레포에 아무것도 쓰지 않음
 
+- 주소에 비밀번호나 토큰을 넣지 않음
+  - `init`은 `https://사용자:비밀번호@호스트/…`, `https://토큰@호스트/…` 꼴 주소를 거절하고 아무것도 만들지 않음. `factory.yaml`은 같은 컴퓨터의 다른 사용자도 읽을 수 있는 권한으로 씀
+  - HTTPS는 git 자격 증명 도우미(`credential.helper`)로 로그인하고, 아니면 `git@호스트:경로` 꼴의 SSH 주소를 씀
+
 - 그다음 `factory -c my-service/factory.yaml doctor`로 갖춰졌는지 봄
   - `doctor`는 대상 레포의 `.factory.yaml`이 있고 올바른지도 확인함
   - 그 파일의 `setup`, `verify`, `checks` 명령이 부르는 도구가 에이전트가 도는 실행 환경(이 컴퓨터나 컨테이너)에 있는지도 봄(「대상 레포 명령」 줄)
